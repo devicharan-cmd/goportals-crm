@@ -28,7 +28,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
   const bootstrapPromise = getTaskPageBootstrap()
 
   function taskQuery() {
-    let query = supabase.from('tasks').select(TASK_SUMMARY_SELECT)
+    let query = supabase.from('tasks').select(TASK_SUMMARY_SELECT, { count: 'exact' })
       .order('is_urgent', { ascending: false })
       .order('due_date', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false })
@@ -76,7 +76,13 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
     (taskResult.data ?? []).slice(0, TASK_PAGE_SIZE) as Parameters<typeof normalizeTaskSummaryRows>[0],
   )
   const hasMoreTasks = (taskResult.data?.length ?? 0) > TASK_PAGE_SIZE
-  const allTaskCount = Number(taskCounts?.all_visible_count ?? 0)
+  // The All tasks tab must reflect the same filter set as the board/list.
+  // `staff_task_scope_counts` is deliberately unfiltered for the default tab
+  // counters, so using it here made the badge show the global visible total
+  // (for example 79) even when an assignee filter returned no tasks.
+  const allTaskCount = scope === 'all'
+    ? Number(taskResult.count ?? 0)
+    : Number(taskCounts?.all_visible_count ?? 0)
   const lastTask = tasks[tasks.length - 1]
   const initialTaskCursor = hasMoreTasks && lastTask
     ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }

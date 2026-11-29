@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import {
-  ChevronLeft, ChevronRight, Loader2, Menu, User, WifiOff, X,
+  ChevronLeft, ChevronRight, Loader2, User, WifiOff,
 } from 'lucide-react'
 import {
   LuBriefcase as Briefcase,
@@ -18,13 +18,16 @@ import {
   LuLayers as Layers,
   LuLayoutDashboard,
   LuListTodo as ListTodo,
+  LuMenu as MenuIcon,
   LuSettings2 as Settings2,
   LuShieldCheck as ShieldCheck,
   LuUserPlus as UserPlus,
   LuUsers as Users,
+  LuX as CloseIcon,
 } from 'react-icons/lu'
 import { IoLogOutOutline as SignOutIcon, IoSettingsOutline as Settings } from 'react-icons/io5'
 import { createClient } from '@/lib/supabase/client'
+import { rafThrottle } from '@/lib/raf-throttle'
 import { Logo } from '@/components/layout/Logo'
 import { Avatar, CompanyAvatar } from '@/components/ui/primitives'
 import { NotificationIcon as SprigNotificationIcon } from '@/components/shared/NotificationIcon'
@@ -108,6 +111,8 @@ export function AppShell({
   const pathname = usePathname()
   const router = useRouter()
   const [open, setOpen] = useState(false)          // mobile drawer
+  const [drawerMounted, setDrawerMounted] = useState(false)
+  const [drawerVisible, setDrawerVisible] = useState(false)
   const [collapsed, setCollapsed] = useState(false) // desktop: icons-only sidebar
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
@@ -124,6 +129,18 @@ export function AppShell({
   const profileMenuRef = useRef<HTMLDivElement>(null)
   const pathnameRef = useRef(pathname)
   pathnameRef.current = pathname
+
+  useEffect(() => {
+    if (open) {
+      setDrawerMounted(true)
+      const frame = window.requestAnimationFrame(() => setDrawerVisible(true))
+      return () => window.cancelAnimationFrame(frame)
+    }
+
+    setDrawerVisible(false)
+    const timeout = window.setTimeout(() => setDrawerMounted(false), 450)
+    return () => window.clearTimeout(timeout)
+  }, [open])
 
   useEffect(() => {
     const syncActivePill = () => {
@@ -157,8 +174,13 @@ export function AppShell({
       })
     }
     const frame = requestAnimationFrame(syncActivePill)
-    window.addEventListener('resize', syncActivePill)
-    return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', syncActivePill) }
+    const scheduleActivePill = rafThrottle(syncActivePill)
+    window.addEventListener('resize', scheduleActivePill)
+    return () => {
+      cancelAnimationFrame(frame)
+      scheduleActivePill.cancel()
+      window.removeEventListener('resize', scheduleActivePill)
+    }
   }, [pathname, collapsed, isClient, open])
 
   useEffect(() => {
@@ -602,7 +624,7 @@ export function AppShell({
       ) : (
         <div className="flex h-16 items-center justify-between gap-2 pl-5 pr-3">
           <Link href={isClient ? '/portal' : '/dashboard'} prefetch={false} title="GoPortals"><Logo priority /></Link>
-          {!desktop && <button className="rounded-lg p-1 text-slate-400 hover:bg-slate-100" onClick={() => setOpen(false)} aria-label="Close menu"><X className="h-5 w-5" /></button>}
+          {!desktop && <button className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-[var(--crm-panel)]" onClick={() => setOpen(false)} aria-label="Close menu"><CloseIcon className="h-[18px] w-[18px]" /></button>}
         </div>
       )}
 
@@ -723,30 +745,30 @@ export function AppShell({
   return (
     <div className="app-shell fixed inset-0 overflow-hidden">
       {/* Desktop sidebar */}
-      <aside className={cn('app-sidebar app-sidebar-width-transition fixed inset-y-0 left-0 z-50 hidden print:hidden lg:block',
+      <aside className={cn('app-sidebar app-sidebar-width-transition fixed inset-y-0 left-0 z-50 hidden print:hidden min-[961px]:block',
         collapsed ? 'w-16' : 'w-64')}>
         {renderSidebar(collapsed, true)}
         {toggleButton}
       </aside>
 
       {/* Mobile drawer */}
-      {open && (
-        <div className="fixed inset-0 z-[100] lg:hidden">
-          <div className="fixed inset-0 bg-[#011B26]/40 backdrop-blur-sm transition-opacity duration-200" onClick={() => setOpen(false)} />
-          <aside className="app-sidebar fixed inset-y-0 left-0 w-64 print:hidden [box-shadow:0_10px_30px_-10px_rgb(2_43_59_/_0.25)]">{renderSidebar(false, false)}</aside>
+      {drawerMounted && (
+        <div className="fixed inset-0 z-[100] min-[961px]:hidden" aria-hidden={!open}>
+          <div className={cn('fixed inset-0 bg-[#011B26]/40 transition-opacity duration-300 ease', drawerVisible ? 'opacity-100' : 'opacity-0')} onClick={() => setOpen(false)} />
+          <aside className={cn('app-sidebar fixed inset-y-0 left-0 w-64 print:hidden [box-shadow:0_10px_30px_-10px_rgb(2_43_59_/_0.25)] transition-transform duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)]', drawerVisible ? 'translate-x-0' : '-translate-x-[104%]')}>{renderSidebar(false, false)}</aside>
         </div>
       )}
 
       {/* Only the area under the top bar scrolls, so the scrollbar never runs beside the top bar. */}
-      <div className={cn('app-content-sidebar-transition flex h-full min-h-0 flex-col', collapsed ? 'lg:pl-16' : 'lg:pl-64')}>
+      <div className={cn('app-content-sidebar-transition flex h-full min-h-0 flex-col', collapsed ? 'min-[961px]:pl-16' : 'min-[961px]:pl-64')}>
         <header className="app-navbar relative z-40 flex h-16 flex-shrink-0 items-center gap-2.5 px-3 backdrop-blur print:hidden sm:gap-3 sm:px-6">
-          <button className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
-            <Menu className="h-[22px] w-[22px]" />
+          <button className="app-mobile-menu-control min-[961px]:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
+            <MenuIcon className="h-[18px] w-[18px]" />
           </button>
-          <div className="relative top-1 inline-flex shrink-0 items-center lg:hidden sm:top-0"><Logo className="h-6 sm:h-6" priority /></div>
+          <div className="relative top-1 inline-flex shrink-0 items-center min-[961px]:hidden sm:top-0"><Logo className="h-6 sm:h-6" priority /></div>
           {pageTitle && (
             <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
-              <span className="hidden h-6 w-px bg-slate-200 sm:block lg:hidden" />
+              <span className="hidden h-6 w-px bg-slate-200 sm:block min-[961px]:hidden" />
               <p className="app-navbar-title truncate font-sans text-xl">{pageTitle}</p>
             </div>
           )}

@@ -1,6 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
+/* Global styles for the app, including the CRM neutral palette and other shared styles. */
 :root {
   --font-jakarta: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-jakarta);
@@ -255,7 +256,8 @@ h3 {
 }
 
 .app-sidebar-width-transition {
-  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width;
+  transition: width 450ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sidebar-content-clip {
@@ -263,7 +265,8 @@ h3 {
 }
 
 .app-content-sidebar-transition {
-  transition: padding-left 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: padding-left;
+  transition: padding-left 450ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .app-shell,
@@ -281,13 +284,48 @@ h3 {
 }
 
 .app-navbar {
-  background-color: rgb(251 251 248 / 85%);
+  /* Sprig .top: #fbfbf8 at 86% opacity. */
+  background-color: #fbfbf8db;
   border-bottom: 1px solid var(--crm-border-soft);
 }
 
 .app-navbar-title {
   color: var(--crm-ink);
   font-weight: 650;
+}
+
+/* Shared menu controls mirror the compact Sprig-style square treatment. */
+.app-mobile-menu-control {
+  display: inline-flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--crm-border-soft);
+  border-radius: 0.625rem;
+  background: transparent;
+  color: var(--crm-slate-500);
+  box-shadow: none;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+.app-mobile-menu-control:hover {
+  border-color: var(--crm-border);
+  background: var(--crm-panel);
+  color: var(--crm-ink);
+  transform: translateY(-1px);
+}
+
+.app-mobile-menu-control:active {
+  transform: translateY(0);
+}
+
+/* The hamburger opens the mobile drawer only; the desktop sidebar already has its own collapse control. */
+@media (min-width: 961px) {
+  .app-mobile-menu-control {
+    display: none !important;
+  }
 }
 
 .app-navbar-notification {

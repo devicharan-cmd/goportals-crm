@@ -14,6 +14,7 @@ import { TaskBasicInformation } from '@/components/tasks/TaskBasicInformation'
 import { AssigneeOptionContent } from '@/components/tasks/AssigneeOptionContent'
 import { TaskFieldsGrid, TaskFormCard, TaskFormCardTitle, TaskSectionHeader } from '@/components/tasks/TaskFormSections'
 import { DEADLINE_OPTIONS, PRIORITY_OPTIONS, TYPE_OPTIONS } from '@/lib/constants'
+import { rafThrottle } from '@/lib/raf-throttle'
 import { cn, dueDateFor, errorMessage, ticketCode } from '@/lib/utils'
 import { showErrorToast } from '@/lib/ui-toast'
 import type { AssigneeOption } from '@/lib/queries'
@@ -108,13 +109,15 @@ function AssigneeSelect({ id, value, options, onChange, onOpenChange, invalid, d
     }
 
     updatePosition()
+    const schedulePosition = rafThrottle(updatePosition)
     const frame = window.requestAnimationFrame(() => searchRef.current?.focus())
-    window.addEventListener('resize', updatePosition)
-    window.addEventListener('scroll', updatePosition, true)
+    window.addEventListener('resize', schedulePosition)
+    window.addEventListener('scroll', schedulePosition, true)
     return () => {
       window.cancelAnimationFrame(frame)
-      window.removeEventListener('resize', updatePosition)
-      window.removeEventListener('scroll', updatePosition, true)
+      schedulePosition.cancel()
+      window.removeEventListener('resize', schedulePosition)
+      window.removeEventListener('scroll', schedulePosition, true)
     }
   }, [open])
 

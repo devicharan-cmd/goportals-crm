@@ -9,6 +9,7 @@ import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { CompanyAvatar } from '@/components/ui/primitives'
 import { ROLE_LABELS, TASK_STATUS_OPTIONS } from '@/lib/constants'
+import { rafThrottle } from '@/lib/raf-throttle'
 import { cn } from '@/lib/utils'
 import type { AppRole } from '@/types/database'
 
@@ -117,8 +118,9 @@ export function TaskFilterToolbar({
       })
     }
     positionCalendar()
-    window.addEventListener('resize', positionCalendar)
-    window.addEventListener('scroll', positionCalendar, true)
+    const scheduleCalendarPosition = rafThrottle(positionCalendar)
+    window.addEventListener('resize', scheduleCalendarPosition)
+    window.addEventListener('scroll', scheduleCalendarPosition, true)
     function handleOutside(event: PointerEvent) {
       if (event.target instanceof Node && !calendarRef.current?.contains(event.target)) closeCalendar()
     }
@@ -128,8 +130,9 @@ export function TaskFilterToolbar({
     document.addEventListener('pointerdown', handleOutside)
     document.addEventListener('keydown', handleKeyDown)
     return () => {
-      window.removeEventListener('resize', positionCalendar)
-      window.removeEventListener('scroll', positionCalendar, true)
+      scheduleCalendarPosition.cancel()
+      window.removeEventListener('resize', scheduleCalendarPosition)
+      window.removeEventListener('scroll', scheduleCalendarPosition, true)
       document.removeEventListener('pointerdown', handleOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }

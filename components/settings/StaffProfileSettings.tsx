@@ -141,7 +141,7 @@ export function StaffProfileSettings({
   actorRole,
   actorId,
   isOwnProfile = true,
-  reportingPeople = [],
+  reportingPeople: initialReportingPeople = [],
   directReports = [],
 }: StaffProfileSettingsProps) {
   const router = useRouter()
@@ -173,6 +173,8 @@ export function StaffProfileSettings({
     profile.weekly_capacity_hours != null ? String(profile.weekly_capacity_hours) : '40'
   )
   const [selectedDeptIds, setSelectedDeptIds] = useState<string[]>(initialDepartmentIds)
+  const [reportingPeople, setReportingPeople] = useState(initialReportingPeople)
+  const reportingPeopleLoaded = useRef(initialReportingPeople.length > 0)
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -198,6 +200,23 @@ export function StaffProfileSettings({
 
   useEffect(() => { setCurrentImage(profile.avatar_url) }, [profile.avatar_url])
   useEffect(() => { setImageLoadFailed(false) }, [currentImage])
+
+  // Reporting choices are only visible while editing a profile. Deferring this
+  // directory lookup keeps the Settings route lightweight on ordinary visits.
+  useEffect(() => {
+    if (!isEditing || reportingPeopleLoaded.current) return
+    reportingPeopleLoaded.current = true
+    let active = true
+    let query = createClient().from('profiles').select('id, full_name, email, role, status, avatar_url')
+      .neq('role', 'client')
+      .or(profile.reporting_to
+        ? `status.eq.active,id.eq.${profile.reporting_to}`
+        : 'status.eq.active')
+    void query.then(({ data }) => {
+      if (active) setReportingPeople(data ?? [])
+    })
+    return () => { active = false }
+  }, [isEditing, profile.reporting_to])
 
   useEffect(() => {
     if (!selectedImage) { setSelectedImagePreview(null); return }

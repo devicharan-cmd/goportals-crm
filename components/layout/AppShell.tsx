@@ -32,8 +32,8 @@ import { Logo } from '@/components/layout/Logo'
 import { Avatar, CompanyAvatar } from '@/components/ui/primitives'
 import { NotificationIcon as SprigNotificationIcon } from '@/components/shared/NotificationIcon'
 import { ROLE_LABELS } from '@/lib/constants'
-import { cn, errorMessage } from '@/lib/utils'
-import { showErrorToast, showSuccessToast } from '@/lib/ui-toast'
+import { cn } from '@/lib/utils'
+import { dismissToast, showErrorToast, showSuccessToast, type ToastId } from '@/lib/ui-toast'
 import type { AppRole } from '@/types/database'
 
 // These features are not needed to paint the shell or page content. Keep them
@@ -124,6 +124,7 @@ export function AppShell({
   const realtimeUnavailableRef = useRef(false)
   const realtimeConnectedRef = useRef(false)
   const realtimeRecoveryPendingRef = useRef(false)
+  const realtimeToastIdRef = useRef<ToastId>()
   const isClient = user.role === 'client'
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(isClient ? null : user.avatarUrl ?? null)
   const profileMenuRef = useRef<HTMLDivElement>(null)
@@ -194,7 +195,9 @@ export function AppShell({
       realtimeUnavailableRef.current = true
       if (wasConnected) {
         realtimeRecoveryPendingRef.current = true
-        showErrorToast('Connection lost. Live updates are paused.')
+        if (realtimeToastIdRef.current === undefined) {
+          realtimeToastIdRef.current = showErrorToast("You're offline. Trying to reconnect…")
+        }
       }
     }
     const handleOnline = () => {
@@ -479,15 +482,19 @@ export function AppShell({
             realtimeUnavailableRef.current = false
             realtimeConnectedRef.current = true
             realtimeRecoveryPendingRef.current = false
+            dismissToast(realtimeToastIdRef.current)
+            realtimeToastIdRef.current = undefined
             if (shouldAnnounceRecovery) {
               router.refresh()
-              showSuccessToast('Live connection restored.')
+              showSuccessToast("You're back online.")
             }
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             const shouldNotify = !realtimeUnavailableRef.current && realtimeConnectedRef.current && navigator.onLine
             realtimeUnavailableRef.current = true
             if (realtimeConnectedRef.current && navigator.onLine) realtimeRecoveryPendingRef.current = true
-            if (shouldNotify) showErrorToast('Live updates paused. Retrying…')
+            if (shouldNotify && realtimeToastIdRef.current === undefined) {
+              realtimeToastIdRef.current = showErrorToast("You're offline. Trying to reconnect…")
+            }
             if (reconnectTimer) clearTimeout(reconnectTimer)
             reconnectTimer = setTimeout(() => {
               reconnectTimer = null
@@ -504,7 +511,9 @@ export function AppShell({
           const shouldNotify = !realtimeUnavailableRef.current && realtimeConnectedRef.current && navigator.onLine
           realtimeUnavailableRef.current = true
           if (realtimeConnectedRef.current && navigator.onLine) realtimeRecoveryPendingRef.current = true
-          if (shouldNotify) showErrorToast(`Live updates paused. ${errorMessage(subscriptionError)}`)
+          if (shouldNotify && realtimeToastIdRef.current === undefined) {
+            realtimeToastIdRef.current = showErrorToast('Connection issue. Retrying automatically…')
+          }
         }
       }
     })()
@@ -650,7 +659,10 @@ export function AppShell({
                   <li key={item.href}>
                     <Link
                       href={item.href}
-                      prefetch={false}
+                      // Ticket routes are used throughout the CRM. Prefetch only these
+                      // two routes so navigation feels immediate without eagerly loading
+                      // every section in the sidebar.
+                      prefetch={item.href === '/tickets' || item.href === '/portal/tickets'}
                       title={compact ? item.label + (count ? ` (${count})` : '') : undefined}
                       aria-label={compact ? item.label : undefined}
                       className={cn(

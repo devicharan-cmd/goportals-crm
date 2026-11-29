@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { usePathname, useRouter } from 'next/navigation'
 import { Building2, Mail, MapPin, Phone } from 'lucide-react'
 import { searchClients } from '@/app/actions/search'
+import { createClient } from '@/lib/supabase/client'
 import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { AccountStatusBadge } from '@/components/ui/badges'
@@ -12,6 +13,7 @@ import { Alert, Avatar, CompanyAvatar, EmptyState } from '@/components/ui/primit
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/utils'
 import { STAGE_LABELS } from '@/lib/constants'
+import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import type { Client } from '@/types/database'
 
 type ClientRow = Pick<Client,
@@ -44,7 +46,7 @@ export function ClientSearchProvider({
   names,
   avatarUrls,
   status,
-  openWorkCounts,
+  openWorkCounts: initialOpenWorkCounts,
   children,
 }: {
   initialClients: ClientRow[]
@@ -60,6 +62,7 @@ export function ClientSearchProvider({
   const [query, setQuery] = useState('')
   const [clients, setClients] = useState(initialClients)
   const [imageUrlByPath, setImageUrlByPath] = useState(initialImageUrlByPath)
+  const [openWorkCounts, setOpenWorkCounts] = useState<Record<string, ClientOpenWorkCount>>(initialOpenWorkCounts)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState('')
   const [hasMoreClients, setHasMoreClients] = useState(initialHasMoreClients)
@@ -70,12 +73,45 @@ export function ClientSearchProvider({
   const setSearch = useCallback((value: string) => setQuery(value), [])
 
   useEffect(() => {
+    const imagePaths = Array.from(new Set(clients.flatMap(client =>
+      client.company_profile_image_path ? [client.company_profile_image_path] : [],
+    )))
+    if (!imagePaths.length) return
+    let active = true
+    void getClientProfileImageUrls(imagePaths).then(urls => {
+      if (active) setImageUrlByPath(current => ({ ...current, ...urls }))
+    })
+    return () => { active = false }
+  }, [clients])
+
+  useEffect(() => {
+    const clientIds = clients.map(client => client.id).filter(id => !openWorkCounts[id])
+    if (!clientIds.length) return
+    let active = true
+    void createClient().rpc('client_open_work_counts_for', { p_client_ids: clientIds })
+      .then(({ data, error }) => {
+        if (!active || error) return
+        const counts = Object.fromEntries((data ?? []).map((row: {
+          client_id: string
+          open_task_count: number | string
+          open_ticket_count: number | string
+        }) => [row.client_id, {
+          tasks: Number(row.open_task_count),
+          tickets: Number(row.open_ticket_count),
+        }]))
+        setOpenWorkCounts(current => ({ ...current, ...counts }))
+      })
+    return () => { active = false }
+  }, [clients, openWorkCounts])
+
+  useEffect(() => {
     const currentRequestId = ++requestId.current
     let active = true
     setLoadingMoreClients(false)
     if (!query) {
       setClients(initialClients)
       setImageUrlByPath(initialImageUrlByPath)
+      setOpenWorkCounts(initialOpenWorkCounts)
       setHasMoreClients(initialHasMoreClients)
       setNextOffset(initialHasMoreClients ? initialClientOffset : null)
       setSearching(false)
@@ -101,7 +137,7 @@ export function ClientSearchProvider({
       })
 
     return () => { active = false }
-  }, [initialClientOffset, initialClients, initialHasMoreClients, initialImageUrlByPath, query, status])
+  }, [initialClientOffset, initialClients, initialHasMoreClients, initialImageUrlByPath, initialOpenWorkCounts, query, status])
 
   const loadMoreClients = useCallback(() => {
     if (loadingMoreClients || searching || !hasMoreClients || nextOffset === null) return
@@ -199,8 +235,8 @@ export function ClientSearchResults() {
         <ul className="divide-y divide-slate-100">
           {clients.map(client => {
             const team = Array.from(new Set(client.client_team.map(member => member.profile_id)))
-            const work = openWorkCounts[client.id] ?? { tasks: 0, tickets: 0 }
-            const totalOpenWork = work.tasks + work.tickets
+            const work = openWorkCounts[client.id]
+            const totalOpenWork = work ? work.tasks + work.tickets : null
             const locationParts = [client.address_line, client.city, client.state, client.postal_code, client.country]
               .filter((part): part is string => !!part?.trim())
               .filter((part, index, parts) => !parts.slice(0, index).some(previous => previous.toLowerCase().includes(part.toLowerCase())))
@@ -240,10 +276,12 @@ export function ClientSearchResults() {
                     <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-slate-500">Open work</span>
-                        <span className="text-sm font-semibold text-slate-900">{totalOpenWork} items</span>
+                        <span className="text-sm font-semibold text-slate-900">{totalOpenWork === null ? '…' : `${totalOpenWork} items`}</span>
                       </div>
                       <p className="mt-1 text-xs text-slate-500">
-                        {work.tasks} {work.tasks === 1 ? 'task' : 'tasks'} <span aria-hidden="true">·</span> {work.tickets} {work.tickets === 1 ? 'ticket' : 'tickets'}
+                        {work
+                          ? <>{work.tasks} {work.tasks === 1 ? 'task' : 'tasks'} <span aria-hidden="true">·</span> {work.tickets} {work.tickets === 1 ? 'ticket' : 'tickets'}</>
+                          : 'Loading work…'}
                       </p>
                     </div>
                     <div className="min-w-0 rounded-xl border border-slate-100 bg-white px-3 py-2.5">

@@ -67,6 +67,10 @@ export async function addTaskAssigneeHistory<T extends { id: string }>(
 export const TICKET_LIST_SELECT = 'id, ticket_number, client_id, category, subject, priority, is_urgent, status, created_at, client:clients(id, company_name)'
 export const STAFF_TICKET_LIST_SELECT = 'id, ticket_number, client_id, category, subject, priority, is_urgent, status, created_at, client:clients(id, company_name, company_profile_image_path)'
 
+/** Fields rendered by the paginated staff Clients list. */
+export const CLIENT_LIST_SELECT =
+  'id, company_name, gstin, contact_name, contact_email, contact_phone, company_profile_image_path, status, stage, address_line, city, state, postal_code, country, client_team(profile_id)'
+
 export type Person = Pick<Profile, 'id' | 'full_name' | 'email' | 'avatar_url' | 'role' | 'job_title' | 'status' | 'weekly_capacity_hours' | 'created_at' | 'reporting_to'> & Partial<Pick<Profile, 'phone'>>
 export type TaskAssignerInfo = { name: string; role: AppRole; avatarUrl: string | null }
 export type ClientOption = { id: string; company_name: string; company_profile_image_path: string | null; owner_id: string | null }

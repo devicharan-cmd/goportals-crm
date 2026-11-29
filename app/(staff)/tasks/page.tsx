@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth'
 import { assigneeFilterPeopleFor, getTaskPageBootstrap, nameMap, normalizeTaskSummaryRows, taskAssigneeOptionsFor, taskAssignerFilterPeopleFor, TASK_SUMMARY_SELECT, type TaskAssignerInfo } from '@/lib/queries'
+import { searchTaskBoard, type TaskBoardStatusCounts, type TaskSearchFilters } from '@/app/actions/search'
 import { TASK_PAGE_SIZE } from '@/lib/constants'
 import { ButtonLink } from '@/components/ui/button'
 import { TaskFilters } from '@/components/tasks/TaskFilters'
@@ -26,6 +27,17 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
   const board = searchParams.view !== 'list'
   const status = searchParams.status ?? 'all'
   const bootstrapPromise = getTaskPageBootstrap()
+  const taskFilters: TaskSearchFilters = {
+    scope,
+    status,
+    client: searchParams.client ?? '',
+    assignee: searchParams.assignee ?? '',
+    assignedBy: searchParams.assigned_by ?? '',
+    department: searchParams.dept ?? '',
+    due: searchParams.due ?? '',
+    dateBy: searchParams.date_by === 'assigned' ? 'assigned' as const : searchParams.date_by === 'completed' ? 'completed' as const : 'due' as const,
+    board,
+  }
 
   function taskQuery() {
     let query = supabase.from('tasks').select(TASK_SUMMARY_SELECT, { count: 'exact' })
@@ -64,27 +76,34 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
     return query
   }
 
-  // Start the task query alongside the independent lookup/count requests.
-  const taskResultPromise = taskQuery()
-  const [bootstrap, taskResult] = await Promise.all([
+  // Kanban pages independently fetch the first 20 cards for every status.
+  // The list keeps its single, global 50-row page for table pagination.
+  const taskResultPromise = board ? null : taskQuery()
+  const boardResultPromise = board ? searchTaskBoard('', taskFilters) : null
+  const [bootstrap, taskResult, boardResult] = await Promise.all([
     bootstrapPromise,
     taskResultPromise,
+    boardResultPromise,
   ])
-  if (taskResult.error) throw taskResult.error
+  if (taskResult?.error) throw taskResult.error
   const { lookups, counts: taskCounts } = bootstrap
-  const tasks = normalizeTaskSummaryRows(
-    (taskResult.data ?? []).slice(0, TASK_PAGE_SIZE) as Parameters<typeof normalizeTaskSummaryRows>[0],
-  )
-  const hasMoreTasks = (taskResult.data?.length ?? 0) > TASK_PAGE_SIZE
+  const tasks = board
+    ? boardResult!.tasks
+    : normalizeTaskSummaryRows(
+      (taskResult?.data ?? []).slice(0, TASK_PAGE_SIZE) as Parameters<typeof normalizeTaskSummaryRows>[0],
+    )
+  const hasMoreTasks = board
+    ? Object.values(boardResult!.hasMoreByStatus).some(Boolean)
+    : (taskResult?.data.length ?? 0) > TASK_PAGE_SIZE
   // The All tasks tab must reflect the same filter set as the board/list.
   // `staff_task_scope_counts` is deliberately unfiltered for the default tab
   // counters, so using it here made the badge show the global visible total
   // (for example 79) even when an assignee filter returned no tasks.
   const allTaskCount = scope === 'all'
-    ? Number(taskResult.count ?? 0)
+    ? Number(board ? boardResult!.totalCount : taskResult?.count ?? 0)
     : Number(taskCounts?.all_visible_count ?? 0)
   const lastTask = tasks[tasks.length - 1]
-  const initialTaskCursor = hasMoreTasks && lastTask
+  const initialTaskCursor = !board && hasMoreTasks && lastTask
     ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }
     : null
   const directoryPeople = lookups.directoryStaff
@@ -116,8 +135,13 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
       initialTasks={tasks}
       initialTaskCursor={initialTaskCursor}
       initialHasMoreTasks={hasMoreTasks}
-      initialNames={names}
-      initialTaskAssigners={taskAssigners}
+      initialBoardState={board ? {
+        hasMoreByStatus: boardResult!.hasMoreByStatus,
+        cursorsByStatus: boardResult!.nextCursorsByStatus,
+        statusCounts: boardResult!.statusCounts as TaskBoardStatusCounts,
+      } : undefined}
+      initialNames={{ ...names, ...(boardResult?.names ?? {}) }}
+      initialTaskAssigners={{ ...taskAssigners, ...(boardResult?.taskAssigners ?? {}) }}
       initialScopeCounts={{
         mine: Number(taskCounts?.mine_active_count ?? 0),
         assigned: Number(taskCounts?.assigned_by_me_count ?? 0),
@@ -127,13 +151,13 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
       editableTaskActorId={me.id}
       editableTaskRole={me.role}
       scope={scope}
-      status={status}
-      client={searchParams.client ?? ''}
-      assignee={searchParams.assignee ?? ''}
-      assignedBy={searchParams.assigned_by ?? ''}
-      department={searchParams.dept ?? ''}
-      due={searchParams.due ?? ''}
-      dateBy={searchParams.date_by === 'assigned' ? 'assigned' : searchParams.date_by === 'completed' ? 'completed' : 'due'}
+      status={taskFilters.status}
+      client={taskFilters.client}
+      assignee={taskFilters.assignee}
+      assignedBy={taskFilters.assignedBy}
+      department={taskFilters.department}
+      due={taskFilters.due}
+      dateBy={taskFilters.dateBy}
       board={board}
     >
       <div>

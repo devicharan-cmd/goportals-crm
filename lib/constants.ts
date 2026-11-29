@@ -55,6 +55,8 @@ export function taskStatusTransitionWarning(
 }
 
 export const TASK_PAGE_SIZE = 50
+/** Number of cards initially loaded (and subsequently appended) per Kanban status. */
+export const TASK_BOARD_STATUS_PAGE_SIZE = 20
 export const TICKET_PAGE_SIZE = 50
 export const CLIENT_PAGE_SIZE = 50
 export const TASK_STATUS_LABELS = Object.fromEntries(TASK_STATUS_OPTIONS.map(s => [s.value, s.label])) as Record<TaskStatus, string>

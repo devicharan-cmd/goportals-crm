@@ -6,7 +6,7 @@ import { TICKET_PAGE_SIZE } from '@/lib/constants'
 import { ButtonLink } from '@/components/ui/button'
 import { TicketSearchField, TicketSearchProvider, TicketSearchResults } from '@/components/shared/TicketSearch'
 import { cn } from '@/lib/utils'
-import type { Ticket } from '@/types/database'
+import type { TicketListItem } from '@/components/shared/TicketTable'
 
 export const metadata = { title: 'My tickets' }
 
@@ -21,30 +21,29 @@ export default async function PortalTicketsPage(props: { searchParams: Promise<{
   const supabase = await createClient()
   const tab = TABS.find(item => item.key === searchParams.status)?.key ?? 'open'
 
-  let query = supabase.from('tickets').select('*')
+  // The list renders only these fields. Avoid transferring descriptions and
+  // JSON detail payloads for every row on the Tickets tabs.
+  let query = supabase.from('tickets').select('id, ticket_number, client_id, category, subject, priority, is_urgent, status, created_at')
     .order('created_at', { ascending: false })
     .order('id', { ascending: true })
     .range(0, TICKET_PAGE_SIZE)
   if (tab === 'open') query = query.neq('status', 'closed')
   if (tab === 'done') query = query.eq('status', 'closed')
-  const [ticketResult, openCountResult, closedCountResult] = await Promise.all([
+  const [ticketResult, ticketCountsResult] = await Promise.all([
     query,
-    supabase.from('tickets').select('id', { count: 'exact', head: true }).neq('status', 'closed'),
-    supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('status', 'closed'),
+    supabase.rpc('client_ticket_status_counts'),
   ])
   if (ticketResult.error) throw ticketResult.error
-  for (const result of [openCountResult, closedCountResult]) {
-    if (result.error) throw result.error
-  }
+  if (ticketCountsResult.error) throw ticketCountsResult.error
   const hasMoreTickets = (ticketResult.data?.length ?? 0) > TICKET_PAGE_SIZE
-  const tickets = (ticketResult.data ?? []).slice(0, TICKET_PAGE_SIZE) as Ticket[]
+  const tickets = (ticketResult.data ?? []).slice(0, TICKET_PAGE_SIZE) as TicketListItem[]
   const lastTicket = tickets[tickets.length - 1]
   const initialTicketCursor = hasMoreTickets && lastTicket
     ? { id: lastTicket.id, created_at: lastTicket.created_at }
     : null
   const ticketCounts = {
-    open: openCountResult.count ?? 0,
-    done: closedCountResult.count ?? 0,
+    open: Number(ticketCountsResult.data?.[0]?.open_count ?? 0),
+    done: Number(ticketCountsResult.data?.[0]?.closed_count ?? 0),
   }
   return (
     <TicketSearchProvider

@@ -128,10 +128,11 @@ function DraggableCard({ task, names, assignOptions, hrefBase, scope, disabled }
   )
 }
 
-function Column({ status, label, tasks, names, assignOptions, hrefBase, scope, canDrop, canEditTask }: {
+function Column({ status, label, tasks, totalCount, names, assignOptions, hrefBase, scope, canDrop, canEditTask }: {
   status: TaskStatus
   label: string
   tasks: TaskSummary[]
+  totalCount: number
   names: Record<string, string>
   assignOptions?: AssigneeOption[]
   hrefBase: string
@@ -155,7 +156,7 @@ function Column({ status, label, tasks, names, assignOptions, hrefBase, scope, c
       <div className={cn('flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-white max-sm:h-7 max-sm:gap-1.5 max-sm:px-2', boardStyle[status])}>
         <h3 className="!text-white min-w-0 flex-1 truncate text-xs font-semibold">{label}</h3>
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1 text-[11px] font-semibold leading-none text-white">{tasks.length}</span>
+          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1 text-[11px] font-semibold leading-none text-white">{totalCount}</span>
           <button type="button" aria-label={`${label} options`} className="-mr-1 inline-flex h-5 w-5 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-white/90 transition-colors hover:bg-white/20 hover:text-white">
             <span className="h-0.5 w-0.5 rounded-full bg-current" />
             <span className="h-0.5 w-0.5 rounded-full bg-current" />
@@ -175,7 +176,7 @@ function Column({ status, label, tasks, names, assignOptions, hrefBase, scope, c
 /** Kanban: drag between columns to change status (DB triggers log activity + notify). */
 export function TaskBoard({
   tasks: initial, names, assignOptions, hrefBase = '/tasks', scope, editableTaskActorId, editableStatuses, readOnly = false,
-  onMyTasksCountChange,
+  onMyTasksCountChange, statusCounts,
 }: {
   tasks: TaskSummary[]
   names: Record<string, string>
@@ -186,10 +187,14 @@ export function TaskBoard({
   editableStatuses?: TaskStatus[]
   readOnly?: boolean
   onMyTasksCountChange?: (delta: number) => void
+  statusCounts?: Record<TaskStatus, number>
 }) {
   const router = useRouter()
   const runOnce = useSingleFlight()
   const [tasks, setTasks] = useState(initial)
+  const [columnCounts, setColumnCounts] = useState<Record<TaskStatus, number>>(() =>
+    statusCounts ?? Object.fromEntries(TASK_STATUS_OPTIONS.map(status => [status.value, initial.filter(task => task.status === status.value).length])) as Record<TaskStatus, number>,
+  )
   const [activeId, setActiveId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const allowedStatuses = (editableStatuses ?? TASK_STATUS_OPTIONS.map(status => status.value))
@@ -200,6 +205,9 @@ export function TaskBoard({
       || task.assignee_id === editableTaskActorId
       || task.assigned_by === editableTaskActorId)
   useEffect(() => setTasks(initial), [initial])
+  useEffect(() => {
+    if (statusCounts) setColumnCounts(statusCounts)
+  }, [statusCounts])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -232,6 +240,12 @@ export function TaskBoard({
 
     const prev = tasks
     setTasks(ts => ts.map(t => (t.id === id ? { ...t, status: to } : t)))
+    const previousStatus = task.status
+    setColumnCounts(counts => ({
+      ...counts,
+      [previousStatus]: Math.max(0, counts[previousStatus] - 1),
+      [to]: counts[to] + 1,
+    }))
     const wasCountedInMyTasks = !TASK_TERMINAL_STATUSES.includes(task.status)
     const willBeCountedInMyTasks = !TASK_TERMINAL_STATUSES.includes(to)
     const myTaskCountDelta = scope === 'mine' && wasCountedInMyTasks !== willBeCountedInMyTasks
@@ -241,6 +255,11 @@ export function TaskBoard({
     const { error } = await createClient().from('tasks').update({ status: to }).eq('id', id)
     if (error) {
       setTasks(prev)
+      setColumnCounts(counts => ({
+        ...counts,
+        [previousStatus]: counts[previousStatus] + 1,
+        [to]: Math.max(0, counts[to] - 1),
+      }))
       onMyTasksCountChange?.(-myTaskCountDelta)
       setError(errorMessage(error).replace(
         'Move the task to In review before Client review',
@@ -284,6 +303,7 @@ export function TaskBoard({
               canDrop={!readOnly}
               canEditTask={canEditTask}
               tasks={tasks.filter(t => t.status === s.value)}
+              totalCount={columnCounts[s.value]}
             />
           ))}
         </div>

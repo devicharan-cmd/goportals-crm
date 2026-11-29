@@ -17,6 +17,7 @@ import { TaskDatePicker } from '@/components/shared/TaskDatePicker'
 import { ToggleSwitch } from '@/components/shared/ToggleSwitch'
 import { DEADLINE_OPTIONS, PRIORITY_OPTIONS, TICKET_STATUS_LABELS, TYPE_OPTIONS } from '@/lib/constants'
 import { TICKET_CATEGORY_BY_VALUE } from '@/lib/ticket-categories'
+import { rafThrottle } from '@/lib/raf-throttle'
 import { cn, dueDateFor, errorMessage, ticketCode } from '@/lib/utils'
 import type { AppRole, Department, DeadlineType, Platform, Service, Task, TaskPriority, TaskType, TaskVisibility, TicketStatus } from '@/types/database'
 import { useSingleFlight } from '@/components/shared/useSingleFlight'
@@ -330,15 +331,17 @@ export function TaskForm(p: TaskFormProps) {
       if (event.key === 'Escape') setScheduleCalendarOpen(false)
     }
     updateCalendarPlacement()
+    const scheduleCalendarPlacement = rafThrottle(updateCalendarPlacement)
     document.addEventListener('pointerdown', closeDatePicker)
     document.addEventListener('keydown', closeOnEscape)
-    window.addEventListener('resize', updateCalendarPlacement)
-    window.addEventListener('scroll', updateCalendarPlacement, true)
+    window.addEventListener('resize', scheduleCalendarPlacement)
+    window.addEventListener('scroll', scheduleCalendarPlacement, true)
     return () => {
       document.removeEventListener('pointerdown', closeDatePicker)
       document.removeEventListener('keydown', closeOnEscape)
-      window.removeEventListener('resize', updateCalendarPlacement)
-      window.removeEventListener('scroll', updateCalendarPlacement, true)
+      scheduleCalendarPlacement.cancel()
+      window.removeEventListener('resize', scheduleCalendarPlacement)
+      window.removeEventListener('scroll', scheduleCalendarPlacement, true)
     }
   }, [scheduleCalendarOpen])
 

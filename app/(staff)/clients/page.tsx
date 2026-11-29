@@ -4,12 +4,15 @@ import { CLIENT_PAGE_SIZE } from '@/lib/constants'
 import { Card } from '@/components/ui/primitives'
 import { ClientFormModal } from '@/components/clients/ClientFormModal'
 import { ClientSearchField, ClientSearchProvider, ClientSearchResults, ClientStatusFilter } from '@/components/clients/ClientSearchList'
-import { nameMap } from '@/lib/queries'
+import { CLIENT_LIST_SELECT, nameMap } from '@/lib/queries'
 import type { Client, Platform, Service } from '@/types/database'
 
 export const metadata = { title: 'Clients' }
 
-type Row = Client & {
+type Row = Pick<Client,
+  'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
+  | 'company_profile_image_path' | 'status' | 'stage' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
+> & {
   client_team: { profile_id: string }[]
 }
 
@@ -23,7 +26,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
     ? searchParams.status
     : ''
   let query = supabase.from('clients')
-    .select('*, client_team(profile_id)')
+    .select(CLIENT_LIST_SELECT)
     .order('company_name')
     .order('id')
     .range(0, CLIENT_PAGE_SIZE)

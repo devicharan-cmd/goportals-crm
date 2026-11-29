@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, startOfMonth, startOfWeek, subMonths } from 'date-fns'
+import { rafThrottle } from '@/lib/raf-throttle'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -53,15 +54,17 @@ export function TaskDatePicker({ id, value, onChange, disabled, invalid, describ
       if (event.key === 'Escape') setOpen(false)
     }
     updatePlacement()
+    const schedulePlacement = rafThrottle(updatePlacement)
     document.addEventListener('pointerdown', closeOnOutside)
     document.addEventListener('keydown', closeOnEscape)
-    window.addEventListener('resize', updatePlacement)
-    window.addEventListener('scroll', updatePlacement, true)
+    window.addEventListener('resize', schedulePlacement)
+    window.addEventListener('scroll', schedulePlacement, true)
     return () => {
       document.removeEventListener('pointerdown', closeOnOutside)
       document.removeEventListener('keydown', closeOnEscape)
-      window.removeEventListener('resize', updatePlacement)
-      window.removeEventListener('scroll', updatePlacement, true)
+      schedulePlacement.cancel()
+      window.removeEventListener('resize', schedulePlacement)
+      window.removeEventListener('scroll', schedulePlacement, true)
     }
   }, [open])
 

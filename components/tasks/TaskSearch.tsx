@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { searchTasks } from '@/app/actions/search'
+import { searchTaskBoard, searchTasks, type TaskBoardCursors, type TaskBoardStatusCounts } from '@/app/actions/search'
 import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Alert, Card } from '@/components/ui/primitives'
@@ -43,6 +43,7 @@ type TaskSearchContextValue = {
   loadMoreTasks: () => void
   hasMoreTasks: boolean
   loadingMoreTasks: boolean
+  boardStatusCounts: TaskBoardStatusCounts
 }
 
 type TaskSearchFilters = {
@@ -58,12 +59,16 @@ type TaskSearchFilters = {
 
 const TaskSearchContext = createContext<TaskSearchContextValue | null>(null)
 
+const emptyBoardHasMore = Object.fromEntries(TASK_STATUS_OPTIONS.map(option => [option.value, false])) as Record<TaskStatus, boolean>
+const emptyBoardStatusCounts = Object.fromEntries(TASK_STATUS_OPTIONS.map(option => [option.value, 0])) as TaskBoardStatusCounts
+
 export function TaskSearchProvider({
   initialTasks,
   initialNames,
   initialTaskAssigners,
   initialHasMoreTasks,
   initialTaskCursor,
+  initialBoardState,
   initialScopeCounts,
   assignOptions,
   editableTaskActorId,
@@ -84,6 +89,11 @@ export function TaskSearchProvider({
   initialTaskAssigners: Record<string, TaskAssignerInfo>
   initialHasMoreTasks: boolean
   initialTaskCursor: TaskPageCursor | null
+  initialBoardState?: {
+    hasMoreByStatus: Record<TaskStatus, boolean>
+    cursorsByStatus: TaskBoardCursors
+    statusCounts: TaskBoardStatusCounts
+  }
   initialScopeCounts: { mine: number; assigned: number; all: number }
   assignOptions?: AssigneeOption[]
   editableTaskActorId?: string
@@ -108,6 +118,9 @@ export function TaskSearchProvider({
   const [scopeFilterOverrides, setScopeFilterOverrides] = useState<Omit<TaskSearchFilters, 'scope'> | null>(null)
   const [hasMoreTasks, setHasMoreTasks] = useState(initialHasMoreTasks)
   const [nextTaskCursor, setNextTaskCursor] = useState(initialTaskCursor)
+  const [boardHasMoreByStatus, setBoardHasMoreByStatus] = useState<Record<TaskStatus, boolean>>(initialBoardState?.hasMoreByStatus ?? emptyBoardHasMore)
+  const [boardCursorsByStatus, setBoardCursorsByStatus] = useState<TaskBoardCursors>(initialBoardState?.cursorsByStatus ?? {})
+  const [boardStatusCounts, setBoardStatusCounts] = useState<TaskBoardStatusCounts>(initialBoardState?.statusCounts ?? emptyBoardStatusCounts)
   const [loadingMoreTasks, setLoadingMoreTasks] = useState(false)
   const [serverScopeCounts, setServerScopeCounts] = useState(initialScopeCounts)
   const [pendingMyTaskCountDelta, setPendingMyTaskCountDelta] = useState(0)
@@ -192,6 +205,9 @@ export function TaskSearchProvider({
       setTaskAssigners(initialTaskAssigners)
       setHasMoreTasks(initialHasMoreTasks)
       setNextTaskCursor(initialTaskCursor)
+      setBoardHasMoreByStatus(initialBoardState?.hasMoreByStatus ?? emptyBoardHasMore)
+      setBoardCursorsByStatus(initialBoardState?.cursorsByStatus ?? {})
+      setBoardStatusCounts(initialBoardState?.statusCounts ?? emptyBoardStatusCounts)
       setSearching(false)
       setScopeChanging(false)
       setError('')
@@ -206,16 +222,32 @@ export function TaskSearchProvider({
     setTasks([])
     setHasMoreTasks(false)
     setNextTaskCursor(null)
+    setBoardHasMoreByStatus(emptyBoardHasMore)
+    setBoardCursorsByStatus({})
+    setBoardStatusCounts(emptyBoardStatusCounts)
     setError('')
     const filters = scopeFilterOverrides ?? { status, client, assignee, assignedBy, department, due, dateBy, board }
-    void searchTasks(query, { ...filters, scope: activeScope })
+    const search = board
+      ? searchTaskBoard(query, { ...filters, scope: activeScope })
+      : searchTasks(query, { ...filters, scope: activeScope })
+    void search
       .then(result => {
         if (!active) return
         setTasks(result.tasks)
         setNames({ ...initialNames, ...result.names })
         setTaskAssigners({ ...initialTaskAssigners, ...result.taskAssigners })
-        setHasMoreTasks(result.hasMore)
-        setNextTaskCursor(result.nextCursor)
+        if (board) {
+          const boardResult = result as Awaited<ReturnType<typeof searchTaskBoard>>
+          setBoardHasMoreByStatus(boardResult.hasMoreByStatus)
+          setBoardCursorsByStatus(boardResult.nextCursorsByStatus)
+          setBoardStatusCounts(boardResult.statusCounts)
+          setHasMoreTasks(Object.values(boardResult.hasMoreByStatus).some(Boolean))
+          setNextTaskCursor(null)
+        } else {
+          const listResult = result as Awaited<ReturnType<typeof searchTasks>>
+          setHasMoreTasks(listResult.hasMore)
+          setNextTaskCursor(listResult.nextCursor)
+        }
       })
       .catch(searchError => {
         if (active) setError(errorMessage(searchError))
@@ -231,7 +263,7 @@ export function TaskSearchProvider({
       active = false
       if (taskRequestId.current === requestId) taskRequestId.current += 1
     }
-  }, [activeScope, assignee, assignedBy, board, client, dateBy, department, due, initialHasMoreTasks, initialNames, initialTaskAssigners, initialTaskCursor, initialTasks, query, scope, scopeFilterOverrides, status])
+  }, [activeScope, assignee, assignedBy, board, client, dateBy, department, due, initialBoardState, initialHasMoreTasks, initialNames, initialTaskAssigners, initialTaskCursor, initialTasks, query, scope, scopeFilterOverrides, status])
 
   const handleSearch = useCallback((value: string) => setQuery(value), [])
   const changeScope = useCallback((
@@ -245,6 +277,8 @@ export function TaskSearchProvider({
     setTasks([])
     setHasMoreTasks(false)
     setNextTaskCursor(null)
+    setBoardHasMoreByStatus(emptyBoardHasMore)
+    setBoardCursorsByStatus({})
     setError('')
   }, [activeScope, scope])
   const adjustMyTaskCount = useCallback((delta: number) => {
@@ -252,12 +286,23 @@ export function TaskSearchProvider({
     setPendingMyTaskCountDelta(current => current + delta)
   }, [])
   const loadMoreTasks = useCallback(() => {
-    if (loadingMoreTasks || searching || !hasMoreTasks || !nextTaskCursor) return
+    if (loadingMoreTasks || searching || !hasMoreTasks) return
     const requestId = taskRequestId.current
     setLoadingMoreTasks(true)
     setError('')
     const filters = scopeFilterOverrides ?? { status, client, assignee, assignedBy, department, due, dateBy, board }
-    void searchTasks(query, { ...filters, scope: activeScope }, nextTaskCursor)
+    const statusesToLoad = TASK_STATUS_OPTIONS
+      .map(option => option.value)
+      .filter(status => boardHasMoreByStatus[status] && boardCursorsByStatus[status])
+    if (board && statusesToLoad.length === 0) {
+      setLoadingMoreTasks(false)
+      setHasMoreTasks(false)
+      return
+    }
+    const search = board
+      ? searchTaskBoard(query, { ...filters, scope: activeScope }, boardCursorsByStatus, statusesToLoad, false)
+      : searchTasks(query, { ...filters, scope: activeScope }, nextTaskCursor)
+    void search
       .then(result => {
         if (taskRequestId.current !== requestId) return
         setTasks(current => {
@@ -266,8 +311,23 @@ export function TaskSearchProvider({
         })
         setNames(current => ({ ...current, ...result.names }))
         setTaskAssigners(current => ({ ...current, ...result.taskAssigners }))
-        setHasMoreTasks(result.hasMore)
-        setNextTaskCursor(result.nextCursor)
+        if (board) {
+          const boardResult = result as Awaited<ReturnType<typeof searchTaskBoard>>
+          setBoardHasMoreByStatus(current => ({
+            ...current,
+            ...Object.fromEntries(statusesToLoad.map(status => [status, boardResult.hasMoreByStatus[status]])),
+          }))
+          setBoardCursorsByStatus(current => ({
+            ...current,
+            ...Object.fromEntries(statusesToLoad.map(status => [status, boardResult.nextCursorsByStatus[status]])),
+          }))
+          setHasMoreTasks(statusesToLoad.some(status => boardResult.hasMoreByStatus[status])
+            || TASK_STATUS_OPTIONS.some(option => !statusesToLoad.includes(option.value) && boardHasMoreByStatus[option.value]))
+        } else {
+          const listResult = result as Awaited<ReturnType<typeof searchTasks>>
+          setHasMoreTasks(listResult.hasMore)
+          setNextTaskCursor(listResult.nextCursor)
+        }
       })
       .catch(loadError => {
         if (taskRequestId.current === requestId) setError(errorMessage(loadError))
@@ -275,7 +335,7 @@ export function TaskSearchProvider({
       .finally(() => {
         if (taskRequestId.current === requestId) setLoadingMoreTasks(false)
       })
-  }, [activeScope, assignee, assignedBy, board, client, dateBy, department, due, hasMoreTasks, loadingMoreTasks, nextTaskCursor, query, scopeFilterOverrides, searching, status])
+  }, [activeScope, assignee, assignedBy, board, boardCursorsByStatus, boardHasMoreByStatus, client, dateBy, department, due, hasMoreTasks, loadingMoreTasks, nextTaskCursor, query, scopeFilterOverrides, searching, status])
   const scopeCounts = {
     ...serverScopeCounts,
     mine: Math.max(0, serverScopeCounts.mine + pendingMyTaskCountDelta),
@@ -283,7 +343,7 @@ export function TaskSearchProvider({
   const value: TaskSearchContextValue = {
     tasks, names, taskAssigners, scopeCounts, assignOptions, editableTaskActorId, editableTaskRole, query, scope: activeScope, scopeChanging,
     status, board, searching, error, setQuery: handleSearch, changeScope, adjustMyTaskCount, loadMoreTasks,
-    hasMoreTasks, loadingMoreTasks,
+    hasMoreTasks, loadingMoreTasks, boardStatusCounts,
   }
 
   return <TaskSearchContext.Provider value={value}>{children}</TaskSearchContext.Provider>
@@ -345,6 +405,21 @@ function EmptyTaskBoard() {
 
 export function TaskSearchResults() {
   const search = useTaskSearch()
+  const boardLoadSentinelRef = useRef<HTMLDivElement>(null)
+  const { board, hasMoreTasks, loadingMoreTasks, searching, loadMoreTasks } = search
+
+  useEffect(() => {
+    if (!board || !hasMoreTasks || loadingMoreTasks || searching) return
+    const sentinel = boardLoadSentinelRef.current
+    if (!sentinel) return
+    const scrollRoot = document.querySelector<HTMLElement>('.app-main')
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) loadMoreTasks()
+    }, { root: scrollRoot, rootMargin: '0px 0px 280px' })
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [board, hasMoreTasks, loadingMoreTasks, searching, loadMoreTasks])
+
   return (
     <div className="space-y-2">
       {search.error && <Alert>{search.error}</Alert>}
@@ -363,6 +438,7 @@ export function TaskSearchResults() {
           scope={search.scope}
           editableTaskActorId={search.editableTaskActorId}
           onMyTasksCountChange={search.adjustMyTaskCount}
+          statusCounts={search.boardStatusCounts}
         />
       ) : (
         <Card className="overflow-hidden">
@@ -389,7 +465,12 @@ export function TaskSearchResults() {
           />
         </Card>
       )}
-      {search.hasMoreTasks && (
+      {search.board && search.hasMoreTasks && (
+        <div ref={boardLoadSentinelRef} className="flex h-10 items-center justify-center" aria-live="polite">
+          {search.loadingMoreTasks && <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-200 border-t-[#045E80]" aria-label="Loading more tasks" />}
+        </div>
+      )}
+      {!search.board && search.hasMoreTasks && (
         <div className="flex justify-center pt-4">
           <Button variant="secondary" loading={search.loadingMoreTasks} onClick={search.loadMoreTasks}>
             Load more tasks

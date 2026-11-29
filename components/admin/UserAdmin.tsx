@@ -12,6 +12,7 @@ import { Alert, Avatar, EmptyState, Field } from '@/components/ui/primitives'
 import { Badge } from '@/components/ui/badges'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { ACCOUNT_STATUS_STYLES, ROLE_LABELS, ROLE_STYLES } from '@/lib/constants'
+import { rafThrottle } from '@/lib/raf-throttle'
 import { cn, errorMessage, formatRelative } from '@/lib/utils'
 import { showErrorToast, showSuccessToast } from '@/lib/ui-toast'
 import type { AccountStatus, AppRole, Department, InviteListItem, StaffRole } from '@/types/database'
@@ -179,13 +180,15 @@ function ReportingToField({
     }
 
     updatePosition()
+    const schedulePosition = rafThrottle(updatePosition)
     const frame = window.requestAnimationFrame(() => searchRef.current?.focus())
-    window.addEventListener('resize', updatePosition)
-    window.addEventListener('scroll', updatePosition, true)
+    window.addEventListener('resize', schedulePosition)
+    window.addEventListener('scroll', schedulePosition, true)
     return () => {
       window.cancelAnimationFrame(frame)
-      window.removeEventListener('resize', updatePosition)
-      window.removeEventListener('scroll', updatePosition, true)
+      schedulePosition.cancel()
+      window.removeEventListener('resize', schedulePosition)
+      window.removeEventListener('scroll', schedulePosition, true)
     }
   }, [open])
 

@@ -7,7 +7,7 @@ import { Card, CardHeader, StatCard } from '@/components/ui/primitives'
 import { Badge } from '@/components/ui/badges'
 import { TicketTable } from '@/components/shared/TicketTable'
 import { MarketplaceAccountLabel } from '@/components/shared/Marketplace'
-import type { Ticket } from '@/types/database'
+import type { TicketListItem } from '@/components/shared/TicketTable'
 
 export const metadata = { title: 'Overview' }
 
@@ -16,18 +16,24 @@ export default async function PortalHome() {
   const supabase = await createClient()
   const { data: client } = await supabase.from('clients').select('id, company_name').eq('owner_id', me.id).single()
 
-  const [{ data }, { data: accounts }, { data: services }] = await Promise.all([
-    supabase.from('tickets').select('*').eq('client_id', client!.id).order('updated_at', { ascending: false }).limit(200),
+  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
+  const [{ data }, { data: ticketCounts, error: ticketCountsError }, { data: accounts }, { data: services }] = await Promise.all([
+    // The overview shows only the eight latest rows; the remaining summary
+    // values come from a database aggregate instead of a 200-row download.
+    supabase.from('tickets').select('id, ticket_number, client_id, category, subject, priority, is_urgent, status, created_at')
+      .eq('client_id', client!.id).order('updated_at', { ascending: false }).limit(8),
+    supabase.rpc('client_portal_ticket_overview_counts', { p_month_start: monthStart.toISOString() }),
     supabase.from('ecommerce_accounts').select('account_name, platform:platforms(name)').eq('client_id', client!.id).eq('status', 'active'),
     supabase.from('client_services').select('status, custom_name, service:services(name)').eq('client_id', client!.id).neq('status', 'stopped'),
   ])
-  const tickets = (data ?? []) as Ticket[]
+  if (ticketCountsError) throw ticketCountsError
+  const tickets = (data ?? []) as TicketListItem[]
   const myAccounts = (accounts ?? []) as unknown as { account_name: string; platform: { name: string } | null }[]
   const myServices = (services ?? []) as unknown as { status: string; custom_name: string | null; service: { name: string } | null }[]
-  const open = tickets.filter(t => t.status !== 'closed')
-  const assigned = tickets.filter(t => t.status === 'assigned')
-  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
-  const doneThisMonth = tickets.filter(t => t.closed_at && new Date(t.closed_at) >= monthStart)
+  const summary = ticketCounts?.[0]
+  const openCount = Number(summary?.open_count ?? 0)
+  const assignedCount = Number(summary?.assigned_count ?? 0)
+  const doneThisMonthCount = Number(summary?.closed_this_month_count ?? 0)
 
   return (
     <>
@@ -44,16 +50,16 @@ export default async function PortalHome() {
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Open tickets" value={open.length} icon={<Clock className="h-5 w-5" />} href="/portal/tickets" />
-        <StatCard label="Assigned tickets" value={assigned.length} icon={<Loader className="h-5 w-5" />} tone="amber" href="/portal/tickets?status=assigned" />
-        <StatCard label="Closed this month" value={doneThisMonth.length} icon={<CheckCircle2 className="h-5 w-5" />} tone="lime" href="/portal/tickets?status=closed" />
+        <StatCard label="Open tickets" value={openCount} icon={<Clock className="h-5 w-5" />} href="/portal/tickets" />
+        <StatCard label="Assigned tickets" value={assignedCount} icon={<Loader className="h-5 w-5" />} tone="amber" href="/portal/tickets?status=assigned" />
+        <StatCard label="Closed this month" value={doneThisMonthCount} icon={<CheckCircle2 className="h-5 w-5" />} tone="lime" href="/portal/tickets?status=closed" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="overflow-hidden">
           <CardHeader title="Recent activity" action={<Link href="/portal/tickets" className="text-xs font-semibold text-[#045E80]">View all</Link>} />
           <TicketTable
-            tickets={tickets.slice(0, 8)}
+            tickets={tickets}
             audience="client"
             empty={{
               title: 'No tickets yet',

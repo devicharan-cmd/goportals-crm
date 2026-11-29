@@ -14,7 +14,10 @@ import { errorMessage } from '@/lib/utils'
 import { STAGE_LABELS } from '@/lib/constants'
 import type { Client } from '@/types/database'
 
-type ClientRow = Client & { client_team: { profile_id: string }[] }
+type ClientRow = Pick<Client,
+  'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
+  | 'company_profile_image_path' | 'status' | 'stage' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
+> & { client_team: { profile_id: string }[] }
 type ClientStatus = '' | 'active' | 'pending' | 'suspended' | 'rejected'
 type ClientOpenWorkCount = { tasks: number; tickets: number }
 type ClientSearchContextValue = {

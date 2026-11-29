@@ -2,22 +2,26 @@
 
 import { requireClient, requireRole, requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { CLIENT_PAGE_SIZE, TASK_PAGE_SIZE, TASK_STATUS_OPTIONS, TICKET_PAGE_SIZE } from '@/lib/constants'
-import { addTaskAssigneeHistory, nameMap, normalizeTaskSummaryRows, STAFF_TICKET_LIST_SELECT, TASK_SUMMARY_SELECT, type TaskAssignerInfo, type TaskPageCursor } from '@/lib/queries'
+import { CLIENT_PAGE_SIZE, TASK_BOARD_STATUS_PAGE_SIZE, TASK_PAGE_SIZE, TASK_STATUS_OPTIONS, TICKET_PAGE_SIZE } from '@/lib/constants'
+import { addTaskAssigneeHistory, CLIENT_LIST_SELECT, nameMap, normalizeTaskSummaryRows, STAFF_TICKET_LIST_SELECT, TASK_SUMMARY_SELECT, type TaskAssignerInfo, type TaskPageCursor } from '@/lib/queries'
 import { parseTaskCode, parseTicketCode } from '@/lib/utils'
-import type { Client, TaskSummary, Ticket } from '@/types/database'
+import type { Client, TaskStatus, TaskSummary, Ticket } from '@/types/database'
 
 type TicketStatusFilter = 'unassigned' | 'assigned' | 'closed'
 type StaffTicketCursor = Pick<Ticket, 'id' | 'created_at'>
 type ClientStatusFilter = '' | 'active' | 'pending' | 'suspended' | 'rejected'
-type ClientSearchRow = Client & { client_team: { profile_id: string }[] }
+type ClientSearchRow = Pick<Client,
+  'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
+  | 'company_profile_image_path' | 'status' | 'stage' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
+> & { client_team: { profile_id: string }[] }
 type StaffTicketSearchRow = Pick<Ticket, 'id' | 'ticket_number' | 'client_id' | 'category' | 'subject' | 'priority' | 'is_urgent' | 'status' | 'created_at'> & { client: {
   id: string
   company_name: string
   company_profile_image_path: string | null
   company_profile_image_signed_url?: string | null
 } | null }
-type TaskSearchFilters = {
+type PortalTicketSearchRow = Pick<Ticket, 'id' | 'ticket_number' | 'client_id' | 'category' | 'subject' | 'priority' | 'is_urgent' | 'status' | 'created_at'>
+export type TaskSearchFilters = {
   scope: 'mine' | 'assigned' | 'all'
   status: string
   client: string
@@ -27,6 +31,19 @@ type TaskSearchFilters = {
   due: string
   dateBy: 'due' | 'assigned' | 'completed'
   board: boolean
+}
+
+export type TaskBoardCursors = Partial<Record<TaskStatus, TaskPageCursor | null>>
+export type TaskBoardStatusCounts = Record<TaskStatus, number>
+
+export type TaskBoardSearchResult = {
+  tasks: TaskSummary[]
+  names: Record<string, string>
+  taskAssigners: Record<string, TaskAssignerInfo>
+  hasMoreByStatus: Record<TaskStatus, boolean>
+  nextCursorsByStatus: TaskBoardCursors
+  statusCounts: TaskBoardStatusCounts
+  totalCount: number
 }
 
 function safeSearchText(value: string) {
@@ -137,8 +154,143 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
   return { tasks, names: nameMap(peopleResult.data ?? []), taskAssigners, hasMore, nextCursor }
 }
 
+/**
+ * Fetches a Kanban page for each requested status. The board deliberately has
+ * independent cursors per status so a busy column cannot starve the others.
+ */
+export async function searchTaskBoard(
+  value: string,
+  filters: TaskSearchFilters,
+  cursors: TaskBoardCursors = {},
+  requestedStatuses: TaskStatus[] = TASK_STATUS_OPTIONS.map(option => option.value),
+  includeCounts = true,
+): Promise<TaskBoardSearchResult> {
+  const me = await requireStaff()
+  const supabase = await createClient()
+  const queryText = safeSearchText(value)
+  const taskNumber = parseTaskCode(queryText)
+  const isExactTaskSearch = taskNumber !== null
+  const validStatuses = new Set<TaskStatus>(TASK_STATUS_OPTIONS.map(option => option.value))
+  const statuses = requestedStatuses.filter(status => validStatuses.has(status))
+
+  if (!['mine', 'assigned', 'all'].includes(filters.scope)) throw new Error('Invalid task scope filter')
+  if (!statuses.length) throw new Error('No task statuses requested')
+  for (const status of statuses) {
+    const cursor = cursors[status]
+    if (cursor && !isValidTaskPageCursor(cursor)) throw new Error('Invalid task page cursor')
+  }
+
+  const statusCountsPromise = includeCounts
+    ? supabase.rpc('staff_task_board_status_counts', {
+      p_scope: filters.scope,
+      p_assignee_id: filters.assignee || null,
+      p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+      p_client_id: filters.client || null,
+      p_department_id: filters.department || null,
+      p_due_date: filters.due || null,
+      p_date_by: filters.dateBy,
+      p_task_number: taskNumber,
+      p_query: taskNumber === null && queryText ? queryText : null,
+    })
+    : Promise.resolve({ data: null, error: null })
+  const pagesPromise = Promise.all(statuses.map(async status => {
+    let query = supabase.from('tasks').select(TASK_SUMMARY_SELECT)
+      .order('is_urgent', { ascending: false })
+      .order('due_date', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .eq('status', status)
+      .range(0, TASK_BOARD_STATUS_PAGE_SIZE)
+
+    const cursor = cursors[status]
+    if (cursor) query = query.or(taskCursorFilter(cursor))
+
+    if (filters.scope === 'mine' && !isExactTaskSearch) query = query.eq('assignee_id', me.id)
+    else if (filters.scope === 'assigned') query = query.eq('assigned_by', me.id)
+    else if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
+
+    if (filters.client) query = query.eq('client_id', filters.client)
+    if (filters.scope === 'all' && filters.assignedBy) query = query.eq('assigned_by', filters.assignedBy)
+    if (filters.department) query = query.eq('department_id', filters.department)
+    if (filters.due) {
+      if (filters.dateBy === 'assigned') {
+        const start = `${filters.due}T00:00:00.000Z`
+        const end = `${filters.due}T23:59:59.999Z`
+        query = query.gte('assigned_at', start).lte('assigned_at', end)
+      } else if (filters.dateBy === 'completed') {
+        const start = `${filters.due}T00:00:00.000Z`
+        const end = `${filters.due}T23:59:59.999Z`
+        query = query.gte('closed_at', start).lte('closed_at', end)
+      } else {
+        query = query.eq('due_date', filters.due)
+      }
+    }
+    if (taskNumber !== null) query = query.eq('task_number', taskNumber)
+    else if (queryText) query = query.ilike('title', `%${queryText}%`)
+
+    const { data, error } = await query
+    if (error) throw new Error(error.message)
+    const tasks = normalizeTaskSummaryRows(
+      (data ?? []).slice(0, TASK_BOARD_STATUS_PAGE_SIZE) as Parameters<typeof normalizeTaskSummaryRows>[0],
+    )
+    const hasMore = (data?.length ?? 0) > TASK_BOARD_STATUS_PAGE_SIZE
+    const lastTask = tasks[tasks.length - 1]
+    return {
+      status,
+      tasks,
+      hasMore,
+      nextCursor: hasMore && lastTask
+        ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }
+        : null,
+    }
+  }))
+  const [pages, statusCountsResult] = await Promise.all([pagesPromise, statusCountsPromise])
+  if (statusCountsResult.error) throw new Error(statusCountsResult.error.message)
+
+  const tasks = await addTaskAssigneeHistory(supabase, pages.flatMap(page => page.tasks))
+  const assigneeIds = Array.from(new Set(tasks.flatMap(task => task.assignee_id ? [task.assignee_id] : [])))
+  const taskAssignerIds = Array.from(new Set(tasks.flatMap(task => task.assigned_by ? [task.assigned_by] : [])))
+  const [peopleResult, taskAssignersResult] = await Promise.all([
+    assigneeIds.length
+      ? supabase.from('profiles').select('id, full_name, email').in('id', assigneeIds)
+      : Promise.resolve({ data: [], error: null }),
+    taskAssignerIds.length
+      ? supabase.from('profiles').select('id, full_name, email, role, avatar_url').in('id', taskAssignerIds)
+      : Promise.resolve({ data: [], error: null }),
+  ])
+  if (peopleResult.error) throw new Error(peopleResult.error.message)
+  if (taskAssignersResult.error) throw new Error(taskAssignersResult.error.message)
+
+  const hasMoreByStatus = Object.fromEntries(TASK_STATUS_OPTIONS.map(option => [option.value, false])) as Record<TaskStatus, boolean>
+  const nextCursorsByStatus: TaskBoardCursors = {}
+  const statusCounts = Object.fromEntries(TASK_STATUS_OPTIONS.map(option => [option.value, 0])) as TaskBoardStatusCounts
+  const countsByStatus = new Map(
+    ((statusCountsResult.data ?? []) as { status: TaskStatus; task_count: number | string }[])
+      .map(row => [row.status, Number(row.task_count)]),
+  )
+  for (const page of pages) {
+    hasMoreByStatus[page.status] = page.hasMore
+    nextCursorsByStatus[page.status] = page.nextCursor
+    statusCounts[page.status] = includeCounts ? (countsByStatus.get(page.status) ?? 0) : 0
+  }
+  const taskAssigners = Object.fromEntries((taskAssignersResult.data ?? []).map(person => [
+    person.id,
+    { name: person.full_name || person.email, role: person.role, avatarUrl: person.avatar_url },
+  ]))
+
+  return {
+    tasks,
+    names: nameMap(peopleResult.data ?? []),
+    taskAssigners,
+    hasMoreByStatus,
+    nextCursorsByStatus,
+    statusCounts,
+    totalCount: Array.from(countsByStatus.values()).reduce((total, count) => total + count, 0),
+  }
+}
+
 export async function searchPortalTickets(value: string, status: 'open' | 'done', cursor: StaffTicketCursor | null = null): Promise<{
-  tickets: Ticket[]
+  tickets: PortalTicketSearchRow[]
   hasMore: boolean
   nextCursor: StaffTicketCursor | null
 }> {
@@ -147,7 +299,7 @@ export async function searchPortalTickets(value: string, status: 'open' | 'done'
   await requireClient()
   const supabase = await createClient()
   const queryText = safeSearchText(value)
-  let query = supabase.from('tickets').select('*')
+  let query = supabase.from('tickets').select('id, ticket_number, client_id, category, subject, priority, is_urgent, status, created_at')
     .order('created_at', { ascending: false })
     .order('id', { ascending: true })
     .range(0, TICKET_PAGE_SIZE)
@@ -164,7 +316,7 @@ export async function searchPortalTickets(value: string, status: 'open' | 'done'
   const { data, error } = await query
   if (error) throw new Error(error.message)
   const hasMore = (data?.length ?? 0) > TICKET_PAGE_SIZE
-  const tickets = (data ?? []).slice(0, TICKET_PAGE_SIZE) as Ticket[]
+  const tickets = (data ?? []).slice(0, TICKET_PAGE_SIZE) as PortalTicketSearchRow[]
   const lastTicket = tickets[tickets.length - 1]
   return {
     tickets,
@@ -246,7 +398,7 @@ export async function searchClients(value: string, status: ClientStatusFilter, o
   const supabase = await createClient()
   const queryText = safeSearchText(value)
   let query = supabase.from('clients')
-    .select('*, client_team(profile_id)')
+    .select(CLIENT_LIST_SELECT)
     .order('company_name')
     .order('id')
     .range(offset, offset + CLIENT_PAGE_SIZE)

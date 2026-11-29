@@ -3,6 +3,7 @@
 import { Children, isValidElement, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Search } from 'lucide-react'
+import { rafThrottle } from '@/lib/raf-throttle'
 import { cn } from '@/lib/utils'
 
 type OptionProps = { value?: string | number; children?: ReactNode; disabled?: boolean }
@@ -162,13 +163,15 @@ export function SearchableSelect({
     }
 
     updatePosition()
+    const schedulePosition = rafThrottle(updatePosition)
     const frame = searchable ? window.requestAnimationFrame(() => searchRef.current?.focus()) : undefined
-    window.addEventListener('resize', updatePosition)
-    window.addEventListener('scroll', updatePosition, true)
+    window.addEventListener('resize', schedulePosition)
+    window.addEventListener('scroll', schedulePosition, true)
     return () => {
       if (frame !== undefined) window.cancelAnimationFrame(frame)
-      window.removeEventListener('resize', updatePosition)
-      window.removeEventListener('scroll', updatePosition, true)
+      schedulePosition.cancel()
+      window.removeEventListener('resize', schedulePosition)
+      window.removeEventListener('scroll', schedulePosition, true)
     }
   }, [dropdownMaxHeight, dropdownMinWidth, open, searchable])
 

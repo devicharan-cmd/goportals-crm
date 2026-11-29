@@ -99,29 +99,42 @@ export default async function DashboardPage() {
         const reportingIds = profileIdsReportingTo(me.id, { people: peopleResult.data ?? [] })
         const reportIds = Array.from(reportingIds)
           .filter(id => peopleById.get(id)?.role === 'employee')
-        const deptTasks: DashboardTask[] = []
-        let afterId: string | null = null
-        while (reportIds.length > 0) {
-          let query = supabase.from('tasks').select(DASHBOARD_TASK_SELECT)
-            .in('assignee_id', reportIds)
-            .not('status', 'in', '(completed,cancelled)')
-            .order('id', { ascending: true })
-            .limit(100)
-          if (afterId) query = query.gt('id', afterId)
-          const { data, error } = await query
-          if (error) throw error
-          const page = (data ?? []) as unknown as DashboardTask[]
-          deptTasks.push(...page)
-          if (page.length < 100) break
-          afterId = page[page.length - 1].id
-        }
-        deptTasks.sort((a, b) => {
-          if (a.due_date === null) return b.due_date === null ? b.created_at.localeCompare(a.created_at) : 1
-          if (b.due_date === null) return -1
-          return a.due_date.localeCompare(b.due_date) || b.created_at.localeCompare(a.created_at)
-        })
+        // Workload used to download every open task in 100-row batches, even
+        // though this page renders only a ten-task preview. Keep aggregation in
+        // Postgres and request only the small lists that the dashboard shows.
+        const [workloadResult, teamTasksResult, pendingReviewsResult] = await Promise.all([
+          supabase.rpc('staff_team_workload', { p_assignee_ids: reportIds }),
+          reportIds.length > 0
+            ? supabase.from('tasks').select(DASHBOARD_TASK_SELECT)
+                .in('assignee_id', reportIds)
+                .not('status', 'in', '(completed,cancelled)')
+                .order('due_date', { ascending: true, nullsFirst: false })
+                .order('created_at', { ascending: false })
+                .limit(10)
+            : Promise.resolve({ data: [], error: null }),
+          reportIds.length > 0
+            ? supabase.from('tasks').select(DASHBOARD_TASK_SELECT)
+                .in('assignee_id', reportIds)
+                .eq('status', 'ready_for_review')
+                .order('created_at', { ascending: false })
+                .limit(50)
+            : Promise.resolve({ data: [], error: null }),
+        ])
+        if (workloadResult.error) throw workloadResult.error
+        if (teamTasksResult.error) throw teamTasksResult.error
+        if (pendingReviewsResult.error) throw pendingReviewsResult.error
 
-        return { people: peopleResult.data ?? [], reportIds, deptTasks }
+        return {
+          people: peopleResult.data ?? [],
+          reportIds,
+          workloadRows: (workloadResult.data ?? []) as Array<{
+            assignee_id: string
+            open_task_count: number | string
+            estimated_hours: number | string
+          }>,
+          teamTasks: (teamTasksResult.data ?? []) as unknown as DashboardTask[],
+          pendingReviews: (pendingReviewsResult.data ?? []) as unknown as DashboardTask[],
+        }
       })()
     : Promise.resolve(null)
 
@@ -153,7 +166,7 @@ export default async function DashboardPage() {
   const rawUrgentTasks = (urgent.data ?? []) as unknown as DashboardTask[]
   const rawDueTodayTasks = (dueTodayTasksResult.data ?? []) as unknown as DashboardTask[]
   const clientRequests = (requests.data ?? []) as unknown as TicketListItem[]
-  const names = nameMap(people.data ?? [])
+  const names = nameMap([...(people.data ?? []), ...(teamLeadData?.people ?? [])])
   const assigneeAvatarUrls = Object.fromEntries((people.data ?? []).map(person => [person.id, person.avatar_url]))
   const myOpenCount = Number(dashboardCounts?.my_open_count ?? 0)
   const dueTodayCount = Number(dashboardCounts?.due_today_count ?? 0)
@@ -166,7 +179,7 @@ export default async function DashboardPage() {
 
   // Employee branch: pure client-side slices of `myTasks`, plus the one extra "completed" query above.
   const rawMyCompletedTasks = (myCompleted.data ?? []) as unknown as DashboardTask[]
-  const rawTeamTasks = (teamLeadData?.deptTasks ?? []) as DashboardTask[]
+  const rawTeamTasks = (teamLeadData?.teamTasks ?? []) as DashboardTask[]
   const urgentTasks = rawUrgentTasks.map(task => ({
     ...task,
     assignee_history: urgentHistory.get(task.id) ?? [],
@@ -182,13 +195,14 @@ export default async function DashboardPage() {
 
   // Team leads only see tasks assigned within their reporting hierarchy.
   const reportIds = teamLeadData?.reportIds ?? []
-  const pendingReviews = teamTasks.filter(t => t.status === 'ready_for_review')
+  const pendingReviews = (teamLeadData?.pendingReviews ?? []) as DashboardTask[]
   const workload = isTeamLead && teamLeadData
     ? reportIds.map(id => {
         const person = teamLeadData.people.find(p => p.id === id)!
-        const openTasks = teamTasks.filter(t => t.assignee_id === id)
-        const hours = openTasks.reduce((s, t) => s + Number(t.estimated_hours ?? 3), 0)
-        return { id, name: person.full_name || person.email, avatarUrl: person.avatar_url, open: openTasks.length, hours,
+        const workloadRow = teamLeadData.workloadRows.find(row => row.assignee_id === id)
+        const open = Number(workloadRow?.open_task_count ?? 0)
+        const hours = Number(workloadRow?.estimated_hours ?? 0)
+        return { id, name: person.full_name || person.email, avatarUrl: person.avatar_url, open, hours,
                  pct: Math.round((hours / (person.weekly_capacity_hours || 40)) * 100) }
       }).sort((a, b) => b.pct - a.pct)
     : []

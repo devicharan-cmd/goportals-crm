@@ -48,40 +48,19 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
   }
   const hasMoreClients = (data?.length ?? 0) > CLIENT_PAGE_SIZE
   const clients = (data ?? []).slice(0, CLIENT_PAGE_SIZE) as Row[]
-  const imagePaths = clients.filter(c => c.company_profile_image_path).map(c => c.company_profile_image_path!)
-  const clientIds = clients.map(client => client.id)
-  const [{ data: workCounts, error: workCountsError }, { data: signedImages, error: imageError }] = await Promise.all([
-    clientIds.length
-      ? supabase.rpc('client_open_work_counts_for', { p_client_ids: clientIds })
-      : Promise.resolve({ data: [], error: null }),
-    imagePaths.length
-      ? supabase.storage.from('client-profile-images').createSignedUrls(imagePaths, 3600)
-      : Promise.resolve({ data: [], error: null }),
-  ])
-  if (workCountsError) throw workCountsError
-  if (imageError) throw imageError
-  const imageUrlByPath = Object.fromEntries((signedImages ?? []).map(image => [image.path, image.signedUrl]))
   const names = nameMap(people ?? [])
   const avatarUrls = Object.fromEntries((people ?? []).map(person => [person.id, person.avatar_url]))
-  const openWorkCounts = Object.fromEntries((workCounts ?? []).map((row: {
-    client_id: string
-    open_task_count: number
-    open_ticket_count: number
-  }) => [row.client_id, {
-    tasks: Number(row.open_task_count),
-    tickets: Number(row.open_ticket_count),
-  }]))
 
   return (
     <ClientSearchProvider
       initialClients={clients}
       initialHasMoreClients={hasMoreClients}
       initialClientOffset={CLIENT_PAGE_SIZE}
-      initialImageUrlByPath={imageUrlByPath}
+      initialImageUrlByPath={{}}
       names={names}
       avatarUrls={avatarUrls}
       status={status}
-      openWorkCounts={openWorkCounts}
+      openWorkCounts={{}}
     >
       <div className="-mb-4">
         <div className="mb-4 flex flex-wrap items-center gap-2">

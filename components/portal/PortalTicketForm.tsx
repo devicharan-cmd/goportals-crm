@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { FileText, Flame, HelpCircle, Paperclip, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -29,14 +29,17 @@ const PRIORITIES: { value: TaskPriority; label: string; hint: string }[] = [
  * Client picker, scopes the E-commerce account list to the chosen client, and sends client_id along
  * (clients themselves never pass this — their ticket's client_id is set by the DB from their own profile).
  */
-export function PortalTicketForm({ ticket, accounts, platforms, clients, meId, hrefBase = '/portal/tickets' }: {
-  ticket?: Ticket; accounts: Account[]; platforms: PlatformOption[]; clients?: ClientOption[]; meId: string; hrefBase?: string
+export function PortalTicketForm({ ticket, accounts, platforms, clients, accountClientId, loadAccountsForSelectedClient = false, loadPlatformsOnDemand = false, meId, hrefBase = '/portal/tickets' }: {
+  ticket?: Ticket; accounts: Account[]; platforms: PlatformOption[]; clients?: ClientOption[]; accountClientId?: string; loadAccountsForSelectedClient?: boolean; loadPlatformsOnDemand?: boolean; meId: string; hrefBase?: string
 }) {
   const router = useRouter()
   const isEdit = !!ticket
   const [category] = useState<TicketCategory | ''>(ticket?.category ?? '')
   const [pickedCategory, setPickedCategory] = useState<TicketCategory | ''>('')
   const [clientId, setClientId] = useState(ticket?.client_id ?? '')
+  const [selectedClientAccounts, setSelectedClientAccounts] = useState<Account[]>(accounts)
+  const [accountsLoading, setAccountsLoading] = useState(false)
+  const [availablePlatforms, setAvailablePlatforms] = useState<PlatformOption[]>(platforms)
   const [accountId, setAccountId] = useState(ticket?.ecommerce_account_id ?? '')
   const [subject, setSubject] = useState(ticket?.subject ?? '')
   const [description, setDescription] = useState(ticket?.description ?? '')
@@ -53,6 +56,13 @@ export function PortalTicketForm({ ticket, accounts, platforms, clients, meId, h
 
   const activeCategory = isEdit ? category : pickedCategory
   const def = activeCategory ? TICKET_CATEGORY_BY_VALUE[activeCategory] : null
+  const isVisible = (showIf?: TicketFieldShowIf) => !showIf || details[showIf.key] === showIf.equals
+  const descriptionRequired = !!def && (def.descriptionRequired || isVisible(def.descriptionRequiredIf) && !!def.descriptionRequiredIf)
+  const accountMode = def?.needsEcommerceAccountIf && isVisible(def.needsEcommerceAccountIf)
+    ? def.needsEcommerceAccountIf.mode
+    : def?.needsEcommerceAccount ?? 'hidden'
+  const selectedAccountClientId = clients ? clientId : accountClientId ?? ticket?.client_id ?? ''
+  const needsPlatformOptions = !!def?.fields.some(field => field.type === 'platform')
   const clearFieldError = (key: string) => setFieldErrors(current => {
     if (!current[key]) return current
     const next = { ...current }
@@ -71,8 +81,6 @@ export function PortalTicketForm({ ticket, accounts, platforms, clients, meId, h
       return next
     })
   }
-  const isVisible = (showIf?: TicketFieldShowIf) => !showIf || details[showIf.key] === showIf.equals
-
   function renderField(f: TicketFieldDef) {
     // A hidden conditional field must not be required, or the browser blocks
     // submission on a control nobody can see.
@@ -93,7 +101,7 @@ export function PortalTicketForm({ ticket, accounts, platforms, clients, meId, h
         ) : f.type === 'platform' ? (
           <MarketplacePlatformSelect
             id={fieldId}
-            platforms={platforms}
+            platforms={availablePlatforms}
             value={details[f.key] ?? ''}
             placeholder="Select a platform…"
             invalid={!!fieldError}
@@ -109,11 +117,57 @@ export function PortalTicketForm({ ticket, accounts, platforms, clients, meId, h
       </Field>
     )
   }
-  const descriptionRequired = !!def && (def.descriptionRequired || isVisible(def.descriptionRequiredIf) && !!def.descriptionRequiredIf)
-  const accountMode = def?.needsEcommerceAccountIf && isVisible(def.needsEcommerceAccountIf)
-    ? def.needsEcommerceAccountIf.mode
-    : def?.needsEcommerceAccount ?? 'hidden'
-  const scopedAccounts = clients ? accounts.filter(a => a.client_id === clientId) : accounts
+  useEffect(() => {
+    if (!loadAccountsForSelectedClient || accountMode === 'hidden' || !selectedAccountClientId) {
+      setSelectedClientAccounts(accounts)
+      setAccountsLoading(false)
+      return
+    }
+
+    let active = true
+    setAccountsLoading(true)
+    void createClient().from('ecommerce_accounts')
+      .select('id, client_id, account_name, platform:platforms(name)')
+      .eq('client_id', selectedAccountClientId)
+      .eq('status', 'active')
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          setSelectedClientAccounts([])
+          setError(errorMessage(error))
+        } else {
+          setSelectedClientAccounts(((data ?? []) as unknown as { id: string; client_id: string; account_name: string; platform: { name: string } | null }[])
+            .map(account => ({
+              id: account.id,
+              client_id: account.client_id,
+              account_name: account.account_name,
+              platform_name: account.platform?.name ?? '',
+            })))
+        }
+        setAccountsLoading(false)
+      })
+
+    return () => { active = false }
+  }, [accountMode, accounts, loadAccountsForSelectedClient, selectedAccountClientId])
+
+  useEffect(() => {
+    if (!loadPlatformsOnDemand || !needsPlatformOptions) {
+      setAvailablePlatforms(platforms)
+      return
+    }
+
+    let active = true
+    void createClient().from('platforms').select('id, name').eq('is_active', true).order('sort_order')
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) setError(errorMessage(error))
+        else setAvailablePlatforms(data ?? [])
+      })
+
+    return () => { active = false }
+  }, [loadPlatformsOnDemand, needsPlatformOptions, platforms])
+
+  const scopedAccounts = clients ? selectedClientAccounts.filter(a => a.client_id === clientId) : selectedClientAccounts
 
   async function uploadAttachments(ticketId: string, supabase: ReturnType<typeof createClient>) {
     // Upload all files at once rather than one after another.
@@ -242,7 +296,7 @@ export function PortalTicketForm({ ticket, accounts, platforms, clients, meId, h
                 onChange={value => { setAccountId(value); clearFieldError('account') }}
                 invalid={!!fieldErrors.account}
                 ariaDescribedBy={fieldErrors.account ? 'ticket-account-error' : undefined}
-                placeholder={accountMode === 'required' ? 'Select account…' : 'Not specific'}
+                placeholder={accountsLoading ? 'Loading accounts…' : accountMode === 'required' ? 'Select account…' : 'Not specific'}
               />
             </Field>
           )}

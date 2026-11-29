@@ -2,6 +2,7 @@ import { Check, TriangleAlert } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 type ToastTone = 'success' | 'error'
+export type ToastId = string
 
 function showToast(message: string, tone: ToastTone) {
   const success = tone === 'success'
@@ -32,4 +33,9 @@ export function showSuccessToast(message: string) {
 
 export function showErrorToast(message: string) {
   return showToast(message, 'error')
+}
+
+/** Dismiss one long-lived operational toast without affecting unrelated UI feedback. */
+export function dismissToast(id: ToastId | undefined) {
+  if (id !== undefined) toast.dismiss(id)
 }

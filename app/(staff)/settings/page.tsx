@@ -9,24 +9,15 @@ export default async function SettingsPage() {
   const me = await requireStaff()
   const supabase = await createClient()
 
-  const [addressRes, deptsRes, deptMembersRes, reportingPeopleRes] = await Promise.all([
+  const [addressRes, deptsRes, deptMembersRes] = await Promise.all([
     supabase.from('staff_profile_details').select('current_address, permanent_address').eq('profile_id', me.id).maybeSingle(),
-    supabase.from('departments').select('*').order('sort_order'),
+    supabase.from('departments').select('id, name, slug, sort_order').order('sort_order'),
     supabase.from('department_members').select('department_id').eq('profile_id', me.id),
-    (() => {
-      let query = supabase.from('profiles').select('id, full_name, email, role, status, avatar_url')
-        .neq('role', 'client')
-        .or(me.reporting_to
-          ? `status.eq.active,id.eq.${me.reporting_to}`
-          : 'status.eq.active')
-      return query
-    })(),
   ])
 
   if (addressRes.error) throw new Error(`Could not load your profile addresses: ${addressRes.error.message}`)
   if (deptsRes.error) throw new Error(`Could not load departments: ${deptsRes.error.message}`)
   if (deptMembersRes.error) throw new Error(`Could not load your department memberships: ${deptMembersRes.error.message}`)
-  if (reportingPeopleRes.error) throw new Error(`Could not load reporting staff: ${reportingPeopleRes.error.message}`)
   // requireStaff() already loaded the full profile for this request.
   const profile = me as Profile
   const initialAddress = {
@@ -45,7 +36,7 @@ export default async function SettingsPage() {
         initialDepartmentIds={initialDepartmentIds}
         actorRole={me.role}
         actorId={me.id}
-        reportingPeople={reportingPeopleRes.data ?? []}
+        reportingPeople={[]}
       />
     </div>
   )

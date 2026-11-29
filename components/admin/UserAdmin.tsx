@@ -581,6 +581,7 @@ export function StaffProfileCard({ row, departments, canEdit, actorId }: {
         </div>
       <Link
         href={`/admin/users/${row.id}`}
+        prefetch={false}
         aria-label={`View ${row.full_name || row.email} staff profile`}
         className="absolute inset-0 z-20 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#045E80]"
       />

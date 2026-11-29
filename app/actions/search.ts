@@ -3,7 +3,7 @@
 import { requireClient, requireRole, requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { CLIENT_PAGE_SIZE, TASK_BOARD_STATUS_PAGE_SIZE, TASK_PAGE_SIZE, TASK_STATUS_OPTIONS, TICKET_PAGE_SIZE } from '@/lib/constants'
-import { addTaskAssigneeHistory, CLIENT_LIST_SELECT, nameMap, normalizeTaskSummaryRows, STAFF_TICKET_LIST_SELECT, TASK_SUMMARY_SELECT, type TaskAssignerInfo, type TaskPageCursor } from '@/lib/queries'
+import { CLIENT_LIST_SELECT, nameMap, normalizeTaskSummaryRows, STAFF_TICKET_LIST_SELECT, TASK_SUMMARY_SELECT, type TaskAssignerInfo, type TaskPageCursor } from '@/lib/queries'
 import { parseTaskCode, parseTicketCode } from '@/lib/utils'
 import type { Client, TaskStatus, TaskSummary, Ticket } from '@/types/database'
 
@@ -126,9 +126,8 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
   const { data, error } = await query
   if (error) throw new Error(error.message)
   const hasMore = (data?.length ?? 0) > TASK_PAGE_SIZE
-  const tasks = await addTaskAssigneeHistory(
-    supabase,
-    normalizeTaskSummaryRows((data ?? []).slice(0, TASK_PAGE_SIZE) as Parameters<typeof normalizeTaskSummaryRows>[0]),
+  const tasks = normalizeTaskSummaryRows(
+    (data ?? []).slice(0, TASK_PAGE_SIZE) as Parameters<typeof normalizeTaskSummaryRows>[0],
   )
   const lastTask = tasks[tasks.length - 1]
   const nextCursor = hasMore && lastTask
@@ -193,8 +192,53 @@ export async function searchTaskBoard(
       p_query: taskNumber === null && queryText ? queryText : null,
     })
     : Promise.resolve({ data: null, error: null })
-  const pagesPromise = Promise.all(statuses.map(async status => {
-    let query = supabase.from('tasks').select(TASK_SUMMARY_SELECT)
+  type BoardPage = {
+    status: TaskStatus
+    tasks: TaskSummary[]
+    hasMore: boolean
+    nextCursor: TaskPageCursor | null
+  }
+  const useCombinedInitialPages = includeCounts
+    && Object.keys(cursors).length === 0
+    && statuses.length === TASK_STATUS_OPTIONS.length
+    && TASK_STATUS_OPTIONS.every(option => statuses.includes(option.value))
+  const pagesPromise: Promise<BoardPage[]> = useCombinedInitialPages
+    ? Promise.resolve(supabase.rpc('staff_task_board_initial_pages', {
+      p_scope: filters.scope,
+      p_assignee_id: filters.assignee || null,
+      p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+      p_client_id: filters.client || null,
+      p_department_id: filters.department || null,
+      p_due_date: filters.due || null,
+      p_date_by: filters.dateBy,
+      p_task_number: taskNumber,
+      p_query: taskNumber === null && queryText ? queryText : null,
+      p_page_size: TASK_BOARD_STATUS_PAGE_SIZE,
+    })).then(({ data, error }) => {
+      if (error) throw new Error(error.message)
+      const pagesByStatus = new Map(
+        ((data ?? []) as { status: TaskStatus; tasks: unknown }[]).map(row => [
+          row.status,
+          Array.isArray(row.tasks) ? row.tasks as TaskSummary[] : [],
+        ]),
+      )
+      return statuses.map(status => {
+        const rows = pagesByStatus.get(status) ?? []
+        const tasks = rows.slice(0, TASK_BOARD_STATUS_PAGE_SIZE)
+        const hasMore = rows.length > TASK_BOARD_STATUS_PAGE_SIZE
+        const lastTask = tasks[tasks.length - 1]
+        return {
+          status,
+          tasks,
+          hasMore,
+          nextCursor: hasMore && lastTask
+            ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }
+            : null,
+        }
+      })
+    })
+    : Promise.all(statuses.map(async status => {
+      let query = supabase.from('tasks').select(TASK_SUMMARY_SELECT)
       .order('is_urgent', { ascending: false })
       .order('due_date', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false })
@@ -202,17 +246,17 @@ export async function searchTaskBoard(
       .eq('status', status)
       .range(0, TASK_BOARD_STATUS_PAGE_SIZE)
 
-    const cursor = cursors[status]
-    if (cursor) query = query.or(taskCursorFilter(cursor))
+      const cursor = cursors[status]
+      if (cursor) query = query.or(taskCursorFilter(cursor))
 
-    if (filters.scope === 'mine' && !isExactTaskSearch) query = query.eq('assignee_id', me.id)
-    else if (filters.scope === 'assigned') query = query.eq('assigned_by', me.id)
-    else if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
+      if (filters.scope === 'mine' && !isExactTaskSearch) query = query.eq('assignee_id', me.id)
+      else if (filters.scope === 'assigned') query = query.eq('assigned_by', me.id)
+      else if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
 
-    if (filters.client) query = query.eq('client_id', filters.client)
-    if (filters.scope === 'all' && filters.assignedBy) query = query.eq('assigned_by', filters.assignedBy)
-    if (filters.department) query = query.eq('department_id', filters.department)
-    if (filters.due) {
+      if (filters.client) query = query.eq('client_id', filters.client)
+      if (filters.scope === 'all' && filters.assignedBy) query = query.eq('assigned_by', filters.assignedBy)
+      if (filters.department) query = query.eq('department_id', filters.department)
+      if (filters.due) {
       if (filters.dateBy === 'assigned') {
         const start = `${filters.due}T00:00:00.000Z`
         const end = `${filters.due}T23:59:59.999Z`
@@ -224,32 +268,40 @@ export async function searchTaskBoard(
       } else {
         query = query.eq('due_date', filters.due)
       }
-    }
-    if (taskNumber !== null) query = query.eq('task_number', taskNumber)
-    else if (queryText) query = query.ilike('title', `%${queryText}%`)
+      }
+      if (taskNumber !== null) query = query.eq('task_number', taskNumber)
+      else if (queryText) query = query.ilike('title', `%${queryText}%`)
 
-    const { data, error } = await query
-    if (error) throw new Error(error.message)
-    const tasks = normalizeTaskSummaryRows(
-      (data ?? []).slice(0, TASK_BOARD_STATUS_PAGE_SIZE) as Parameters<typeof normalizeTaskSummaryRows>[0],
-    )
-    const hasMore = (data?.length ?? 0) > TASK_BOARD_STATUS_PAGE_SIZE
-    const lastTask = tasks[tasks.length - 1]
-    return {
-      status,
-      tasks,
-      hasMore,
-      nextCursor: hasMore && lastTask
-        ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }
-        : null,
-    }
-  }))
+      const { data, error } = await query
+      if (error) throw new Error(error.message)
+      const tasks = normalizeTaskSummaryRows(
+        (data ?? []).slice(0, TASK_BOARD_STATUS_PAGE_SIZE) as Parameters<typeof normalizeTaskSummaryRows>[0],
+      )
+      const hasMore = (data?.length ?? 0) > TASK_BOARD_STATUS_PAGE_SIZE
+      const lastTask = tasks[tasks.length - 1]
+      return {
+        status,
+        tasks,
+        hasMore,
+        nextCursor: hasMore && lastTask
+          ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }
+          : null,
+      }
+    }))
   const [pages, statusCountsResult] = await Promise.all([pagesPromise, statusCountsPromise])
   if (statusCountsResult.error) throw new Error(statusCountsResult.error.message)
 
-  const tasks = await addTaskAssigneeHistory(supabase, pages.flatMap(page => page.tasks))
-  const assigneeIds = Array.from(new Set(tasks.flatMap(task => task.assignee_id ? [task.assignee_id] : [])))
-  const taskAssignerIds = Array.from(new Set(tasks.flatMap(task => task.assigned_by ? [task.assigned_by] : [])))
+  const tasks = pages.flatMap(page => page.tasks)
+  // The task page bootstrap already supplies its complete visible staff
+  // directory. On the initial board request, do not re-fetch those exact
+  // profiles after the board RPC returns. Cursor pages still load any needed
+  // names independently because they can run after the initial page render.
+  const assigneeIds = useCombinedInitialPages
+    ? []
+    : Array.from(new Set(tasks.flatMap(task => task.assignee_id ? [task.assignee_id] : [])))
+  const taskAssignerIds = useCombinedInitialPages
+    ? []
+    : Array.from(new Set(tasks.flatMap(task => task.assigned_by ? [task.assigned_by] : [])))
   const [peopleResult, taskAssignersResult] = await Promise.all([
     assigneeIds.length
       ? supabase.from('profiles').select('id, full_name, email').in('id', assigneeIds)
@@ -410,15 +462,11 @@ export async function searchClients(value: string, status: ClientStatusFilter, o
 
   const hasMore = (data?.length ?? 0) > CLIENT_PAGE_SIZE
   const clients = (data ?? []).slice(0, CLIENT_PAGE_SIZE) as ClientSearchRow[]
-  const imagePaths = clients.flatMap(client => client.company_profile_image_path ? [client.company_profile_image_path] : [])
-  const { data: signedImages, error: imageError } = imagePaths.length
-    ? await supabase.storage.from('client-profile-images').createSignedUrls(imagePaths, 3600)
-    : { data: [], error: null }
-  if (imageError) throw new Error(imageError.message)
-
   return {
     clients,
-    imageUrlByPath: Object.fromEntries((signedImages ?? []).map(image => [image.path, image.signedUrl ?? ''])),
+    // Images are signed client-side after list rows paint. This keeps typing
+    // and pagination responsive instead of making each search wait on Storage.
+    imageUrlByPath: {},
     hasMore,
     nextOffset: hasMore ? offset + clients.length : null,
   }

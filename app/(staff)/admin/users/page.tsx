@@ -62,16 +62,24 @@ export default async function UsersPage(props: { searchParams: Promise<{ tab?: s
     )
   }
 
-  const [lookups, clientLinksResult] = await Promise.all([
+  const needsUnlinkedClientAccounts = me.role === 'super_admin' && initialTab === 'users'
+  const [lookups, clientLinksResult, clientProfilesResult] = await Promise.all([
     getUserAdminLookups({
-      includeClients: me.role === 'super_admin' && initialTab === 'users',
+      // The directory only renders staff. Loading every client portal profile
+      // with nested department memberships made the Users tab grow with the
+      // number of clients even though none of those rows are shown as cards.
+      includeClients: false,
       includeDepartmentMembers: initialTab !== 'invites',
     }),
-    me.role === 'super_admin' && initialTab === 'users'
+    needsUnlinkedClientAccounts
       ? supabase.from('clients').select('owner_id').not('owner_id', 'is', null)
+      : Promise.resolve({ data: [], error: null }),
+    needsUnlinkedClientAccounts
+      ? supabase.from('profiles').select('id, email, full_name, created_at').eq('role', 'client')
       : Promise.resolve({ data: [], error: null }),
   ])
   if (clientLinksResult.error) throw new Error(`Could not load client account links: ${clientLinksResult.error.message}`)
+  if (clientProfilesResult.error) throw new Error(`Could not load client accounts: ${clientProfilesResult.error.message}`)
   const peopleById = new Map(lookups.people.map(person => [person.id, person]))
   const inviteRows: InviteListItem[] = []
   const departmentIdsByPerson = new Map<string, string[]>()
@@ -103,8 +111,8 @@ export default async function UsersPage(props: { searchParams: Promise<{ tab?: s
     const linkedOwnerIds = new Set((clientLinksResult.data ?? [])
       .map(client => client.owner_id)
       .filter((id): id is string => !!id))
-    unlinkedClientAccounts = lookups.people
-      .filter(profile => profile.role === 'client' && !linkedOwnerIds.has(profile.id))
+    unlinkedClientAccounts = (clientProfilesResult.data ?? [])
+      .filter(profile => !linkedOwnerIds.has(profile.id))
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .map(({ id, email, full_name }) => ({ id, email, full_name }))
   }

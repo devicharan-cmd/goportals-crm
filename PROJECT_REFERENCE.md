@@ -15,7 +15,7 @@ GoPortals is an internal CRM for an e-commerce agency plus a client portal. Clie
 
 ## Current stack and operations
 
-- Next.js 15.5.29 App Router, React 18, TypeScript, Tailwind CSS 4, Supabase Auth/Postgres/Storage, `@dnd-kit` Kanban, `date-fns`, `lucide-react`, `react-icons`, Recharts, Resend. Use Node 22 LTS; Node 24 on Windows can fail Next's build tracing with an internal `UNKNOWN` filesystem error after compilation.
+- Next.js 15.5.29 App Router, React 18, TypeScript, Tailwind CSS 4, Supabase Auth/Postgres/Storage, `@dnd-kit` Kanban, `date-fns`, `lucide-react`, `react-icons`, Recharts, Resend.
 - Commands: `npm run dev`, `npm run build`, `npm run lint`, `npm run test`, `npm run test:e2e`, `npx tsc --noEmit`.
 - Build configuration ignores build-time type/lint failures; always run `npx tsc --noEmit` for type validation.
 - Deployment is Vercel. Deploying code does not apply Supabase SQL migrations; migrations are applied separately in Supabase.

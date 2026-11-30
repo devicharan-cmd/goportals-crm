@@ -1017,7 +1017,7 @@ export function TaskForm(p: TaskFormProps) {
       {!p.modalLayout && (
         <div className="mt-1 grid gap-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] sm:p-5">
           <section aria-labelledby="task-visibility-label">
-            <div className="grid max-w-[30rem] gap-2 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-2 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <h2 id="task-visibility-label" className="text-sm font-semibold text-slate-800">
                   Task visibility {p.mode === 'create' && <span className="text-red-500">*</span>}
@@ -1063,7 +1063,7 @@ export function TaskForm(p: TaskFormProps) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs font-semibold text-slate-900">{option.title}</span>
-                      <span className="block whitespace-nowrap text-xs leading-4 text-slate-500">{option.description}</span>
+                      <span className="block break-words text-xs leading-4 text-slate-500">{option.description}</span>
                     </span>
                     <span aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0 rounded-full border',
                       selected ? 'border-[#045E80] bg-[#045E80] shadow-[inset_0_0_0_3px_white]' : 'border-slate-300')} />

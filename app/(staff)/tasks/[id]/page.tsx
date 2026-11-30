@@ -109,7 +109,19 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   const { data: taskSchedule, error: scheduleError } = scheduleResult
   if (scheduleError) throw new Error(scheduleError.message)
   const assigneeHistory = taskHistory.get(task.id) ?? []
-  const isFormerAssignee = task.assignee_id !== me.id
+  const currentlySelfAssigned = Boolean(task.assignee_id
+    && task.created_by === task.assignee_id
+    && task.assigned_by === task.assignee_id)
+  const retainsSelfAssignmentControl = !task.task_group_id
+    && !task.is_scheduled
+    && task.created_by === me.id
+    && (currentlySelfAssigned
+      || ((activity ?? []) as TaskActivity[]).some(entry =>
+        entry.action === 'assignee_changed'
+        && entry.actor_id === me.id
+        && entry.old_value === me.id))
+  const isFormerAssignee = !retainsSelfAssignmentControl
+    && task.assignee_id !== me.id
     && task.assigned_by !== me.id
     && assigneeHistory.some(assignee => assignee.profile_id === me.id && !assignee.is_current)
   const noteByActivity = Object.fromEntries((reassignmentNotes ?? []).map(note => [note.task_activity_id, note.note]))
@@ -161,14 +173,11 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   const canClaim = !isFormerAssignee && task.is_urgent && !task.assignee_id && !TASK_TERMINAL_STATUSES.includes(task.status)
   const scopedTasksContext = searchParams.scope === 'mine' || searchParams.scope === 'assigned' || searchParams.scope === 'all'
   const createdByMe = task.created_by === me.id
-  const canManageTask = !isFormerAssignee && (task.assigned_by === me.id
+  const canManageTask = !isFormerAssignee && (retainsSelfAssignmentControl
+    || task.assigned_by === me.id
     || (!task.assigned_by && !task.assignee_id && createdByMe))
-  const selfAssignedTask = Boolean(task.assignee_id
-    && task.created_by === task.assignee_id
-    && task.assigned_by === task.assignee_id)
-  const canReassignTask = !task.task_group_id && !isFormerAssignee && (selfAssignedTask
-    ? task.assignee_id === me.id
-    : ['super_admin', 'manager', 'team_lead'].includes(me.role))
+  const canReassignTask = !task.task_group_id && !isFormerAssignee && (retainsSelfAssignmentControl
+    || (!currentlySelfAssigned && ['super_admin', 'manager', 'team_lead'].includes(me.role)))
   const canEditChecklist = !isFormerAssignee && (canManageTask || task.assignee_id === me.id)
   const tasksHref = scopedTasksContext ? `/tasks?scope=${searchParams.scope}` : '/tasks'
   const isCurrentScheduleTask = Boolean(taskSchedule && taskSchedule.current_task_id === task.id)

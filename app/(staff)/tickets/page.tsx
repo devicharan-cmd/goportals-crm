@@ -28,25 +28,53 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
   const searchParams = await props.searchParams
   const supabase = await createClient()
   const tab = TABS.find(t => t.key === searchParams.status)?.key ?? 'unassigned'
-  // Keep tab totals out of the blocking server render. They load in the tab
-  // component after the ticket page is interactive.
-  const ticketQueryPromise = supabase.from('tickets')
-    .select(STAFF_TICKET_LIST_SELECT)
-    .eq('status', tab)
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: true })
-    .range(0, TICKET_PAGE_SIZE)
-  // The page guard and the RLS-protected ticket query do not depend on each
-  // other. Run them together so a profile lookup doesn't add another network
-  // round trip before the ticket request can start.
-  const [me, ticketResult] = await Promise.all([
-    requireRole(['super_admin', 'manager', 'team_lead']),
-    ticketQueryPromise,
-  ])
-  const { data, error } = ticketResult
-  if (error) throw error
-  const hasMoreTickets = (data?.length ?? 0) > TICKET_PAGE_SIZE
-  const pageTickets = (data ?? []).slice(0, TICKET_PAGE_SIZE)
+  type TicketPageBundle = {
+    actor_role: 'super_admin' | 'manager' | 'team_lead'
+    tickets: unknown
+    unassigned_count: number | string
+    assigned_count: number | string
+    closed_count: number | string
+  }
+  const bundleResult = await supabase.rpc('staff_ticket_page_bundle', {
+    p_status: tab,
+    p_page_size: TICKET_PAGE_SIZE,
+  })
+  let role: TicketPageBundle['actor_role']
+  let rows: TicketListItem[]
+  let initialCounts: { unassigned: number; assigned: number; closed: number } | undefined
+  const missingBundle = bundleResult.error?.code === 'PGRST202'
+    || bundleResult.error?.code === '42883'
+    || Boolean(bundleResult.error?.message?.includes('staff_ticket_page_bundle') && bundleResult.error.message.includes('schema cache'))
+  if (!bundleResult.error) {
+    const bundle = bundleResult.data?.[0] as TicketPageBundle | undefined
+    if (!bundle) throw new Error('Ticket page access was not available.')
+    role = bundle.actor_role
+    rows = (Array.isArray(bundle.tickets) ? bundle.tickets : []) as TicketListItem[]
+    initialCounts = {
+      unassigned: Number(bundle.unassigned_count) || 0,
+      assigned: Number(bundle.assigned_count) || 0,
+      closed: Number(bundle.closed_count) || 0,
+    }
+  } else if (missingBundle) {
+    // Deployment-order fallback until migration 226 is applied manually.
+    const ticketQueryPromise = supabase.from('tickets')
+      .select(STAFF_TICKET_LIST_SELECT)
+      .eq('status', tab)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(0, TICKET_PAGE_SIZE)
+    const [me, ticketResult] = await Promise.all([
+      requireRole(['super_admin', 'manager', 'team_lead']),
+      ticketQueryPromise,
+    ])
+    if (ticketResult.error) throw ticketResult.error
+    role = me.role as TicketPageBundle['actor_role']
+    rows = (ticketResult.data ?? []) as unknown as TicketListItem[]
+  } else {
+    throw bundleResult.error
+  }
+  const hasMoreTickets = rows.length > TICKET_PAGE_SIZE
+  const pageTickets = rows.slice(0, TICKET_PAGE_SIZE)
   const lastTicket = pageTickets[pageTickets.length - 1]
   const initialTicketCursor = hasMoreTickets && lastTicket
     ? { id: lastTicket.id, created_at: lastTicket.created_at }
@@ -72,10 +100,10 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
     >
       <div className="-mb-4">
         <div className="ticket-filters-toolbar mb-3 flex min-w-0 flex-col gap-2 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-          <div className="w-full min-w-0 overflow-x-auto sm:contents"><StaffTicketTabs activeStatus={tab} /></div>
+          <div className="w-full min-w-0 overflow-x-auto sm:contents"><StaffTicketTabs activeStatus={tab} initialCounts={initialCounts} /></div>
           <div className="flex w-full min-w-0 items-center gap-2 sm:ml-auto sm:w-auto">
             <TicketSearchField className="min-w-0 flex-1 sm:max-w-xs" />
-            {me.role !== 'team_lead' && (
+            {role !== 'team_lead' && (
               <ButtonLink href="/tickets/new" prefetch={false} size="sm" className="shrink-0 whitespace-nowrap"><Plus className="h-3.5 w-3.5" /> New ticket</ButtonLink>
             )}
           </div>

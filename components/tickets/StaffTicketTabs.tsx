@@ -25,12 +25,17 @@ function isTicketStatus(value: string | null | undefined): value is StaffTicketS
   return TABS.some(tab => tab.key === value)
 }
 
-export function StaffTicketTabs({ activeStatus }: { activeStatus: StaffTicketStatus }) {
-  const [counts, setCounts] = useState<Counts | null>(null)
+export function StaffTicketTabs({ activeStatus, initialCounts }: { activeStatus: StaffTicketStatus; initialCounts?: Counts }) {
+  const [counts, setCounts] = useState<Counts | null>(initialCounts ?? null)
   const pendingDeltas = useRef<Partial<Counts>>({})
-  const countsLoaded = useRef(false)
+  const countsLoaded = useRef(Boolean(initialCounts))
 
   useEffect(() => {
+    if (initialCounts) {
+      countsLoaded.current = true
+      setCounts(initialCounts)
+      return
+    }
     let active = true
     const supabase = createClient()
     void (async () => {
@@ -76,7 +81,7 @@ export function StaffTicketTabs({ activeStatus }: { activeStatus: StaffTicketSta
       })
     })
     return () => { active = false }
-  }, [])
+  }, [initialCounts])
 
   useEffect(() => {
     const processedEvents = new Set<string>()
@@ -126,6 +131,7 @@ export function StaffTicketTabs({ activeStatus }: { activeStatus: StaffTicketSta
     <div className="task-filter-scope-toggle inline-flex h-8 w-fit max-w-full min-w-0 gap-px rounded-lg border border-slate-200 bg-white p-0.5 sm:h-9 sm:rounded-lg">
       {TABS.map(tab => (
         <Link key={tab.key} href={tab.key === 'unassigned' ? '/tickets' : `/tickets?status=${tab.key}`}
+          prefetch={false}
           className={cn(
             'relative flex h-full shrink-0 items-center gap-1 rounded-md px-2 text-[11px] transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:gap-1.5 sm:px-2.5 sm:text-xs',
             activeStatus === tab.key

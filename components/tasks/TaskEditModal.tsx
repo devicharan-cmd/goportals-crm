@@ -52,7 +52,7 @@ export function TaskEditModal({
         title="Edit task"
         description="Update task details and assignment."
         size="xl"
-        dialogClassName="flex min-h-[min(560px,88vh)] max-h-[92vh] flex-col overflow-hidden rounded-2xl sm:max-w-4xl"
+        dialogClassName="flex min-h-[min(560px,88vh)] max-h-[92vh] flex-col overflow-hidden rounded-2xl sm:max-w-3xl"
         headerClassName="border-slate-100 bg-white px-6 py-3 sm:px-7"
         bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
         titleClassName="text-lg font-bold text-slate-900"

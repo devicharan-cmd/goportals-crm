@@ -742,7 +742,7 @@ export function TaskForm(p: TaskFormProps) {
 
   return (
     <form noValidate onSubmit={event => void runOnce('submit', () => handleSubmit(event))} className={p.modalLayout ? 'flex min-h-0 flex-1 flex-col' : 'content-card space-y-5 p-5 sm:p-6'}>
-      <div data-modal-content={p.modalLayout ? '' : undefined} className={p.modalLayout ? 'min-h-0 flex-1 overflow-y-auto px-6 py-5 sm:px-7' : ''}>
+      <div data-modal-content={p.modalLayout ? '' : undefined} className={p.modalLayout ? 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5 [scrollbar-width:none] sm:px-7 [&::-webkit-scrollbar]:hidden' : ''}>
       <TaskFormCard enabled={!!p.modalLayout}>
       {p.modalLayout && <TaskFormCardTitle />}
       {p.mode === 'create' && <h1 className="text-2xl font-bold text-slate-900">Create New Task</h1>}
@@ -924,6 +924,7 @@ export function TaskForm(p: TaskFormProps) {
             className={p.modalLayout
               ? 'form-field flex h-9 w-full items-center justify-between gap-2 text-sm'
               : undefined}
+            dropdownClassName={p.modalLayout ? 'left-auto right-0 w-56 min-w-0 max-w-[calc(100vw-3rem)]' : undefined}
             onChange={value => set('platform_ids', value)}
           />
         </Field>
@@ -1284,38 +1285,27 @@ export function TaskForm(p: TaskFormProps) {
                       </button>
                       <div className="flex min-w-0 items-center gap-1.5">
                         <label className="sr-only" htmlFor="task-schedule-calendar-month">Calendar month</label>
-                        <SearchableSelect
+                        <select
+                          id="task-schedule-calendar-month"
                           aria-label="Calendar month"
                           value={String(scheduleCalendarMonth.getMonth())}
                           onChange={event => setScheduleCalendarMonth(month => month ? new Date(month.getFullYear(), Number(event.target.value), 1) : month)}
-                          dropdownMinWidth={160}
-                          dropdownHeading="Month"
-                          dropdownHeadingDivider
-                          dropdownMaxHeight={220}
-                          denseOptions
-                          hideChevron
-                          className="!h-8 !w-[7.25rem] !rounded-lg !px-2 !text-xs"
+                          className="form-field h-8 w-[7.25rem] rounded-lg px-2 text-xs"
                         >
                           {Array.from({ length: 12 }, (_, month) => (
                             <option key={month} value={String(month)}>{format(new Date(2020, month, 1), 'MMMM')}</option>
                           ))}
-                        </SearchableSelect>
-                        <SearchableSelect
+                        </select>
+                        <select
                           aria-label="Calendar year"
                           value={String(scheduleCalendarMonth.getFullYear())}
                           onChange={event => setScheduleCalendarMonth(month => month ? new Date(Number(event.target.value), month.getMonth(), 1) : month)}
-                          dropdownMinWidth={112}
-                          dropdownHeading="Year"
-                          dropdownHeadingDivider
-                          dropdownMaxHeight={220}
-                          denseOptions
-                          hideChevron
-                          className="!h-8 !w-[5rem] !rounded-lg !px-2 !text-xs"
+                          className="form-field h-8 w-[5rem] rounded-lg px-2 text-xs"
                         >
                           {Array.from({ length: new Date().getFullYear() - 1999 + 20 }, (_, index) => 2000 + index).map(year => (
                             <option key={year} value={String(year)}>{year}</option>
                           ))}
-                        </SearchableSelect>
+                        </select>
                       </div>
                       <button
                         type="button"

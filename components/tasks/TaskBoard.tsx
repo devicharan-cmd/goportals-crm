@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CalendarClock, Globe2, LockKeyhole, X } from 'lucide-react'
@@ -128,11 +128,36 @@ function DraggableCard({ task, names, assignOptions, hrefBase, scope, disabled }
   )
 }
 
-function Column({ status, label, tasks, totalCount, names, assignOptions, hrefBase, scope, canDrop, canEditTask }: {
+const BOARD_STYLE: Record<TaskStatus, string> = {
+  todo: 'bg-slate-500',
+  in_manual_process: 'bg-[#0A6F94]',
+  in_system_process: 'bg-sky-500',
+  ready_for_review: 'bg-[#1D4B40]',
+  client_review: 'bg-amber-500',
+  changes_requested: 'bg-orange-500',
+  completed: 'bg-[#95C12C]',
+  cancelled: 'bg-red-500',
+}
+
+function ColumnHeader({ status, label, totalCount }: { status: TaskStatus; label: string; totalCount: number }) {
+  return (
+    <div className={cn('flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-white max-sm:h-7 max-sm:gap-1.5 max-sm:px-2', BOARD_STYLE[status])}>
+      <h3 className="!text-white min-w-0 flex-1 truncate text-xs font-semibold">{label}</h3>
+      <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1 text-[11px] font-semibold leading-none text-white">{totalCount}</span>
+        <button type="button" aria-label={`${label} options`} className="-mr-1 inline-flex h-5 w-5 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-white/90 transition-colors hover:bg-white/20 hover:text-white">
+          <span className="h-0.5 w-0.5 rounded-full bg-current" />
+          <span className="h-0.5 w-0.5 rounded-full bg-current" />
+          <span className="h-0.5 w-0.5 rounded-full bg-current" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop, canEditTask }: {
   status: TaskStatus
-  label: string
   tasks: TaskSummary[]
-  totalCount: number
   names: Record<string, string>
   assignOptions?: AssigneeOption[]
   hrefBase: string
@@ -141,32 +166,10 @@ function Column({ status, label, tasks, totalCount, names, assignOptions, hrefBa
   canEditTask: (task: TaskSummary) => boolean
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status, disabled: !canDrop })
-  const boardStyle: Record<TaskStatus, string> = {
-    todo: 'bg-slate-500',
-    in_manual_process: 'bg-[#0A6F94]',
-    in_system_process: 'bg-sky-500',
-    ready_for_review: 'bg-[#1D4B40]',
-    client_review: 'bg-amber-500',
-    changes_requested: 'bg-orange-500',
-    completed: 'bg-[#95C12C]',
-    cancelled: 'bg-red-500',
-  }
   return (
-    <div className="flex min-w-0 flex-col flex-1 rounded-xl border border-slate-200 bg-white p-2.5 max-sm:rounded-lg max-sm:p-2 sm:max-lg:p-2">
-      <div className={cn('flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-white max-sm:h-7 max-sm:gap-1.5 max-sm:px-2', boardStyle[status])}>
-        <h3 className="!text-white min-w-0 flex-1 truncate text-xs font-semibold">{label}</h3>
-        <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1 text-[11px] font-semibold leading-none text-white">{totalCount}</span>
-          <button type="button" aria-label={`${label} options`} className="-mr-1 inline-flex h-5 w-5 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-white/90 transition-colors hover:bg-white/20 hover:text-white">
-            <span className="h-0.5 w-0.5 rounded-full bg-current" />
-            <span className="h-0.5 w-0.5 rounded-full bg-current" />
-            <span className="h-0.5 w-0.5 rounded-full bg-current" />
-          </button>
-        </div>
-      </div>
+    <div className="flex min-w-0 flex-1 flex-col px-2.5 pb-2.5 max-sm:px-2 max-sm:pb-2 sm:max-lg:px-2 sm:max-lg:pb-2">
       <div ref={setNodeRef}
-           className={cn('box-border w-full flex-1 flex flex-col gap-2 pt-2 transition-colors max-sm:gap-1.5 max-sm:pt-1.5', isOver ? 'bg-[#EAF5F9]' : 'bg-white')}
-           style={{ backgroundImage: 'radial-gradient(rgba(148,163,184,.24) 1px, transparent 1px)', backgroundSize: '14px 14px' }}>
+           className={cn('box-border flex w-full flex-1 flex-col gap-2 pt-2 transition-colors max-sm:gap-1.5 max-sm:pt-1.5', isOver && 'bg-[#EAF5F9]')}>
         {tasks.map(t => <DraggableCard key={t.id} task={t} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(t)} />)}
       </div>
     </div>
@@ -197,6 +200,11 @@ export function TaskBoard({
   )
   const [activeId, setActiveId] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const boardRootRef = useRef<HTMLDivElement | null>(null)
+  const boardScrollRef = useRef<HTMLDivElement | null>(null)
+  const stickyHeaderRef = useRef<HTMLDivElement | null>(null)
+  const stickyHeaderTrackRef = useRef<HTMLDivElement | null>(null)
+  const stickyColumnTrackRef = useRef<HTMLDivElement | null>(null)
   const allowedStatuses = (editableStatuses ?? TASK_STATUS_OPTIONS.map(status => status.value))
     .filter(status => status !== 'changes_requested')
   const canEditTask = (task: TaskSummary) =>
@@ -208,6 +216,47 @@ export function TaskBoard({
   useEffect(() => {
     if (statusCounts) setColumnCounts(statusCounts)
   }, [statusCounts])
+
+  useEffect(() => {
+    const board = boardScrollRef.current
+    const headerTrack = stickyHeaderTrackRef.current
+    const columnTrack = stickyColumnTrackRef.current
+    if (!board || !headerTrack || !columnTrack) return
+    const syncStickyBoard = () => {
+      const transform = `translate3d(${-board.scrollLeft}px, 0, 0)`
+      headerTrack.style.transform = transform
+      columnTrack.style.transform = transform
+    }
+    syncStickyBoard()
+    board.addEventListener('scroll', syncStickyBoard, { passive: true })
+    return () => board.removeEventListener('scroll', syncStickyBoard)
+  }, [])
+
+  useLayoutEffect(() => {
+    const root = boardRootRef.current
+    const header = stickyHeaderRef.current
+    const scrollRoot = root?.closest<HTMLElement>('.app-main')
+    const toolbar = scrollRoot?.querySelector<HTMLElement>('.task-filters-toolbar')
+    if (!root || !header || !scrollRoot) return
+    const syncStickyBoardSize = () => {
+      const filterHeight = Number.parseFloat(scrollRoot.style.getPropertyValue('--task-board-sticky-top')) || toolbar?.offsetHeight || 0
+      const headerHeight = header.offsetHeight
+      root.style.setProperty('--task-board-header-height', `${headerHeight}px`)
+      root.style.setProperty('--task-board-body-height', `${Math.max(200, scrollRoot.clientHeight - filterHeight - headerHeight)}px`)
+    }
+    syncStickyBoardSize()
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncStickyBoardSize)
+    resizeObserver?.observe(scrollRoot)
+    resizeObserver?.observe(header)
+    if (toolbar) resizeObserver?.observe(toolbar)
+    window.addEventListener('resize', syncStickyBoardSize)
+    return () => {
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', syncStickyBoardSize)
+      root.style.removeProperty('--task-board-header-height')
+      root.style.removeProperty('--task-board-body-height')
+    }
+  }, [])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -274,7 +323,7 @@ export function TaskBoard({
   const active = tasks.find(t => t.id === activeId)
 
   return (
-    <div>
+    <div ref={boardRootRef}>
       {error && (
         <p role="alert" className="mb-3 flex items-center gap-1.5 rounded-lg border border-amber-100 bg-amber-50/70 px-3 py-1.5 text-xs text-amber-800">
           <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0 text-amber-600" />
@@ -290,12 +339,43 @@ export function TaskBoard({
         </p>
       )}
       <DndContext id="task-board" sensors={sensors} onDragStart={(e: DragStartEvent) => setActiveId(String(e.active.id))} onDragEnd={event => void runOnce('drag-update', () => onDragEnd(event))} onDragCancel={() => setActiveId(null)}>
-        <div className={cn('-mx-4 grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-4 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 max-sm:pb-3 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 sm:mx-0 sm:px-0 2xl:auto-cols-[minmax(240px,1fr)]', tasks.length === 0 && 'min-h-[200px]')}>
+        <div ref={stickyHeaderRef} className="sticky z-40" style={{ top: 'var(--task-board-sticky-top, 0px)' }}>
+          <div className="overflow-hidden bg-[var(--crm-app-bg)]">
+            <div ref={stickyHeaderTrackRef} className="grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 will-change-transform max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 2xl:auto-cols-[minmax(240px,1fr)]">
+              {TASK_STATUS_OPTIONS.map(status => (
+                <div key={status.value} className="min-w-0 overflow-hidden rounded-t-xl border border-b-0 border-slate-200 bg-white px-2.5 pt-2.5 max-sm:rounded-t-lg max-sm:px-2 max-sm:pt-2 sm:max-lg:px-2 sm:max-lg:pt-2">
+                  <ColumnHeader status={status.value} label={status.label} totalCount={columnCounts[status.value]} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div
+          className="pointer-events-none sticky z-0 overflow-hidden bg-[var(--crm-app-bg)]"
+          style={{
+            top: 'calc(var(--task-board-sticky-top, 0px) + var(--task-board-header-height, 0px))',
+            height: 'var(--task-board-body-height, 200px)',
+          }}
+        >
+          <div ref={stickyColumnTrackRef} className="grid h-full auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 will-change-transform max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 2xl:auto-cols-[minmax(240px,1fr)]">
+            {TASK_STATUS_OPTIONS.map(status => (
+              <div
+                key={status.value}
+                className="min-w-0 rounded-b-xl border border-t-0 border-slate-200 bg-white max-sm:rounded-b-lg"
+                style={{ backgroundImage: 'radial-gradient(rgba(148,163,184,.24) 1px, transparent 1px)', backgroundSize: '14px 14px' }}
+              />
+            ))}
+          </div>
+        </div>
+        <div
+          ref={boardScrollRef}
+          className={cn('relative z-10 -mx-4 grid min-h-[var(--task-board-body-height,200px)] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-4 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 max-sm:pb-3 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 sm:mx-0 sm:px-0 2xl:auto-cols-[minmax(240px,1fr)]', tasks.length === 0 && 'min-h-[200px]')}
+          style={{ marginTop: 'calc(-1 * var(--task-board-body-height, 200px))' }}
+        >
           {TASK_STATUS_OPTIONS.map(s => (
             <Column
               key={s.value}
               status={s.value}
-              label={s.label}
               names={names}
               assignOptions={assignOptions}
               hrefBase={hrefBase}
@@ -303,7 +383,6 @@ export function TaskBoard({
               canDrop={!readOnly}
               canEditTask={canEditTask}
               tasks={tasks.filter(t => t.status === s.value)}
-              totalCount={columnCounts[s.value]}
             />
           ))}
         </div>

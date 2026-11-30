@@ -780,7 +780,6 @@ export function AppShell({
           <div className="relative top-1 inline-flex shrink-0 items-center min-[961px]:hidden sm:top-0"><Logo className="h-6 sm:h-6" priority /></div>
           {pageTitle && (
             <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
-              <span className="hidden h-6 w-px bg-slate-200 sm:block min-[961px]:hidden" />
               <p className="app-navbar-title truncate font-sans text-xl">{pageTitle}</p>
             </div>
           )}

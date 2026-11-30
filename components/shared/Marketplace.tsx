@@ -152,13 +152,14 @@ export function MarketplaceAccountSelect({ accounts, value, onChange, placeholde
   )
 }
 
-export function MarketplacePlatformMultiSelect({ platforms, value, onChange, placeholder, disabled, className, id }: {
+export function MarketplacePlatformMultiSelect({ platforms, value, onChange, placeholder, disabled, className, dropdownClassName, id }: {
   platforms: MarketplacePlatform[]
   value: string[]
   onChange: (value: string[]) => void
   placeholder: string
   disabled?: boolean
   className?: string
+  dropdownClassName?: string
   id?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -196,12 +197,12 @@ export function MarketplacePlatformMultiSelect({ platforms, value, onChange, pla
         </span>
         <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-500" />
       </button>
-      {open && <div role="listbox" aria-label="Select platforms" aria-multiselectable="true" className="absolute z-40 mt-1 w-full min-w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+      {open && <div role="listbox" aria-label="Select platforms" aria-multiselectable="true" className={cn('absolute z-40 mt-1 w-full min-w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl', dropdownClassName)}>
         <div className="relative mb-2">
           <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Search platforms..." className="form-field dropdown-search-input search-input-with-icon h-9 w-full rounded-lg text-sm focus:ring-0" aria-label="Search platforms" />
         </div>
-        <div className="-mr-2 max-h-56 space-y-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
+        <div className="max-h-56 space-y-1 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {filtered.map(platform => {
             const checked = value.includes(platform.id)
             return <button key={platform.id} type="button" role="option" aria-selected={checked} onClick={() => toggle(platform.id)}

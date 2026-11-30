@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { CheckCircle2, X } from 'lucide-react'
+import { CalendarClock, CheckCircle2, ClipboardCheck, RefreshCcw, UserRoundCheck, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
 type AssignmentAlertItem = {
@@ -17,6 +17,37 @@ type AssignmentAlertItem = {
 type SuccessParam = 'scheduled' | 'created' | 'reassigned'
 
 const RECENT_ASSIGNMENT_WINDOW_MS = 5 * 60 * 1000
+
+const NOTICE_TONES = {
+  assigned: {
+    Icon: UserRoundCheck,
+    card: 'border-[#B9DAE7] bg-[#F1F8FB] text-[#034C68]',
+    icon: 'bg-[#D9EDF4] text-[#045E80]',
+    action: 'bg-[#045E80] text-white hover:bg-[#034C68]',
+    close: 'text-[#437486] hover:bg-[#D9EDF4] hover:text-[#034C68]',
+  },
+  scheduled_assignment: {
+    Icon: CalendarClock,
+    card: 'border-indigo-200 bg-indigo-50 text-indigo-800',
+    icon: 'bg-indigo-100 text-indigo-700',
+    action: 'bg-indigo-600 text-white hover:bg-indigo-700',
+    close: 'text-indigo-500 hover:bg-indigo-100 hover:text-indigo-700',
+  },
+  client_task_approved: {
+    Icon: ClipboardCheck,
+    card: 'border-[#CFE39A] bg-[#F7FBEF] text-[#4D6519]',
+    icon: 'bg-[#EAF4D1] text-[#5F7D1A]',
+    action: 'bg-[#789C20] text-white hover:bg-[#617F1A]',
+    close: 'text-[#6A812F] hover:bg-[#EAF4D1] hover:text-[#405612]',
+  },
+  client_task_changes_requested: {
+    Icon: RefreshCcw,
+    card: 'border-amber-200 bg-amber-50 text-amber-900',
+    icon: 'bg-amber-100 text-amber-700',
+    action: 'bg-amber-600 text-white hover:bg-amber-700',
+    close: 'text-amber-600 hover:bg-amber-100 hover:text-amber-800',
+  },
+} as const
 
 export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: string; taskHref?: string }) {
   const pathname = usePathname()
@@ -167,31 +198,40 @@ export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: s
   if (notices.length === 0 && !successToast) return null
 
   return (
-    <div aria-label="Task alerts" className="pointer-events-none fixed right-2 top-[4.25rem] z-40 flex max-h-[calc(100dvh-5rem)] w-[min(21rem,calc(100vw-1rem))] flex-col gap-1.5 overflow-y-auto p-1 sm:right-4 sm:top-[4.5rem] sm:w-[min(22rem,calc(100vw-2rem))]">
+    <div aria-label="Task alerts" className="pointer-events-none fixed right-3 top-[4.75rem] z-40 flex max-h-[calc(100dvh-5.5rem)] w-[min(27rem,calc(100vw-1.5rem))] flex-col gap-2 overflow-y-auto sm:right-4">
       {successToast && (
-        <div key={successToast.param} role="status" className="pointer-events-auto flex items-center gap-2 rounded-lg border border-[#D3E896]/80 bg-[#F5FAE8]/90 px-2.5 py-1.5 text-xs text-[#465B17] shadow-[0_10px_26px_rgba(2,43,59,0.16)] backdrop-blur-md">
-          <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-semibold">{successToast.title}</span>
-            <span className="block truncate text-[11px]">{successToast.body}</span>
+        <div key={successToast.param} role="status" className={successToast.param === 'scheduled'
+          ? 'pointer-events-auto flex items-start gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-3 text-indigo-800 shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)]'
+          : 'pointer-events-auto flex items-start gap-3 rounded-xl border border-[#CFE39A] bg-[#F7FBEF] px-3.5 py-3 text-[#4D6519] shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)]'}>
+          <span className={successToast.param === 'scheduled' ? 'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700' : 'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EAF4D1] text-[#5F7D1A]'}>
+            {successToast.param === 'scheduled' ? <CalendarClock aria-hidden="true" className="h-4 w-4" /> : <CheckCircle2 aria-hidden="true" className="h-4 w-4" />}
           </span>
-          <button type="button" onClick={() => { setSuccessToast(null); if (successToast.param !== 'reassigned') clearSuccessParam(successToast.param) }} aria-label="Dismiss task confirmation" className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#617A25] transition hover:bg-[#EAF4D1] hover:text-[#344711] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#95C12C]">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold leading-5">{successToast.title}</span>
+            <span className="block text-xs leading-4 opacity-80">{successToast.body}</span>
+          </span>
+          <button type="button" onClick={() => { setSuccessToast(null); if (successToast.param !== 'reassigned') clearSuccessParam(successToast.param) }} aria-label="Dismiss task confirmation" className={successToast.param === 'scheduled' ? 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-indigo-500 transition hover:bg-indigo-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400' : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6A812F] transition hover:bg-[#EAF4D1] hover:text-[#405612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#95C12C]'}>
             <X aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>
       )}
-      {notices.map(notice => (
-        <div key={notice.id} role="status" className="pointer-events-auto flex items-center gap-2 rounded-lg border border-slate-300/90 border-l-4 border-l-[#95C12C] bg-white/90 px-2.5 py-1.5 text-xs text-slate-800 shadow-[0_10px_26px_rgba(2,43,59,0.16)] backdrop-blur-md">
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-semibold">{notice.title.replace(/\b(?:GP|TK)-\d+\s*:?\s*/gi, '').trim() || 'Task update'}</span>
-            {notice.body && <span className="block truncate text-[11px] text-slate-600">{notice.body.replace(/\b(?:GP|TK)-\d+\s*:?\s*/gi, '').trim()}</span>}
-          </span>
-          <Link href={`${taskHref}/${notice.task_id}`} prefetch={false} className="shrink-0 rounded-md bg-[#95C12C] px-2.5 py-1.5 text-xs font-semibold text-[#151F35] transition-colors hover:bg-[#A5CD3F]">View task</Link>
-          <button type="button" onClick={() => dismiss(notice)} aria-label="Dismiss task assignment alert" className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#95C12C]">
-            <X aria-hidden="true" className="h-4 w-4" />
-          </button>
-        </div>
-      ))}
+      {notices.map(notice => {
+        const tone = NOTICE_TONES[notice.type as keyof typeof NOTICE_TONES] ?? NOTICE_TONES.assigned
+        const Icon = tone.Icon
+        return (
+          <div key={notice.id} role="status" className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-3.5 py-3 shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)] ${tone.card}`}>
+            <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tone.icon}`}><Icon aria-hidden="true" className="h-4 w-4" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold leading-5">{notice.title.replace(/\b(?:GP|TK)-\d+\s*:?\s*/gi, '').trim() || 'Task update'}</span>
+              {notice.body && <span className="block text-xs leading-4 opacity-80">{notice.body.replace(/\b(?:GP|TK)-\d+\s*:?\s*/gi, '').trim()}</span>}
+              <Link href={`${taskHref}/${notice.task_id}`} prefetch={false} className={`mt-2 inline-flex rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${tone.action}`}>View task</Link>
+            </span>
+            <button type="button" onClick={() => dismiss(notice)} aria-label="Dismiss task assignment alert" className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current ${tone.close}`}>
+              <X aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
+        )
+      })}
     </div>
   )
 }

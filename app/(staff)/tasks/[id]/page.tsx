@@ -124,6 +124,12 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     && task.assignee_id !== me.id
     && task.assigned_by !== me.id
     && assigneeHistory.some(assignee => assignee.profile_id === me.id && !assignee.is_current)
+  if (isFormerAssignee) {
+    const destination = searchParams.scope === 'mine' || searchParams.scope === 'assigned' || searchParams.scope === 'all'
+      ? `/tasks?scope=${searchParams.scope}`
+      : '/tasks'
+    redirect(destination)
+  }
   const noteByActivity = Object.fromEntries((reassignmentNotes ?? []).map(note => [note.task_activity_id, note.note]))
   const [signedResult, downloadResult] = attachmentUrlResults ?? [
     { data: [], error: null },

@@ -179,24 +179,12 @@ export async function searchTaskBoard(
     if (cursor && !isValidTaskPageCursor(cursor)) throw new Error('Invalid task page cursor')
   }
 
-  const statusCountsPromise = includeCounts
-    ? supabase.rpc('staff_task_board_status_counts', {
-      p_scope: filters.scope,
-      p_assignee_id: filters.assignee || null,
-      p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
-      p_client_id: filters.client || null,
-      p_department_id: filters.department || null,
-      p_due_date: filters.due || null,
-      p_date_by: filters.dateBy,
-      p_task_number: taskNumber,
-      p_query: taskNumber === null && queryText ? queryText : null,
-    })
-    : Promise.resolve({ data: null, error: null })
   type BoardPage = {
     status: TaskStatus
     tasks: TaskSummary[]
     hasMore: boolean
     nextCursor: TaskPageCursor | null
+    taskCount?: number
   }
   const useCombinedInitialPages = includeCounts
     && Object.keys(cursors).length === 0
@@ -217,19 +205,24 @@ export async function searchTaskBoard(
     })).then(({ data, error }) => {
       if (error) throw new Error(error.message)
       const pagesByStatus = new Map(
-        ((data ?? []) as { status: TaskStatus; tasks: unknown }[]).map(row => [
+        ((data ?? []) as { status: TaskStatus; task_count?: number | string; tasks: unknown }[]).map(row => [
           row.status,
-          Array.isArray(row.tasks) ? row.tasks as TaskSummary[] : [],
+          {
+            tasks: Array.isArray(row.tasks) ? row.tasks as TaskSummary[] : [],
+            taskCount: row.task_count === undefined ? undefined : Number(row.task_count),
+          },
         ]),
       )
       return statuses.map(status => {
-        const rows = pagesByStatus.get(status) ?? []
+        const payload = pagesByStatus.get(status)
+        const rows = payload?.tasks ?? []
         const tasks = rows.slice(0, TASK_BOARD_STATUS_PAGE_SIZE)
         const hasMore = rows.length > TASK_BOARD_STATUS_PAGE_SIZE
         const lastTask = tasks[tasks.length - 1]
         return {
           status,
           tasks,
+          taskCount: payload?.taskCount,
           hasMore,
           nextCursor: hasMore && lastTask
             ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }
@@ -288,7 +281,36 @@ export async function searchTaskBoard(
           : null,
       }
     }))
-  const [pages, statusCountsResult] = await Promise.all([pagesPromise, statusCountsPromise])
+  const statusCountsPromise = includeCounts && !useCombinedInitialPages
+    ? supabase.rpc('staff_task_board_status_counts', {
+      p_scope: filters.scope,
+      p_assignee_id: filters.assignee || null,
+      p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+      p_client_id: filters.client || null,
+      p_department_id: filters.department || null,
+      p_due_date: filters.due || null,
+      p_date_by: filters.dateBy,
+      p_task_number: taskNumber,
+      p_query: taskNumber === null && queryText ? queryText : null,
+    })
+    : Promise.resolve({ data: null, error: null })
+  const [pages, initialStatusCountsResult] = await Promise.all([pagesPromise, statusCountsPromise])
+  // Migration 224 adds counts to the combined page RPC. Keep a deployment-order
+  // fallback so the web app remains correct before the SQL is applied manually.
+  const combinedPagesIncludeCounts = useCombinedInitialPages && pages.every(page => page.taskCount !== undefined)
+  const statusCountsResult = includeCounts && useCombinedInitialPages && !combinedPagesIncludeCounts
+    ? await supabase.rpc('staff_task_board_status_counts', {
+      p_scope: filters.scope,
+      p_assignee_id: filters.assignee || null,
+      p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+      p_client_id: filters.client || null,
+      p_department_id: filters.department || null,
+      p_due_date: filters.due || null,
+      p_date_by: filters.dateBy,
+      p_task_number: taskNumber,
+      p_query: taskNumber === null && queryText ? queryText : null,
+    })
+    : initialStatusCountsResult
   if (statusCountsResult.error) throw new Error(statusCountsResult.error.message)
 
   const tasks = pages.flatMap(page => page.tasks)
@@ -321,6 +343,7 @@ export async function searchTaskBoard(
       .map(row => [row.status, Number(row.task_count)]),
   )
   for (const page of pages) {
+    if (page.taskCount !== undefined) countsByStatus.set(page.status, page.taskCount)
     hasMoreByStatus[page.status] = page.hasMore
     nextCursorsByStatus[page.status] = page.nextCursor
     statusCounts[page.status] = includeCounts ? (countsByStatus.get(page.status) ?? 0) : 0

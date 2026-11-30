@@ -15,11 +15,10 @@ type SP = { view?: string; scope?: string; status?: string; client?: string; ass
 
 export default async function TasksPage(props: { searchParams: Promise<SP> }) {
   const searchParams = await props.searchParams
-  const me = await requireStaff()
+  const profilePromise = requireStaff()
   const supabase = await createClient()
 
   // RLS limits each role to the tasks they are allowed to see.
-  const canSeeMore = me.role !== 'employee'
   const defaultScope = 'mine'
   const scope = searchParams.scope === 'assigned' || searchParams.scope === 'all' || searchParams.scope === 'mine'
     ? searchParams.scope
@@ -39,7 +38,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
     board,
   }
 
-  function taskQuery() {
+  function taskQuery(actorId: string) {
     let query = supabase.from('tasks').select(TASK_SUMMARY_SELECT, { count: 'exact' })
       .order('is_urgent', { ascending: false })
       .order('due_date', { ascending: true, nullsFirst: false })
@@ -48,9 +47,9 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
       .range(0, TASK_PAGE_SIZE)
 
     if (scope === 'mine') {
-      query = query.eq('assignee_id', me.id)
+      query = query.eq('assignee_id', actorId)
     } else if (scope === 'assigned') {
-      query = query.eq('assigned_by', me.id)
+      query = query.eq('assigned_by', actorId)
     } else if (searchParams.assignee) query = query.eq('assignee_id', searchParams.assignee)
     if (scope === 'all' && searchParams.assigned_by) query = query.eq('assigned_by', searchParams.assigned_by)
 
@@ -78,15 +77,17 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
 
   // Kanban pages independently fetch the first 20 cards for every status.
   // The list keeps its single, global 50-row page for table pagination.
-  const taskResultPromise = board ? null : taskQuery()
+  const taskResultPromise = board ? null : profilePromise.then(me => taskQuery(me.id))
   const boardResultPromise = board ? searchTaskBoard('', taskFilters) : null
-  const [bootstrap, taskResult, boardResult] = await Promise.all([
+  const [me, bootstrap, taskResult, boardResult] = await Promise.all([
+    profilePromise,
     bootstrapPromise,
     taskResultPromise,
     boardResultPromise,
   ])
   if (taskResult?.error) throw taskResult.error
   const { lookups, counts: taskCounts } = bootstrap
+  const canSeeMore = me.role !== 'employee'
   const tasks = board
     ? boardResult!.tasks
     : normalizeTaskSummaryRows(

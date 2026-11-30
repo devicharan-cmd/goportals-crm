@@ -742,7 +742,7 @@ export function TaskForm(p: TaskFormProps) {
 
   return (
     <form noValidate onSubmit={event => void runOnce('submit', () => handleSubmit(event))} className={p.modalLayout ? 'flex min-h-0 flex-1 flex-col' : 'content-card space-y-5 p-5 sm:p-6'}>
-      <div data-modal-content={p.modalLayout ? '' : undefined} className={p.modalLayout ? 'min-h-0 flex-1 overflow-y-auto px-6 py-5 sm:px-7' : ''}>
+      <div data-modal-content={p.modalLayout ? '' : undefined} className={p.modalLayout ? 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5 [scrollbar-width:none] sm:px-7 [&::-webkit-scrollbar]:hidden' : ''}>
       <TaskFormCard enabled={!!p.modalLayout}>
       {p.modalLayout && <TaskFormCardTitle />}
       {p.mode === 'create' && <h1 className="text-2xl font-bold text-slate-900">Create New Task</h1>}
@@ -924,6 +924,7 @@ export function TaskForm(p: TaskFormProps) {
             className={p.modalLayout
               ? 'form-field flex h-9 w-full items-center justify-between gap-2 text-sm'
               : undefined}
+            dropdownClassName={p.modalLayout ? 'left-auto right-0 w-56 min-w-0 max-w-[calc(100vw-3rem)]' : undefined}
             onChange={value => set('platform_ids', value)}
           />
         </Field>

@@ -176,6 +176,7 @@ Staff navigation is defined in `components/layout/AppShell.tsx`; page guards and
 - The urgent pool intentionally keeps all visible urgent work available because it is an operational queue; its query indexes and pagination strategy must preserve complete visibility rather than silently truncating urgent items.
 - Resize and viewport listeners use throttling where necessary. Search inputs use debouncing, and task/ticket/client lists use cursor or page-based loading rather than fetching the full list on first render.
 - Migration 218 (Kanban status pagination and supporting indexes) is applied in Supabase. Migrations 219–221 add the Team Lead workload aggregate, client ticket-tab aggregate, and client Overview aggregate respectively; they must be applied manually in Supabase before the corresponding deployed code is relied upon.
+- Migration 222 combines the initial per-status Kanban pages into one RPC. Migration 224 adds each status total to that same response so the initial board no longer needs a separate status-count request; until 224 is applied manually, the app safely falls back to the existing count RPC.
 
 ## Multi-assignee task workflows
 

@@ -25,7 +25,7 @@ export function TaskFilters({
   const pathname = usePathname()
   const params = useSearchParams()
   const taskSearch = useTaskSearch()
-  const { changeScope, scope: activeScope } = taskSearch
+  const { changeScope, changeView, scope: activeScope } = taskSearch
   const [searchInput, setSearchInput] = useState('')
   const [clientOptions, setClientOptions] = useState(clients)
 
@@ -58,7 +58,7 @@ export function TaskFilters({
   }, [params, pathname, router])
 
   function set(key: string, value: string) {
-    const next = new URLSearchParams(params.toString())
+    const next = new URLSearchParams(window.location.search)
     next.delete('q')
     if (value) next.set(key, value)
     else next.delete(key)
@@ -68,7 +68,7 @@ export function TaskFilters({
     router.replace(`${pathname}?${next.toString()}`, { scroll: false })
   }
 
-  const view = params.get('view') === 'list' ? 'list' : 'board'
+  const view = taskSearch.board ? 'board' : 'list'
   const status = params.get('status') ?? 'all'
   const client = params.get('client') ?? ''
   const assignee = params.get('assignee') ?? ''
@@ -76,36 +76,46 @@ export function TaskFilters({
   const department = params.get('dept') ?? ''
   const due = params.get('due') ?? ''
   const dateBy = params.get('date_by') === 'assigned' ? 'assigned' : params.get('date_by') === 'completed' ? 'completed' : 'due'
-  const scopeParam = params.get('scope')
-  const urlScope = scopeParam === 'assigned' ? 'assigned' : scopeParam === 'all' ? 'all' : 'mine'
   const filtered = Boolean(searchInput || taskSearch.query)
     || Boolean(due)
     || ['status', 'client', 'assignee', 'assigned_by', 'dept'].some(key => params.get(key))
 
   useEffect(() => {
-    if (urlScope === activeScope) return
-    changeScope(urlScope, {
-      status,
-      client,
-      assignee,
-      assignedBy,
-      department,
-      due,
-      dateBy,
-      board: view === 'board',
-    })
-  }, [activeScope, assignee, assignedBy, changeScope, client, dateBy, department, due, status, urlScope, view])
+    const restoreScopeFromHistory = () => {
+      const historyParams = new URLSearchParams(window.location.search)
+      const historyScope = historyParams.get('scope')
+      const nextScope = historyScope === 'assigned' ? 'assigned' : historyScope === 'all' ? 'all' : 'mine'
+      const nextBoard = historyParams.get('view') !== 'list'
+      const historyFilters = {
+        status: historyParams.get('status') ?? 'all',
+        client: historyParams.get('client') ?? '',
+        assignee: nextScope === 'all' ? historyParams.get('assignee') ?? '' : '',
+        assignedBy: nextScope === 'all' ? historyParams.get('assigned_by') ?? '' : '',
+        department: historyParams.get('dept') ?? '',
+        due: historyParams.get('due') ?? '',
+        dateBy: historyParams.get('date_by') === 'assigned' ? 'assigned' : historyParams.get('date_by') === 'completed' ? 'completed' : 'due',
+        board: nextBoard,
+      } as const
+      if (nextScope !== activeScope) changeScope(nextScope, historyFilters)
+      if (nextBoard !== taskSearch.board) changeView(nextBoard, historyFilters)
+    }
+    window.addEventListener('popstate', restoreScopeFromHistory)
+    return () => window.removeEventListener('popstate', restoreScopeFromHistory)
+  }, [activeScope, changeScope, changeView, taskSearch.board])
 
   function setScope(value: 'mine' | 'assigned' | 'all') {
     if (value === activeScope) return
-    const next = new URLSearchParams(params.toString())
+    const next = new URLSearchParams(window.location.search)
     next.delete('q')
     if (value !== 'all') next.delete('assignee')
     if (value !== 'all') next.delete('assigned_by')
     if (value === defaultScope) next.delete('scope')
     else next.set('scope', value)
     const search = next.toString()
-    window.history.pushState(null, '', search ? `${pathname}?${search}` : pathname)
+    // Next patches history.pushState to start an RSC navigation. Scope data is
+    // already loaded by TaskSearchProvider, so use the native history method to
+    // keep a shareable/back-button URL without fetching the whole page again.
+    History.prototype.pushState.call(window.history, window.history.state, '', search ? `${pathname}?${search}` : pathname)
     changeScope(value, {
       status,
       client,
@@ -118,10 +128,32 @@ export function TaskFilters({
     })
   }
 
+  function setView(value: 'board' | 'list') {
+    const nextBoard = value === 'board'
+    if (nextBoard === taskSearch.board) return
+    const next = new URLSearchParams(window.location.search)
+    next.delete('q')
+    if (nextBoard) next.delete('view')
+    else next.set('view', 'list')
+    const search = next.toString()
+    History.prototype.pushState.call(window.history, window.history.state, '', search ? `${pathname}?${search}` : pathname)
+    changeView(nextBoard, {
+      status,
+      client,
+      assignee: activeScope === 'all' ? assignee : '',
+      assignedBy: activeScope === 'all' ? assignedBy : '',
+      department,
+      due,
+      dateBy,
+      board: nextBoard,
+    })
+  }
+
   function clearFilters() {
     const next = new URLSearchParams()
-    if (params.get('scope')) next.set('scope', params.get('scope')!)
-    if (params.get('view')) next.set('view', params.get('view')!)
+    const currentParams = new URLSearchParams(window.location.search)
+    if (currentParams.get('scope')) next.set('scope', currentParams.get('scope')!)
+    if (currentParams.get('view')) next.set('view', currentParams.get('view')!)
     taskSearch.setQuery('')
     setSearchInput('')
     router.replace(`${pathname}?${next.toString()}`, { scroll: false })
@@ -136,7 +168,7 @@ export function TaskFilters({
       showScope={showScope}
       showAssignedScope
       view={view}
-      onViewChange={value => set('view', value === 'board' ? '' : value)}
+      onViewChange={setView}
       status={status}
       onStatusChange={value => set('status', value === 'all' ? '' : value)}
       clients={clientOptions.map(({ imagePath: _imagePath, ...client }) => client)}
@@ -158,7 +190,7 @@ export function TaskFilters({
       dateBy={dateBy}
       onDateByChange={value => set('date_by', value === 'due' ? '' : value)}
       onDateFilterApply={(nextDateBy, nextDue) => {
-        const next = new URLSearchParams(params.toString())
+        const next = new URLSearchParams(window.location.search)
         next.delete('q')
         next.set('due', nextDue)
         if (nextDateBy !== 'due') next.set('date_by', nextDateBy)
@@ -166,14 +198,14 @@ export function TaskFilters({
         router.replace(`${pathname}?${next.toString()}`, { scroll: false })
       }}
       onDateFilterClear={() => {
-        const next = new URLSearchParams(params.toString())
+        const next = new URLSearchParams(window.location.search)
         next.delete('q')
         next.delete('due')
         next.delete('date_by')
         router.replace(`${pathname}?${next.toString()}`, { scroll: false })
       }}
       onDueChange={value => {
-        const next = new URLSearchParams(params.toString())
+        const next = new URLSearchParams(window.location.search)
         next.delete('q')
         if (value) next.set('due', value)
         else {

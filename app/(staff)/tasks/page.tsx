@@ -113,9 +113,9 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
     avatarUrl: person.avatar_url,
     role: person.role,
   }))
-  const names = me.role === 'employee'
-    ? { [me.id]: me.full_name || me.email }
-    : nameMap(lookups.people)
+  // Scope/view changes reuse this already-authorized directory instead of
+  // fetching the same assignee names again after every task page request.
+  const names = nameMap(lookups.people)
   const taskAssigners: Record<string, TaskAssignerInfo> = Object.fromEntries([
     ...directoryPeople.map(person => [person.id, {
       name: person.full_name || 'Staff member',

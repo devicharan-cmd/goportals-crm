@@ -177,6 +177,7 @@ Staff navigation is defined in `components/layout/AppShell.tsx`; page guards and
 - Resize and viewport listeners use throttling where necessary. Search inputs use debouncing, and task/ticket/client lists use cursor or page-based loading rather than fetching the full list on first render.
 - Migration 218 (Kanban status pagination and supporting indexes) is applied in Supabase. Migrations 219–221 add the Team Lead workload aggregate, client ticket-tab aggregate, and client Overview aggregate respectively; they must be applied manually in Supabase before the corresponding deployed code is relied upon.
 - Migration 222 combines the initial per-status Kanban pages into one RPC. Migration 224 adds each status total to that same response so the initial board no longer needs a separate status-count request; until 224 is applied manually, the app safely falls back to the existing count RPC.
+- Migration 225 serves interactive task table pages and initial Kanban view changes through one staff-only, RLS-respecting database request. The task page reuses its authorized staff directory instead of requesting the same assignee/assigner profiles again after every scope, view, search, or pagination action. Until 225 is applied manually, the app safely falls back to the previous server queries.
 
 ## Multi-assignee task workflows
 

@@ -69,6 +69,12 @@ function isValidTaskPageCursor(cursor: TaskPageCursor) {
     && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(cursor.created_at)
 }
 
+function isMissingRpc(error: { code?: string; message?: string } | null, functionName: string) {
+  return error?.code === 'PGRST202'
+    || error?.code === '42883'
+    || Boolean(error?.message?.includes(functionName) && error.message.includes('schema cache'))
+}
+
 export async function searchTasks(value: string, filters: TaskSearchFilters, cursor: TaskPageCursor | null = null): Promise<{
   tasks: TaskSummary[]
   names: Record<string, string>
@@ -77,7 +83,6 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
   nextCursor: TaskPageCursor | null
 }> {
   if (cursor && !isValidTaskPageCursor(cursor)) throw new Error('Invalid task page cursor')
-  const me = await requireStaff()
   const supabase = await createClient()
   const queryText = safeSearchText(value)
   const taskNumber = parseTaskCode(queryText)
@@ -85,6 +90,49 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
   const taskStatus = TASK_STATUS_OPTIONS.find(option => option.value === filters.status)?.value
   if (!['mine', 'assigned', 'all'].includes(filters.scope)) throw new Error('Invalid task scope filter')
   if (!['active', 'all'].includes(filters.status) && !taskStatus) throw new Error('Invalid task status filter')
+
+  const fastPageResult = await supabase.rpc('staff_task_list_page', {
+    p_scope: filters.scope,
+    p_status: filters.status,
+    p_assignee_id: filters.assignee || null,
+    p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+    p_client_id: filters.client || null,
+    p_department_id: filters.department || null,
+    p_due_date: filters.due || null,
+    p_date_by: filters.dateBy,
+    p_task_number: taskNumber,
+    p_query: taskNumber === null && queryText ? queryText : null,
+    p_cursor_id: cursor?.id ?? null,
+    p_cursor_is_urgent: cursor?.is_urgent ?? null,
+    p_cursor_due_date: cursor?.due_date ?? null,
+    p_cursor_created_at: cursor?.created_at ?? null,
+    p_page_size: TASK_PAGE_SIZE,
+  })
+  if (!fastPageResult.error) {
+    const payload = (fastPageResult.data?.[0] ?? {}) as { tasks?: unknown }
+    const rows = Array.isArray(payload.tasks) ? payload.tasks : []
+    const hasMore = rows.length > TASK_PAGE_SIZE
+    const tasks = normalizeTaskSummaryRows(
+      rows.slice(0, TASK_PAGE_SIZE) as Parameters<typeof normalizeTaskSummaryRows>[0],
+    )
+    const lastTask = tasks[tasks.length - 1]
+    return {
+      tasks,
+      names: {},
+      taskAssigners: {},
+      hasMore,
+      nextCursor: hasMore && lastTask
+        ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }
+        : null,
+    }
+  }
+  if (!isMissingRpc(fastPageResult.error, 'staff_task_list_page')) {
+    throw new Error(fastPageResult.error.message)
+  }
+
+  // Deployment-order fallback: keep the current query working until migration
+  // 225 has been applied manually in Supabase.
+  const me = await requireStaff()
 
   let query = supabase.from('tasks').select(TASK_SUMMARY_SELECT)
     .order('is_urgent', { ascending: false })
@@ -164,7 +212,6 @@ export async function searchTaskBoard(
   requestedStatuses: TaskStatus[] = TASK_STATUS_OPTIONS.map(option => option.value),
   includeCounts = true,
 ): Promise<TaskBoardSearchResult> {
-  const me = await requireStaff()
   const supabase = await createClient()
   const queryText = safeSearchText(value)
   const taskNumber = parseTaskCode(queryText)
@@ -190,19 +237,30 @@ export async function searchTaskBoard(
     && Object.keys(cursors).length === 0
     && statuses.length === TASK_STATUS_OPTIONS.length
     && TASK_STATUS_OPTIONS.every(option => statuses.includes(option.value))
+  const me = useCombinedInitialPages ? null : await requireStaff()
+  const initialPageArgs = {
+    p_scope: filters.scope,
+    p_assignee_id: filters.assignee || null,
+    p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+    p_client_id: filters.client || null,
+    p_department_id: filters.department || null,
+    p_due_date: filters.due || null,
+    p_date_by: filters.dateBy,
+    p_task_number: taskNumber,
+    p_query: taskNumber === null && queryText ? queryText : null,
+    p_page_size: TASK_BOARD_STATUS_PAGE_SIZE,
+  }
   const pagesPromise: Promise<BoardPage[]> = useCombinedInitialPages
-    ? Promise.resolve(supabase.rpc('staff_task_board_initial_pages', {
-      p_scope: filters.scope,
-      p_assignee_id: filters.assignee || null,
-      p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
-      p_client_id: filters.client || null,
-      p_department_id: filters.department || null,
-      p_due_date: filters.due || null,
-      p_date_by: filters.dateBy,
-      p_task_number: taskNumber,
-      p_query: taskNumber === null && queryText ? queryText : null,
-      p_page_size: TASK_BOARD_STATUS_PAGE_SIZE,
-    })).then(({ data, error }) => {
+    ? Promise.resolve(supabase.rpc('staff_task_board_initial_pages_fast', initialPageArgs)).then(async result => {
+      let { data, error } = result
+      if (isMissingRpc(error, 'staff_task_board_initial_pages_fast')) {
+        // Keep authorization and behavior correct while migration 225 is still
+        // waiting to be applied in Supabase.
+        await requireStaff()
+        const fallback = await supabase.rpc('staff_task_board_initial_pages', initialPageArgs)
+        data = fallback.data
+        error = fallback.error
+      }
       if (error) throw new Error(error.message)
       const pagesByStatus = new Map(
         ((data ?? []) as { status: TaskStatus; task_count?: number | string; tasks: unknown }[]).map(row => [
@@ -242,8 +300,8 @@ export async function searchTaskBoard(
       const cursor = cursors[status]
       if (cursor) query = query.or(taskCursorFilter(cursor))
 
-      if (filters.scope === 'mine' && !isExactTaskSearch) query = query.eq('assignee_id', me.id)
-      else if (filters.scope === 'assigned') query = query.eq('assigned_by', me.id)
+      if (filters.scope === 'mine' && !isExactTaskSearch) query = query.eq('assignee_id', me!.id)
+      else if (filters.scope === 'assigned') query = query.eq('assigned_by', me!.id)
       else if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
 
       if (filters.client) query = query.eq('client_id', filters.client)
@@ -314,27 +372,6 @@ export async function searchTaskBoard(
   if (statusCountsResult.error) throw new Error(statusCountsResult.error.message)
 
   const tasks = pages.flatMap(page => page.tasks)
-  // The task page bootstrap already supplies its complete visible staff
-  // directory. On the initial board request, do not re-fetch those exact
-  // profiles after the board RPC returns. Cursor pages still load any needed
-  // names independently because they can run after the initial page render.
-  const assigneeIds = useCombinedInitialPages
-    ? []
-    : Array.from(new Set(tasks.flatMap(task => task.assignee_id ? [task.assignee_id] : [])))
-  const taskAssignerIds = useCombinedInitialPages
-    ? []
-    : Array.from(new Set(tasks.flatMap(task => task.assigned_by ? [task.assigned_by] : [])))
-  const [peopleResult, taskAssignersResult] = await Promise.all([
-    assigneeIds.length
-      ? supabase.from('profiles').select('id, full_name, email').in('id', assigneeIds)
-      : Promise.resolve({ data: [], error: null }),
-    taskAssignerIds.length
-      ? supabase.from('profiles').select('id, full_name, email, role, avatar_url').in('id', taskAssignerIds)
-      : Promise.resolve({ data: [], error: null }),
-  ])
-  if (peopleResult.error) throw new Error(peopleResult.error.message)
-  if (taskAssignersResult.error) throw new Error(taskAssignersResult.error.message)
-
   const hasMoreByStatus = Object.fromEntries(TASK_STATUS_OPTIONS.map(option => [option.value, false])) as Record<TaskStatus, boolean>
   const nextCursorsByStatus: TaskBoardCursors = {}
   const statusCounts = Object.fromEntries(TASK_STATUS_OPTIONS.map(option => [option.value, 0])) as TaskBoardStatusCounts
@@ -348,15 +385,12 @@ export async function searchTaskBoard(
     nextCursorsByStatus[page.status] = page.nextCursor
     statusCounts[page.status] = includeCounts ? (countsByStatus.get(page.status) ?? 0) : 0
   }
-  const taskAssigners = Object.fromEntries((taskAssignersResult.data ?? []).map(person => [
-    person.id,
-    { name: person.full_name || person.email, role: person.role, avatarUrl: person.avatar_url },
-  ]))
-
   return {
     tasks,
-    names: nameMap(peopleResult.data ?? []),
-    taskAssigners,
+    // The task page bootstrap already supplies the authorized staff directory.
+    // Reusing it avoids two repeated profile queries on every board page.
+    names: {},
+    taskAssigners: {},
     hasMoreByStatus,
     nextCursorsByStatus,
     statusCounts,

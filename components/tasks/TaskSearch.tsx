@@ -355,28 +355,66 @@ export function TaskSearchProvider({
     filters: Omit<TaskSearchFilters, 'scope'>,
   ) => {
     if (nextScope === activeScope) return
+    const nextFilters = nextScope === scope && activeBoard === board
+      ? null
+      : { ...filters, board: activeBoard }
+    const nextCacheKey = taskSearchCacheKey(query, nextScope, nextFilters ?? {
+      status, client, assignee, assignedBy, department, due, dateBy, board: activeBoard,
+    })
+    const cached = scopeCache.current.get(nextCacheKey)
     setActiveScope(nextScope)
-    setScopeFilterOverrides(nextScope === scope && activeBoard === board ? null : { ...filters, board: activeBoard })
-    setScopeChanging(true)
-    setTasks([])
-    setHasMoreTasks(false)
-    setNextTaskCursor(null)
-    setBoardHasMoreByStatus(emptyBoardHasMore)
-    setBoardCursorsByStatus({})
+    setScopeFilterOverrides(nextFilters)
+    setScopeChanging(!cached)
+    if (cached) {
+      setTasks(cached.tasks)
+      setNames(cached.names)
+      setTaskAssigners(cached.taskAssigners)
+      setHasMoreTasks(cached.hasMoreTasks)
+      setNextTaskCursor(cached.nextTaskCursor)
+      setBoardHasMoreByStatus(cached.boardHasMoreByStatus)
+      setBoardCursorsByStatus(cached.boardCursorsByStatus)
+      setBoardStatusCounts(cached.boardStatusCounts)
+    } else {
+      setTasks([])
+      setHasMoreTasks(false)
+      setNextTaskCursor(null)
+      setBoardHasMoreByStatus(emptyBoardHasMore)
+      setBoardCursorsByStatus({})
+      setBoardStatusCounts(emptyBoardStatusCounts)
+    }
     setError('')
-  }, [activeBoard, activeScope, board, scope])
+  }, [activeBoard, activeScope, board, scope, query, status, client, assignee, assignedBy, department, due, dateBy])
   const changeView = useCallback((nextBoard: boolean, filters: Omit<TaskSearchFilters, 'scope'>) => {
     if (nextBoard === activeBoard) return
+    const nextFilters = nextBoard === board && activeScope === scope
+      ? null
+      : { ...filters, board: nextBoard }
+    const nextCacheKey = taskSearchCacheKey(query, activeScope, nextFilters ?? {
+      status, client, assignee, assignedBy, department, due, dateBy, board: nextBoard,
+    })
+    const cached = scopeCache.current.get(nextCacheKey)
     setActiveBoard(nextBoard)
-    setScopeFilterOverrides(nextBoard === board && activeScope === scope ? null : { ...filters, board: nextBoard })
-    setScopeChanging(true)
-    setTasks([])
-    setHasMoreTasks(false)
-    setNextTaskCursor(null)
-    setBoardHasMoreByStatus(emptyBoardHasMore)
-    setBoardCursorsByStatus({})
+    setScopeFilterOverrides(nextFilters)
+    setScopeChanging(!cached)
+    if (cached) {
+      setTasks(cached.tasks)
+      setNames(cached.names)
+      setTaskAssigners(cached.taskAssigners)
+      setHasMoreTasks(cached.hasMoreTasks)
+      setNextTaskCursor(cached.nextTaskCursor)
+      setBoardHasMoreByStatus(cached.boardHasMoreByStatus)
+      setBoardCursorsByStatus(cached.boardCursorsByStatus)
+      setBoardStatusCounts(cached.boardStatusCounts)
+    } else {
+      setTasks([])
+      setHasMoreTasks(false)
+      setNextTaskCursor(null)
+      setBoardHasMoreByStatus(emptyBoardHasMore)
+      setBoardCursorsByStatus({})
+      setBoardStatusCounts(emptyBoardStatusCounts)
+    }
     setError('')
-  }, [activeBoard, activeScope, board, scope])
+  }, [activeBoard, activeScope, board, scope, query, status, client, assignee, assignedBy, department, due, dateBy])
   const adjustMyTaskCount = useCallback((delta: number) => {
     if (delta === 0) return
     setPendingMyTaskCountDelta(current => current + delta)

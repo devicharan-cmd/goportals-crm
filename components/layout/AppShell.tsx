@@ -659,10 +659,9 @@ export function AppShell({
                   <li key={item.href}>
                     <Link
                       href={item.href}
-                      // Ticket routes are used throughout the CRM. Prefetch only these
-                      // two routes so navigation feels immediate without eagerly loading
-                      // every section in the sidebar.
-                      prefetch={item.href === '/tickets' || item.href === '/portal/tickets'}
+                      // CRM routes perform authenticated database work. Do not run that
+                      // work in the background merely because a sidebar link is visible.
+                      prefetch={false}
                       title={compact ? item.label + (count ? ` (${count})` : '') : undefined}
                       aria-label={compact ? item.label : undefined}
                       className={cn(

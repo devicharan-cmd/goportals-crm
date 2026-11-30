@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { FiLoader as NotificationLoader } from 'react-icons/fi'
 import { searchTaskBoard, searchTasks, type TaskBoardCursors, type TaskBoardStatusCounts } from '@/app/actions/search'
 import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { Button, ButtonLink } from '@/components/ui/button'
@@ -467,7 +468,7 @@ export function TaskSearchResults() {
       )}
       {search.board && search.hasMoreTasks && (
         <div ref={boardLoadSentinelRef} className="flex h-10 items-center justify-center" aria-live="polite">
-          {search.loadingMoreTasks && <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-200 border-t-[#045E80]" aria-label="Loading more tasks" />}
+          {search.loadingMoreTasks && <NotificationLoader className="h-[18px] w-[18px] animate-spin text-[var(--crm-text-muted)]" aria-label="Loading more tasks" />}
         </div>
       )}
       {!search.board && search.hasMoreTasks && (

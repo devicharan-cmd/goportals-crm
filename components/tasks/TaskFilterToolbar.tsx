@@ -76,6 +76,7 @@ export function TaskFilterToolbar({
   const calendarRef = useRef<HTMLDivElement | null>(null)
   const datePanelRef = useRef<HTMLDivElement | null>(null)
   const calendarCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const toolbarRef = useRef<HTMLDivElement | null>(null)
   const scopeTabsRef = useRef<HTMLDivElement | null>(null)
   const [scopePill, setScopePill] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
 
@@ -92,6 +93,24 @@ export function TaskFilterToolbar({
 
   useEffect(() => () => {
     if (calendarCloseTimerRef.current) clearTimeout(calendarCloseTimerRef.current)
+  }, [])
+
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current
+    const scrollRoot = toolbar?.closest<HTMLElement>('.app-main')
+    if (!toolbar || !scrollRoot) return
+    const syncStickyOffset = () => {
+      scrollRoot.style.setProperty('--task-board-sticky-top', `${toolbar.offsetHeight}px`)
+    }
+    syncStickyOffset()
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncStickyOffset)
+    resizeObserver?.observe(toolbar)
+    window.addEventListener('resize', syncStickyOffset)
+    return () => {
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', syncStickyOffset)
+      scrollRoot.style.removeProperty('--task-board-sticky-top')
+    }
   }, [])
 
   useLayoutEffect(() => {
@@ -173,7 +192,7 @@ export function TaskFilterToolbar({
 
   const toggle = 'task-filter-toggle inline-flex h-9 items-center rounded-lg bg-[var(--crm-app-bg)] p-1 sm:max-lg:h-8 sm:max-lg:p-0.5 max-sm:h-8 max-sm:p-0.5'
   const scopeToggle = 'task-filter-scope-toggle relative inline-flex h-9 gap-px rounded-lg border border-slate-200 bg-white p-0.5 sm:max-lg:h-8 max-sm:h-8 max-sm:min-w-0 max-sm:flex-1 max-sm:rounded-lg'
-  const select = 'task-filter-select h-9 w-full rounded-lg px-2.5 pr-2 py-1 !text-xs sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-md max-sm:px-1.5 max-sm:!text-[10px]'
+  const select = 'task-filter-select h-9 w-full !justify-start rounded-lg px-2.5 pr-2 py-1 !text-xs [&>span]:!flex-none sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-md max-sm:px-1.5 max-sm:!text-[10px]'
   const staffOptions = (label: string, staff: Option[]) => [
     { value: '', text: label, label, selectedLabel: label },
     ...staff.map(person => ({
@@ -207,7 +226,7 @@ export function TaskFilterToolbar({
   ]
 
   return (
-    <div className="task-filters-toolbar mb-4 space-y-3 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 max-sm:mb-2 max-sm:space-y-2 max-sm:rounded-lg max-sm:p-2">
+    <div ref={toolbarRef} className="task-filters-toolbar sticky top-0 z-50 mb-4 space-y-3 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 max-sm:mb-2 max-sm:space-y-2 max-sm:rounded-lg max-sm:p-2">
       <div className="flex flex-wrap items-center gap-2 max-sm:gap-1.5">
         {showScope && <div ref={scopeTabsRef} className={scopeToggle}>
           {scopePill && <span aria-hidden="true" className="task-scope-active-pill" style={{ transform: `translate(${scopePill.x}px, ${scopePill.y}px)`, width: scopePill.width, height: scopePill.height }} />}
@@ -266,13 +285,14 @@ export function TaskFilterToolbar({
       <div className="task-filters-panel relative z-30 flex flex-nowrap items-center gap-2 overflow-x-auto sm:flex-wrap lg:flex-nowrap max-sm:overflow-visible max-sm:gap-1 max-sm:pb-1">
         <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-wrap sm:items-center sm:gap-2 lg:flex-nowrap">
           {view === 'list' && (
-            <div className="min-w-0 max-sm:w-[72px] sm:w-32 sm:max-lg:w-28">
+            <div className="inline-block w-fit">
               <SearchableSelect
+                id="task-status-filter"
                 compactOptions
                 optionTextClassName="!text-xs"
                 searchInputClassName="!h-8 !text-xs"
                 dropdownMinWidth={190}
-                className={`${select} sm:w-32`}
+                className={`${select} !w-fit whitespace-nowrap`}
                 aria-label="Status"
                 value={status}
                 onChange={event => onStatusChange(event.target.value)}
@@ -284,11 +304,12 @@ export function TaskFilterToolbar({
             </div>
           )}
           {showClientFilter && onClientChange && (
-            <div className="min-w-0 max-sm:w-[21vw] max-sm:min-w-[76px] max-sm:max-w-[100px] sm:w-40 sm:max-lg:w-32">
+            <div className="inline-block w-fit">
               <SearchableSelect
+                id="task-client-filter"
                 optionTextClassName="!text-xs"
                 searchInputClassName="!h-8 !text-xs"
-                className={`${select} sm:w-40`}
+                className={`${select} !w-fit whitespace-nowrap`}
                 aria-label="Client"
                 searchable
                 compactOptions
@@ -302,11 +323,12 @@ export function TaskFilterToolbar({
             </div>
           )}
           {showAssigneeFilter && scope === 'all' && onAssigneeChange && (
-            <div className="min-w-0 max-sm:w-[21vw] max-sm:min-w-[76px] max-sm:max-w-[100px] sm:w-40 sm:max-lg:w-32">
+            <div className="inline-block w-fit">
               <SearchableSelect
+                id="task-assignee-filter"
                 optionTextClassName="!text-xs"
                 searchInputClassName="!h-8 !text-xs"
-                className={`${select} sm:w-40`}
+                className={`${select} !w-fit whitespace-nowrap`}
                 aria-label="Assignee"
                 searchable
                 denseOptions
@@ -325,11 +347,12 @@ export function TaskFilterToolbar({
             </div>
           )}
           {showAssignedByFilter && scope === 'all' && onAssignedByChange && (
-            <div className="min-w-0 max-sm:w-[21vw] max-sm:min-w-[76px] max-sm:max-w-[100px] sm:w-40 sm:max-lg:w-32">
+            <div className="inline-block w-fit">
               <SearchableSelect
+                id="task-assigner-filter"
                 optionTextClassName="!text-xs"
                 searchInputClassName="!h-8 !text-xs"
-                className={`${select} sm:w-40`}
+                className={`${select} !w-fit whitespace-nowrap`}
                 aria-label="Assigned by"
                 searchable
                 denseOptions
@@ -343,13 +366,14 @@ export function TaskFilterToolbar({
               />
             </div>
           )}
-          <div className="min-w-0 max-sm:w-[21vw] max-sm:min-w-[76px] max-sm:max-w-[100px] sm:w-32 sm:max-lg:w-28">
+          <div className="inline-block w-fit">
             <SearchableSelect
+              id="task-department-filter"
               compactOptions
               optionTextClassName="!text-xs"
               searchInputClassName="!h-8 !text-xs"
               dropdownMinWidth={190}
-              className={`${select} sm:w-32`}
+              className={`${select} !w-fit whitespace-nowrap`}
               aria-label="Department"
               searchable
               searchPlaceholder="Search departments..."
@@ -360,7 +384,7 @@ export function TaskFilterToolbar({
               {departments.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </SearchableSelect>
           </div>
-          <div className="min-w-0 max-sm:w-[94px] sm:w-32 sm:max-lg:w-28">
+          <div className="inline-block w-fit">
             <div className="relative z-40" ref={calendarRef}>
               <button
                 type="button"
@@ -375,7 +399,7 @@ export function TaskFilterToolbar({
                     setCalendarOpen(true)
                   }
                 }}
-                className="form-field task-filter-select flex h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left !text-xs text-slate-700 max-sm:h-8 max-sm:gap-1 max-sm:rounded-md max-sm:px-2 max-sm:!text-[10px]"
+                className="form-field task-filter-select flex h-9 w-fit whitespace-nowrap !justify-start items-center gap-2 rounded-lg px-2.5 py-1 text-left !text-xs text-slate-700 [&>.task-filter-date-label]:!flex-none max-sm:h-8 max-sm:gap-1 max-sm:rounded-md max-sm:px-2 max-sm:!text-[10px]"
               >
                 <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-700" />
                  <span className="task-filter-date-label min-w-0 flex-1 truncate"><span className="max-sm:hidden">{due ? format(new Date(`${due}T00:00:00`), 'dd MMM yyyy') : 'Date'}</span><span className="hidden max-sm:inline">{due ? format(new Date(`${due}T00:00:00`), 'dd MMM') : 'Date'}</span></span>

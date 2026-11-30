@@ -1284,38 +1284,27 @@ export function TaskForm(p: TaskFormProps) {
                       </button>
                       <div className="flex min-w-0 items-center gap-1.5">
                         <label className="sr-only" htmlFor="task-schedule-calendar-month">Calendar month</label>
-                        <SearchableSelect
+                        <select
+                          id="task-schedule-calendar-month"
                           aria-label="Calendar month"
                           value={String(scheduleCalendarMonth.getMonth())}
                           onChange={event => setScheduleCalendarMonth(month => month ? new Date(month.getFullYear(), Number(event.target.value), 1) : month)}
-                          dropdownMinWidth={160}
-                          dropdownHeading="Month"
-                          dropdownHeadingDivider
-                          dropdownMaxHeight={220}
-                          denseOptions
-                          hideChevron
-                          className="!h-8 !w-[7.25rem] !rounded-lg !px-2 !text-xs"
+                          className="form-field h-8 w-[7.25rem] rounded-lg px-2 text-xs"
                         >
                           {Array.from({ length: 12 }, (_, month) => (
                             <option key={month} value={String(month)}>{format(new Date(2020, month, 1), 'MMMM')}</option>
                           ))}
-                        </SearchableSelect>
-                        <SearchableSelect
+                        </select>
+                        <select
                           aria-label="Calendar year"
                           value={String(scheduleCalendarMonth.getFullYear())}
                           onChange={event => setScheduleCalendarMonth(month => month ? new Date(Number(event.target.value), month.getMonth(), 1) : month)}
-                          dropdownMinWidth={112}
-                          dropdownHeading="Year"
-                          dropdownHeadingDivider
-                          dropdownMaxHeight={220}
-                          denseOptions
-                          hideChevron
-                          className="!h-8 !w-[5rem] !rounded-lg !px-2 !text-xs"
+                          className="form-field h-8 w-[5rem] rounded-lg px-2 text-xs"
                         >
                           {Array.from({ length: new Date().getFullYear() - 1999 + 20 }, (_, index) => 2000 + index).map(year => (
                             <option key={year} value={String(year)}>{year}</option>
                           ))}
-                        </SearchableSelect>
+                        </select>
                       </div>
                       <button
                         type="button"

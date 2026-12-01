@@ -31,12 +31,15 @@ type ServiceDraft = { key: string; service_id: string; custom_name: string; acco
  * Editing existing accounts/services/pricing happens on the client detail page instead.
  */
 export function ClientFormModal({
-  client, internal, canEditInternal, platforms = [], services = [],
+  client, internal, canEditInternal, platforms: initialPlatforms, services: initialServices,
 }: { client?: Client; internal?: ClientInternal | null; canEditInternal: boolean; platforms?: Platform[]; services?: Service[] }) {
   const router = useRouter()
   const runOnce = useSingleFlight()
   const isEdit = !!client
   const [open, setOpen] = useState(false)
+  const [platforms, setPlatforms] = useState<Platform[]>(initialPlatforms ?? [])
+  const [services, setServices] = useState<Service[]>(initialServices ?? [])
+  const [loadingOptions, setLoadingOptions] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [phoneError, setPhoneError] = useState('')
@@ -97,6 +100,29 @@ export function ClientFormModal({
   const removeService = (key: string) => {
     setServiceError('')
     setServiceDrafts(d => d.filter(s => s.key !== key))
+  }
+
+  function openModal() {
+    setOpen(true)
+    // Editing an existing client does not render accounts or services. For a
+    // new client, defer these master-data reads until the form is actually used.
+    if (isEdit || initialPlatforms || initialServices || loadingOptions || (platforms.length > 0 && services.length > 0)) return
+    setLoadingOptions(true)
+    setError('')
+    const supabase = createClient()
+    void Promise.all([
+      supabase.from('platforms').select('*').order('sort_order'),
+      supabase.from('services').select('*').order('sort_order'),
+    ]).then(([platformResult, serviceResult]) => {
+      if (platformResult.error) throw platformResult.error
+      if (serviceResult.error) throw serviceResult.error
+      setPlatforms((platformResult.data ?? []) as Platform[])
+      setServices((serviceResult.data ?? []) as Service[])
+    }).catch(optionError => {
+      setError(errorMessage(optionError))
+    }).finally(() => {
+      setLoadingOptions(false)
+    })
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -221,8 +247,8 @@ export function ClientFormModal({
   return (
     <>
       {isEdit
-        ? <Button variant="secondary" size="sm" onClick={() => setOpen(true)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
-        : <Button size="sm" onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> Add client</Button>}
+        ? <Button variant="secondary" size="sm" onClick={openModal}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+        : <Button size="sm" onClick={openModal}><Plus className="h-3.5 w-3.5" /> Add client</Button>}
 
       <Modal open={open} onClose={() => setOpen(false)} size="lg"
              title={isEdit ? 'Edit client' : 'Add a client'}
@@ -254,6 +280,7 @@ export function ClientFormModal({
             <div className="rounded-xl bg-slate-50 p-4">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">E-commerce accounts</p>
               <p className="mb-3 text-xs text-slate-500">Shown to the client as read-only, once they accept the agreement.</p>
+              {loadingOptions && <p className="mb-3 text-xs text-slate-500">Loading account options…</p>}
               {accountDrafts.map(a => (
                 <div key={a.key} className="mb-2 flex flex-wrap items-center gap-2">
                   <MarketplacePlatformSelect
@@ -279,6 +306,7 @@ export function ClientFormModal({
             <div className="rounded-xl bg-slate-50 p-4">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Services & pricing</p>
               <p className="mb-3 text-xs text-slate-500">The client sees this price in the agreement — it won&apos;t change if the service&apos;s default price changes later.</p>
+              {loadingOptions && <p className="mb-3 text-xs text-slate-500">Loading service options…</p>}
               {serviceError && <p role="alert" className="field-error mb-3">{serviceError}</p>}
               {serviceDrafts.map(s => (
                 <div key={s.key} className="mb-2 flex flex-wrap items-center gap-2">

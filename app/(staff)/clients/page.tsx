@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/primitives'
 import { ClientFormModal } from '@/components/clients/ClientFormModal'
 import { ClientSearchField, ClientSearchProvider, ClientSearchResults, ClientStatusFilter } from '@/components/clients/ClientSearchList'
 import { CLIENT_LIST_SELECT, nameMap } from '@/lib/queries'
-import type { Client, Platform, Service } from '@/types/database'
+import type { Client } from '@/types/database'
 
 export const metadata = { title: 'Clients' }
 
@@ -32,24 +32,22 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
     .range(0, CLIENT_PAGE_SIZE)
   if (status) query = query.eq('status', status)
 
-  const [
-    { data, error: clientsError },
-    { data: people, error: peopleError },
-    { data: platforms, error: platformsError },
-    { data: services, error: servicesError },
-  ] = await Promise.all([
-    query,
-    supabase.from('profiles').select('id, full_name, email, avatar_url'),
-    supabase.from('platforms').select('*').order('sort_order'),
-    supabase.from('services').select('*').order('sort_order'),
-  ])
-  for (const error of [clientsError, peopleError, platformsError, servicesError]) {
-    if (error) throw error
-  }
+  const { data, error: clientsError } = await query
+  if (clientsError) throw clientsError
+
+  // The directory only needs names for people assigned to a visible client's
+  // team. Avoid loading every profile on an empty (or small) client list.
+  const teamMemberIds = Array.from(new Set((data ?? []).flatMap(client =>
+    client.client_team.map(member => member.profile_id),
+  )))
+  const peopleResult = teamMemberIds.length > 0
+    ? await supabase.from('profiles').select('id, full_name, email, avatar_url').in('id', teamMemberIds)
+    : { data: [], error: null }
+  if (peopleResult.error) throw peopleResult.error
   const hasMoreClients = (data?.length ?? 0) > CLIENT_PAGE_SIZE
   const clients = (data ?? []).slice(0, CLIENT_PAGE_SIZE) as Row[]
-  const names = nameMap(people ?? [])
-  const avatarUrls = Object.fromEntries((people ?? []).map(person => [person.id, person.avatar_url]))
+  const names = nameMap(peopleResult.data ?? [])
+  const avatarUrls = Object.fromEntries((peopleResult.data ?? []).map(person => [person.id, person.avatar_url]))
 
   return (
     <ClientSearchProvider
@@ -67,7 +65,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
           <ClientSearchField />
           <ClientStatusFilter status={status} />
           {/* Outside the search form: the modal has its own form inside. */}
-          {me.role === 'super_admin' && <ClientFormModal canEditInternal platforms={(platforms ?? []) as Platform[]} services={(services ?? []) as Service[]} />}
+          {me.role === 'super_admin' && <ClientFormModal canEditInternal />}
         </div>
 
         <Card className="client-empty-card overflow-hidden">

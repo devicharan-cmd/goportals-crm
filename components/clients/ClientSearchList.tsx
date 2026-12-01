@@ -227,9 +227,26 @@ export function ClientSearchResults() {
     <>
       {error && <Alert>{error}</Alert>}
       {searching && <span className="sr-only" role="status">Searching clients</span>}
+      <div className="border-b border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-5">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Client directory</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Brands and their current work overview</p>
+          </div>
+          <span className="text-xs font-medium text-slate-500">{clients.length} {clients.length === 1 ? 'client' : 'clients'}</span>
+        </div>
+        <div className="mt-3 hidden grid-cols-[minmax(0,1fr)_minmax(0,520px)] gap-6 border-t border-slate-200/80 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-400 lg:grid">
+          <span>Client</span>
+          <div className="grid grid-cols-2 gap-3"><span>Open work</span><span>Client team</span></div>
+        </div>
+      </div>
       {clients.length === 0 ? (
         <div className="client-empty-state flex h-[calc(100dvh-176px)] min-h-0 items-center justify-center">
-          <EmptyState icon={<Building2 className="h-6 w-6" />} title="No clients found" />
+          <EmptyState
+            icon={<Building2 className="h-6 w-6" />}
+            title="No clients found"
+            description="Clients added to the portal will appear here with their open work and assigned team."
+          />
         </div>
       ) : (
         <ul className="divide-y divide-slate-100">

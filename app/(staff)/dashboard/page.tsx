@@ -20,6 +20,32 @@ export const metadata = { title: 'Dashboard' }
 // (including long descriptions and scheduler metadata) for these panels.
 const DASHBOARD_TASK_SELECT = `${TASK_SUMMARY_SELECT}, estimated_hours`
 type DashboardTask = TaskSummary & { estimated_hours: number | null }
+type DashboardCounts = {
+  my_open_count: number | string
+  due_today_count: number | string
+  urgent_waiting_count: number | string
+  unassigned_ticket_count: number | string
+  pending_client_count: number | string
+  working_count: number | string
+  done_count: number | string
+}
+type DashboardInitialPayload = {
+  mine?: DashboardTask[]
+  due_today?: DashboardTask[]
+  urgent?: DashboardTask[]
+  requests?: TicketListItem[]
+  people?: Array<{ id: string; full_name: string; avatar_url: string | null }>
+  working?: DashboardTask[]
+  done?: DashboardTask[]
+  my_completed?: DashboardTask[]
+  counts?: DashboardCounts
+}
+
+function isMissingDashboardRpc(error: { code?: string; message?: string } | null) {
+  return error?.code === 'PGRST202'
+    || error?.code === '42883'
+    || Boolean(error?.message?.includes('staff_dashboard_initial') && error.message.includes('schema cache'))
+}
 
 // The server runs in UTC; staff are in India, so both the greeting and the date
 // below have to be read in IST or they disagree either side of midnight.
@@ -38,17 +64,29 @@ function todayInIndia() {
 }
 
 export default async function DashboardPage() {
-  const me = await requireStaff()
+  const profilePromise = requireStaff()
   const supabase = await createClient()
+  const today = todayDateKey()
+  // This starts alongside the profile guard so the dashboard does not pay for
+  // authentication and all dashboard data as two serial network waits.
+  const dashboardInitialPromise = supabase.rpc('staff_dashboard_initial', { p_today: today })
+  const me = await profilePromise
   const isManager = ['super_admin', 'manager'].includes(me.role)
   // Approving a client is the super admin's call alone.
   const isSuperAdmin = me.role === 'super_admin'
   const isTeamLead = me.role === 'team_lead'
   const canSeeTickets = isManager || isTeamLead
   const isEmployee = me.role === 'employee'
-  const today = todayDateKey()
 
-  const dashboardDataPromise = Promise.all([
+  const dashboardInitialResult = await dashboardInitialPromise
+  if (dashboardInitialResult.error && !isMissingDashboardRpc(dashboardInitialResult.error)) {
+    throw dashboardInitialResult.error
+  }
+  const dashboardInitial = dashboardInitialResult.error
+    ? null
+    : (dashboardInitialResult.data as DashboardInitialPayload | null)
+
+  const dashboardDataPromise = dashboardInitial ? null : Promise.all([
     supabase.from('tasks').select(DASHBOARD_TASK_SELECT).eq('assignee_id', me.id).not('status', 'in', '(completed,cancelled)')
       .order('due_date', { ascending: true, nullsFirst: false }).limit(50),
     // Only employees render the detailed "Due today" panel. The count still
@@ -86,7 +124,9 @@ export default async function DashboardPage() {
       : Promise.resolve({ data: [], error: null }),
   ])
 
-  const dashboardCountsPromise = supabase.rpc('staff_dashboard_counts', { p_today: today })
+  const dashboardCountsPromise = dashboardInitial
+    ? null
+    : supabase.rpc('staff_dashboard_counts', { p_today: today })
 
   const teamLeadDataPromise = isTeamLead
     ? (async () => {
@@ -138,47 +178,42 @@ export default async function DashboardPage() {
       })()
     : Promise.resolve(null)
 
-  // The compact urgent preview includes reassignment history. Avoid calling
-  // the RPC entirely when no urgent rows are present while preserving that UI
-  // when there is work to show.
-  const urgentHistoryPromise = dashboardDataPromise.then(async ([, , urgentResult]) => {
-    if (urgentResult.error) throw urgentResult.error
-    return getTaskAssigneeHistory(
-      supabase,
-      (urgentResult.data ?? []).map(task => task.id),
-    )
-  })
+  const [dashboardData, dashboardCountsResult, teamLeadData] = await Promise.all([
+    dashboardDataPromise,
+    dashboardCountsPromise,
+    teamLeadDataPromise,
+  ])
 
-  const [
-    [mine, dueTodayTasksResult, urgent, requests, people, allWorking, allDone, myCompleted],
-    dashboardCountsResult,
-    teamLeadData,
-    urgentHistory,
-  ] = await Promise.all([dashboardDataPromise, dashboardCountsPromise, teamLeadDataPromise, urgentHistoryPromise])
-
-  for (const result of [mine, dueTodayTasksResult, urgent, requests, people, allWorking, allDone, myCompleted]) {
-    if (result.error) throw result.error
+  if (!dashboardInitial) {
+    for (const result of dashboardData!) {
+      if (result.error) throw result.error
+    }
+    if (dashboardCountsResult!.error) throw dashboardCountsResult!.error
   }
-  if (dashboardCountsResult.error) throw dashboardCountsResult.error
-  const dashboardCounts = dashboardCountsResult.data?.[0]
+  const dashboardCounts = dashboardInitial?.counts ?? dashboardCountsResult?.data?.[0]
 
-  const rawMyTasks = (mine.data ?? []) as unknown as DashboardTask[]
-  const rawUrgentTasks = (urgent.data ?? []) as unknown as DashboardTask[]
-  const rawDueTodayTasks = (dueTodayTasksResult.data ?? []) as unknown as DashboardTask[]
-  const clientRequests = (requests.data ?? []) as unknown as TicketListItem[]
-  const names = nameMap([...(people.data ?? []), ...(teamLeadData?.people ?? [])])
-  const assigneeAvatarUrls = Object.fromEntries((people.data ?? []).map(person => [person.id, person.avatar_url]))
+  const rawMyTasks = dashboardInitial?.mine ?? (dashboardData?.[0].data ?? []) as unknown as DashboardTask[]
+  const rawDueTodayTasks = dashboardInitial?.due_today ?? (dashboardData?.[1].data ?? []) as unknown as DashboardTask[]
+  const rawUrgentTasks = dashboardInitial?.urgent ?? (dashboardData?.[2].data ?? []) as unknown as DashboardTask[]
+  const clientRequests = dashboardInitial?.requests ?? (dashboardData?.[3].data ?? []) as unknown as TicketListItem[]
+  const people = dashboardInitial?.people ?? (dashboardData?.[4].data ?? [])
+  const rawWorkingTasks = dashboardInitial?.working ?? (dashboardData?.[5].data ?? []) as unknown as DashboardTask[]
+  const rawDoneTasks = dashboardInitial?.done ?? (dashboardData?.[6].data ?? []) as unknown as DashboardTask[]
+  const rawMyCompletedTasks = dashboardInitial?.my_completed ?? (dashboardData?.[7].data ?? []) as unknown as DashboardTask[]
+  // The compact urgent preview includes reassignment history. Avoid calling
+  // the RPC when no urgent rows are present while preserving that UI when
+  // there is work to show.
+  const urgentHistory = await getTaskAssigneeHistory(supabase, rawUrgentTasks.map(task => task.id))
+  const names = nameMap([...people, ...(teamLeadData?.people ?? [])])
+  const assigneeAvatarUrls = Object.fromEntries(people.map(person => [person.id, person.avatar_url]))
   const myOpenCount = Number(dashboardCounts?.my_open_count ?? 0)
   const dueTodayCount = Number(dashboardCounts?.due_today_count ?? 0)
   const urgentCount = Number(dashboardCounts?.urgent_waiting_count ?? 0)
   const requestCount = Number(dashboardCounts?.unassigned_ticket_count ?? 0)
-  const rawWorkingTasks = (allWorking.data ?? []) as unknown as DashboardTask[]
-  const rawDoneTasks = (allDone.data ?? []) as unknown as DashboardTask[]
   const workingCount = Number(dashboardCounts?.working_count ?? 0)
   const doneCount = Number(dashboardCounts?.done_count ?? 0)
 
   // Employee branch: pure client-side slices of `myTasks`, plus the one extra "completed" query above.
-  const rawMyCompletedTasks = (myCompleted.data ?? []) as unknown as DashboardTask[]
   const rawTeamTasks = (teamLeadData?.teamTasks ?? []) as DashboardTask[]
   const urgentTasks = rawUrgentTasks.map(task => ({
     ...task,

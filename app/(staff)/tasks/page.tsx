@@ -38,8 +38,25 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
     board,
   }
 
+  // The bootstrap already supplies the exact RLS-visible total for an
+  // unfiltered All tasks view. Mine/Assigned badges also come from that
+  // bootstrap, and pagination uses the extra row below, so only filtered All
+  // tasks needs an exact count on this page query.
+  const hasTaskFilters = Boolean(
+    status !== 'all'
+      || taskFilters.client
+      || taskFilters.assignee
+      || taskFilters.assignedBy
+      || taskFilters.department
+      || taskFilters.due,
+  )
+  const needsExactPageCount = scope === 'all' && hasTaskFilters
+
   function taskQuery(actorId: string) {
-    let query = supabase.from('tasks').select(TASK_SUMMARY_SELECT, { count: 'exact' })
+    let query = supabase.from('tasks').select(
+      TASK_SUMMARY_SELECT,
+      needsExactPageCount ? { count: 'exact' } : undefined,
+    )
       .order('is_urgent', { ascending: false })
       .order('due_date', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false })
@@ -101,7 +118,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
   // counters, so using it here made the badge show the global visible total
   // (for example 79) even when an assignee filter returned no tasks.
   const allTaskCount = scope === 'all'
-    ? Number(board ? boardResult!.totalCount : taskResult?.count ?? 0)
+    ? Number(board ? boardResult!.totalCount : needsExactPageCount ? taskResult?.count ?? 0 : taskCounts?.all_visible_count ?? 0)
     : Number(taskCounts?.all_visible_count ?? 0)
   const lastTask = tasks[tasks.length - 1]
   const initialTaskCursor = !board && hasMoreTasks && lastTask

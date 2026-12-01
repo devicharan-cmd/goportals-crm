@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useRouter } from 'next/navigation'
 import { FiLoader as NotificationLoader } from 'react-icons/fi'
 import { searchTaskBoard, searchTasks, type TaskBoardCursors, type TaskBoardStatusCounts } from '@/app/actions/search'
+import { searchTaskBoardClient, searchTasksClient } from '@/lib/task-search-client'
 import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Alert, Card } from '@/components/ui/primitives'
@@ -78,6 +79,13 @@ function taskSearchCacheKey(
   filters: Omit<TaskSearchFilters, 'scope'>,
 ) {
   return JSON.stringify([query, scope, filters.status, filters.client, filters.assignee, filters.assignedBy, filters.department, filters.due, filters.dateBy, filters.board])
+}
+
+function isMissingTaskRpc(error: unknown, functionName: string) {
+  const rpcError = error as { code?: string; message?: string }
+  return rpcError.code === 'PGRST202'
+    || rpcError.code === '42883'
+    || Boolean(rpcError.message?.includes(functionName) && rpcError.message.includes('schema cache'))
 }
 
 const TaskSearchContext = createContext<TaskSearchContextValue | null>(null)
@@ -289,9 +297,19 @@ export function TaskSearchProvider({
     setError('')
     let search = scopeRequests.current.get(cacheKey)
     if (!search) {
-      search = activeBoard
-        ? searchTaskBoard(query, { ...filters, scope: activeScope })
-        : searchTasks(query, { ...filters, scope: activeScope })
+      search = (activeBoard
+        ? searchTaskBoardClient(query, { ...filters, scope: activeScope }).catch(error => {
+            if (isMissingTaskRpc(error, 'staff_task_board_initial_pages_fast')) {
+              return searchTaskBoard(query, { ...filters, scope: activeScope })
+            }
+            throw error
+          })
+        : searchTasksClient(query, { ...filters, scope: activeScope }).catch(error => {
+            if (isMissingTaskRpc(error, 'staff_task_list_page')) {
+              return searchTasks(query, { ...filters, scope: activeScope })
+            }
+            throw error
+          }))
       scopeRequests.current.set(cacheKey, search)
       const currentSearch = search
       const clearCurrentRequest = () => {

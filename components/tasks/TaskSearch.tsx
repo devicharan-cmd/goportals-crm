@@ -19,7 +19,11 @@ import type { AppRole, TaskStatus, TaskSummary } from '@/types/database'
 
 // Drag-and-drop is useful only after work exists. Keeping it out of the
 // initial task-search bundle avoids parsing dnd-kit for an empty board.
-const TaskBoard = dynamic(() => import('@/components/tasks/TaskBoard').then(module => module.TaskBoard))
+const TaskBoard = dynamic(() => import('@/components/tasks/TaskBoard').then(module => module.TaskBoard), {
+  // The board is interactive drag-and-drop UI and cannot render meaningfully
+  // on the server. Avoid creating/loading an SSR chunk for it.
+  ssr: false,
+})
 
 type TaskSearchContextValue = {
   tasks: TaskSummary[]

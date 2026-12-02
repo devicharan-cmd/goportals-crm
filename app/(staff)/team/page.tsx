@@ -28,17 +28,15 @@ type TeamTaskSummaryRow = {
 
 export default async function TeamPage(props: { searchParams: Promise<{ show?: string }> }) {
   const searchParams = await props.searchParams
-  const me = await requireRole(['super_admin', 'manager', 'team_lead'])
+  // Start authentication and the RLS-protected team reads together. The
+  // database remains the authority for access; this removes a serial wait on
+  // every first visit to the Team page.
+  const mePromise = requireRole(['super_admin', 'manager', 'team_lead'])
   const supabase = await createClient()
   const monthStart = new Date()
   monthStart.setDate(1)
   monthStart.setHours(0, 0, 0, 0)
-  const [
-    { data: peopleData, error: peopleError },
-    { data: departmentData, error: departmentError },
-    { data: departmentMemberData, error: departmentMemberError },
-    { data: taskSummaryData, error: taskSummaryError },
-  ] = await Promise.all([
+  const [me, teamReads] = await Promise.all([mePromise, Promise.all([
     supabase.from('profiles').select('id, full_name, email, avatar_url, role, job_title, status, weekly_capacity_hours, created_at, reporting_to'),
     supabase.from('departments').select('*').order('sort_order'),
     supabase.from('department_members').select('department_id, profile_id, is_lead'),
@@ -46,7 +44,13 @@ export default async function TeamPage(props: { searchParams: Promise<{ show?: s
       p_month_start: monthStart.toISOString(),
       p_today: todayDateKey(),
     }),
-  ])
+  ])])
+  const [
+    { data: peopleData, error: peopleError },
+    { data: departmentData, error: departmentError },
+    { data: departmentMemberData, error: departmentMemberError },
+    { data: taskSummaryData, error: taskSummaryError },
+  ] = teamReads
   for (const error of [peopleError, departmentError, departmentMemberError, taskSummaryError]) {
     if (error) throw error
   }
@@ -105,6 +109,7 @@ export default async function TeamPage(props: { searchParams: Promise<{ show?: s
         <div className="grid h-8 w-full min-w-0 grid-cols-3 gap-px rounded-lg border border-slate-200 bg-white p-0.5 [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)] sm:h-9 sm:w-fit sm:rounded-xl">
           {TABS.map(t => (
             <Link key={t.key} href={t.key === 'all' ? '/team' : `/team?show=${t.key}`} prefetch={false}
+                  onClick={event => { if (show === t.key) event.preventDefault() }}
                   className={cn(
                     'relative flex h-full min-w-0 items-center justify-center gap-1 rounded-md px-2 pr-5 text-[11px] transition-[background-color,color,box-shadow] duration-200 ease-out sm:gap-2 sm:rounded-lg sm:px-3 sm:pr-7 sm:text-xs',
                     show === t.key

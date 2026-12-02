@@ -144,7 +144,7 @@ function ColumnHeader({ status, label, totalCount }: { status: TaskStatus; label
     <div className={cn('flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-white max-sm:h-7 max-sm:gap-1.5 max-sm:px-2', BOARD_STYLE[status])}>
       <h3 className="!text-white min-w-0 flex-1 truncate text-xs font-semibold">{label}</h3>
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
-        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1 text-[11px] font-semibold leading-none text-white">{totalCount}</span>
+        <span className="inline-flex aspect-square min-w-5 items-center justify-center rounded-full bg-white/20 p-0.5 text-[11px] font-semibold leading-none text-white">{totalCount}</span>
         <button type="button" aria-label={`${label} options`} className="-mr-1 inline-flex h-5 w-5 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-white/90 transition-colors hover:bg-white/20 hover:text-white">
           <span className="h-0.5 w-0.5 rounded-full bg-current" />
           <span className="h-0.5 w-0.5 rounded-full bg-current" />
@@ -167,7 +167,7 @@ function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop,
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status, disabled: !canDrop })
   return (
-    <div className="flex min-w-0 flex-1 flex-col px-2.5 pb-2.5 max-sm:px-2 max-sm:pb-2 sm:max-lg:px-2 sm:max-lg:pb-2">
+    <div className="flex min-w-0 flex-1 flex-col px-[11px] pb-2.5 max-sm:px-[9px] max-sm:pb-2 sm:max-lg:px-[9px] sm:max-lg:pb-2">
       <div ref={setNodeRef}
            className={cn('box-border flex w-full flex-1 flex-col gap-2 pt-2 transition-colors max-sm:gap-1.5 max-sm:pt-1.5', isOver && 'bg-[#EAF5F9]')}>
         {tasks.map(t => <DraggableCard key={t.id} task={t} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(t)} />)}
@@ -211,7 +211,7 @@ export function TaskBoard({
     !readOnly
     && (!editableTaskActorId
       || task.assignee_id === editableTaskActorId
-      || task.assigned_by === editableTaskActorId)
+      || task.created_by === editableTaskActorId)
   useEffect(() => setTasks(initial), [initial])
   useEffect(() => {
     if (statusCounts) setColumnCounts(statusCounts)

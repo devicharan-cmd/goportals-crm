@@ -119,7 +119,7 @@ export default async function TeamPage(props: { searchParams: Promise<{ show?: s
               <t.icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', show === t.key ? 'text-white' : 'text-slate-800')} />
               <span className="min-w-0 truncate">{t.label}</span>
               <span className={cn(
-                'absolute right-1 top-1/2 inline-grid h-3.5 min-w-3.5 -translate-y-1/2 place-items-center rounded-full px-0.5 text-center text-[9px] font-semibold leading-3.5 tabular-nums sm:h-4 sm:min-w-4 sm:px-1 sm:text-[10px] sm:leading-4',
+                'absolute right-1 top-1/2 inline-grid aspect-square min-w-5 -translate-y-1/2 place-items-center rounded-full p-0.5 text-center text-[9px] font-semibold leading-none tabular-nums sm:text-[10px]',
                 counts[t.key] > 0 ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
               )}>
                 {counts[t.key] > 99 ? '99+' : counts[t.key]}

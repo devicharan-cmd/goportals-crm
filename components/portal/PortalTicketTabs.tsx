@@ -56,7 +56,7 @@ export function PortalTicketTabs({ activeStatus }: { activeStatus: PortalTicketS
           <item.icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', activeStatus === item.key ? 'text-white' : 'text-slate-800')} />
           <span className="min-w-0 truncate">{item.label}</span>
           <span className={cn(
-            'absolute right-1 top-1/2 inline-grid h-4 min-w-4 -translate-y-1/2 place-items-center rounded-full px-1 text-center text-[10px] font-semibold leading-4 tabular-nums',
+            'absolute right-1 top-1/2 inline-grid aspect-square min-w-5 -translate-y-1/2 place-items-center rounded-full p-0.5 text-center text-[10px] font-semibold leading-none tabular-nums',
             counts?.[item.key] ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
           )}>
             {counts ? (counts[item.key] > 99 ? '99+' : counts[item.key]) : '·'}

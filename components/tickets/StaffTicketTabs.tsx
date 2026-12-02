@@ -153,7 +153,7 @@ export function StaffTicketTabs({ activeStatus, initialCounts }: { activeStatus:
           <tab.icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', activeStatus === tab.key ? 'text-white' : 'text-slate-800')} />
           <span className="min-w-0 truncate">{tab.label}</span>
           <span className={cn(
-            'ml-1 inline-flex h-[17px] min-w-[17px] shrink-0 items-center justify-center rounded-full px-1 text-[9px] font-semibold leading-none tabular-nums',
+            'ml-1 inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full p-0.5 text-[9px] font-semibold leading-none tabular-nums',
             counts?.[tab.key] ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
           )}>
             {counts ? (counts[tab.key] > 99 ? '99+' : counts[tab.key]) : '·'}

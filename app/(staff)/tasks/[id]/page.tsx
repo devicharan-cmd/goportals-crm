@@ -179,11 +179,10 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   const canClaim = !isFormerAssignee && task.is_urgent && !task.assignee_id && !TASK_TERMINAL_STATUSES.includes(task.status)
   const scopedTasksContext = searchParams.scope === 'mine' || searchParams.scope === 'assigned' || searchParams.scope === 'all'
   const createdByMe = task.created_by === me.id
-  const canManageTask = !isFormerAssignee && (retainsSelfAssignmentControl
-    || task.assigned_by === me.id
-    || (!task.assigned_by && !task.assignee_id && createdByMe))
-  const canReassignTask = !task.task_group_id && !isFormerAssignee && (retainsSelfAssignmentControl
-    || (!currentlySelfAssigned && ['super_admin', 'manager', 'team_lead'].includes(me.role)))
+  const canEditOrReassignRole = ['super_admin', 'manager', 'team_lead'].includes(me.role)
+  const isCurrentAssigneeOrCreator = task.assignee_id === me.id || createdByMe
+  const canManageTask = !isFormerAssignee && canEditOrReassignRole && isCurrentAssigneeOrCreator
+  const canReassignTask = !task.task_group_id && !isFormerAssignee && canManageTask
   const canEditChecklist = !isFormerAssignee && (canManageTask || task.assignee_id === me.id)
   const tasksHref = scopedTasksContext ? `/tasks?scope=${searchParams.scope}` : '/tasks'
   const isCurrentScheduleTask = Boolean(taskSchedule && taskSchedule.current_task_id === task.id)
@@ -395,7 +394,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
                 role: taskAssigner.role,
               } : null}
               assignedAt={task.assigned_at}
-              canChangeStatus={task.assignee_id === me.id || task.assigned_by === me.id}
+              canChangeStatus={task.assignee_id === me.id || task.created_by === me.id}
               canRequestChanges={Boolean(task.task_group_id && (task.assignee_sequence ?? 1) > 1 && task.assignee_id === me.id && !isFormerAssignee)}
               canEditPriority={canManageTask}
               canEditUrgent={canManageTask}

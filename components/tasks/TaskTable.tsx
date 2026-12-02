@@ -71,16 +71,11 @@ export function TaskTable({
     : task.ticket_id === null ? 'Standalone task' : '—'
   const canReassignTask = (task: TaskSummary) => {
     if (!assignOptions || task.task_group_id || TASK_TERMINAL_STATUSES.includes(task.status)) return false
-    const selfAssigned = Boolean(task.assignee_id
-      && task.created_by
-      && task.assigned_by
-      && task.created_by === task.assignee_id
-      && task.assigned_by === task.assignee_id)
-    return selfAssigned
-      ? task.assignee_id === editableTaskActorId
-      : editableTaskRole !== 'employee'
+    return ['super_admin', 'manager', 'team_lead'].includes(editableTaskRole ?? '')
+      && (task.assignee_id === editableTaskActorId || task.created_by === editableTaskActorId)
   }
-  const showReassignColumn = showAssignedBy && showAssignee && Boolean(assignOptions) && editableTaskRole !== 'employee'
+  const showReassignColumn = showAssignedBy && showAssignee && Boolean(assignOptions)
+    && ['super_admin', 'manager', 'team_lead'].includes(editableTaskRole ?? '')
   const assignedByColumnWidths = [
     8,
     22,

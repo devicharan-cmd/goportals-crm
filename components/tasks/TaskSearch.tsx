@@ -573,7 +573,7 @@ function EmptyTaskBoard() {
           <div className={cn('flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-white max-sm:h-7 max-sm:gap-1.5 max-sm:px-2', headerColors[status.value])}>
             <h3 className="min-w-0 flex-1 truncate text-xs font-semibold !text-white">{status.label}</h3>
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1 text-[11px] font-semibold leading-none text-white">0</span>
+              <span className="inline-flex aspect-square min-w-5 items-center justify-center rounded-full bg-white/20 p-0.5 text-[11px] font-semibold leading-none text-white">0</span>
               <button type="button" aria-label={`${status.label} options`} className="-mr-1 inline-flex h-5 w-5 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-white/90 transition-colors hover:bg-white/20 hover:text-white">
                 <span className="h-0.5 w-0.5 rounded-full bg-current" />
                 <span className="h-0.5 w-0.5 rounded-full bg-current" />

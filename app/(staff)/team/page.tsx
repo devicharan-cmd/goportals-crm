@@ -104,7 +104,7 @@ export default async function TeamPage(props: { searchParams: Promise<{ show?: s
       <div className="mb-3 flex flex-col gap-2 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="grid h-8 w-full min-w-0 grid-cols-3 gap-px rounded-lg border border-slate-200 bg-white p-0.5 [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)] sm:h-9 sm:w-fit sm:rounded-xl">
           {TABS.map(t => (
-            <Link key={t.key} href={t.key === 'all' ? '/team' : `/team?show=${t.key}`}
+            <Link key={t.key} href={t.key === 'all' ? '/team' : `/team?show=${t.key}`} prefetch={false}
                   className={cn(
                     'relative flex h-full min-w-0 items-center justify-center gap-1 rounded-md px-2 pr-5 text-[11px] transition-[background-color,color,box-shadow] duration-200 ease-out sm:gap-2 sm:rounded-lg sm:px-3 sm:pr-7 sm:text-xs',
                     show === t.key
@@ -123,7 +123,7 @@ export default async function TeamPage(props: { searchParams: Promise<{ show?: s
           ))}
         </div>
         <div className="flex w-full items-center justify-end gap-2 sm:ml-auto sm:w-auto">
-          {['super_admin', 'manager'].includes(me.role) && <ButtonLink href="/admin/users" variant="secondary" size="sm">Manage users & invites</ButtonLink>}
+          {['super_admin', 'manager'].includes(me.role) && <ButtonLink href="/admin/users" prefetch={false} variant="secondary" size="sm">Manage users & invites</ButtonLink>}
         </div>
       </div>
 

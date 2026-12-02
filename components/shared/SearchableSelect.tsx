@@ -1,6 +1,6 @@
 'use client'
 
-import { Children, isValidElement, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Children, isValidElement, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { rafThrottle } from '@/lib/raf-throttle'
@@ -122,7 +122,7 @@ export function SearchableSelect({
     return query ? options.filter(option => `${option.label} ${option.value}`.toLowerCase().includes(query)) : options
   }, [options, search])
 
-  function closeDropdown() {
+  const closeDropdown = useCallback(() => {
     if (!open) return
     setClosing(true)
     onClose?.()
@@ -133,7 +133,7 @@ export function SearchableSelect({
       setPosition(null)
       closeTimerRef.current = null
     }, 200)
-  }
+  }, [onClose, open])
 
   useLayoutEffect(() => () => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
@@ -212,7 +212,7 @@ export function SearchableSelect({
       document.removeEventListener('mousedown', closeOnOutsideClick)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [onClose, open])
+  }, [closeDropdown, onClose, open])
 
   function choose(nextValue: string) {
     if (controlledValue === undefined) setUncontrolledValue(nextValue)

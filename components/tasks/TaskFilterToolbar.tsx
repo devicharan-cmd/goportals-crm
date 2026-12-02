@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { addDays, format, parse, isValid } from 'date-fns'
 import { CalendarDays, Check, ChevronDown, KanbanSquare, List, Send, UserRound, UsersRound, X } from 'lucide-react'
 import { AssigneeOptionContent } from '@/components/tasks/AssigneeOptionContent'
@@ -80,7 +80,7 @@ export function TaskFilterToolbar({
   const scopeTabsRef = useRef<HTMLDivElement | null>(null)
   const [scopePill, setScopePill] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
 
-  function closeCalendar() {
+  const closeCalendar = useCallback(() => {
     if (!calendarOpen) return
     setCalendarClosing(true)
     if (calendarCloseTimerRef.current) clearTimeout(calendarCloseTimerRef.current)
@@ -89,7 +89,7 @@ export function TaskFilterToolbar({
       setCalendarClosing(false)
       calendarCloseTimerRef.current = null
     }, 200)
-  }
+  }, [calendarOpen])
 
   useEffect(() => () => {
     if (calendarCloseTimerRef.current) clearTimeout(calendarCloseTimerRef.current)
@@ -155,7 +155,7 @@ export function TaskFilterToolbar({
       document.removeEventListener('pointerdown', handleOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [calendarOpen])
+  }, [calendarOpen, closeCalendar])
 
   useEffect(() => {
     if (!calendarOpen) return

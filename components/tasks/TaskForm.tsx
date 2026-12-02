@@ -1414,6 +1414,7 @@ export function TaskForm(p: TaskFormProps) {
               label={`Deadline${deadlineRequired && !(p.mode === 'create' && scheduleEnabled) ? ' (required)' : ''}`}
               value={form.due_date}
               disabled={!canEditAssignment || (p.mode === 'create' && scheduleEnabled)}
+              disablePastDates
               required={deadlineRequired && !(p.mode === 'create' && scheduleEnabled)}
               invalid={!!deadlineError}
               describedBy={deadlineError ? 'task-deadline-error' : undefined}

@@ -12,7 +12,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Avatar } from '@/components/ui/primitives'
 import type { AssigneeOption } from '@/lib/queries'
 import { DueDate } from '@/components/ui/badges'
-import { PRIORITY_STYLES, TASK_STATUS_OPTIONS, TASK_TERMINAL_STATUSES, taskStatusTransitionWarning } from '@/lib/constants'
+import { PRIORITY_STYLES, TASK_STATUS_LABELS, TASK_STATUS_OPTIONS, TASK_TERMINAL_STATUSES, taskStatusTransitionWarning } from '@/lib/constants'
 import { cn, errorMessage, formatIndiaDateTime, taskCode } from '@/lib/utils'
 import type { TaskSummary, TaskStatus } from '@/types/database'
 import { useSingleFlight } from '@/components/shared/useSingleFlight'
@@ -67,9 +67,9 @@ function Card({ task, names, overlay, linked, assignOptions, hrefBase, scope }: 
         <div className={cn('flex min-w-0 flex-nowrap items-center gap-1.5 text-xs text-slate-500', task.client?.company_name && 'mt-1')}>
           <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
           <BoardDueDate date={task.due_date} dueAt={task.due_at} status={task.status} completedAt={task.closed_at} />
-          {task.status === 'completed' && task.closed_at && (
-            <span className="ml-auto whitespace-nowrap text-[10px] font-medium text-slate-400" title="Completed at (IST)">
-              {formatIndiaDateTime(task.closed_at)}
+          {task.status_entered_at && (
+            <span className="ml-auto whitespace-nowrap text-[10px] font-medium text-slate-400" title={`Entered ${TASK_STATUS_LABELS[task.status]} at (IST)`}>
+              {formatIndiaDateTime(task.status_entered_at)}
             </span>
           )}
           </div>
@@ -288,7 +288,12 @@ export function TaskBoard({
     }
 
     const prev = tasks
-    setTasks(ts => ts.map(t => (t.id === id ? { ...t, status: to } : t)))
+    // Keep the card's status timestamp in sync with the optimistic move so the
+    // new status and its entry time are visible immediately, before the
+    // server round-trip completes. The server activity log remains the source
+    // of truth and is reloaded after a successful update.
+    const statusEnteredAt = new Date().toISOString()
+    setTasks(ts => ts.map(t => (t.id === id ? { ...t, status: to, status_entered_at: statusEnteredAt } : t)))
     const previousStatus = task.status
     setColumnCounts(counts => ({
       ...counts,

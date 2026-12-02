@@ -254,6 +254,8 @@ export interface TaskSummary {
   due_at?: string | null
   created_at: string
   closed_at: string | null
+  /** Latest existing status_changed activity for the task's current status. */
+  status_entered_at?: string | null
   assignee_id: string | null
   assigned_by: string | null
   created_by: string | null

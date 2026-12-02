@@ -2,9 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
-import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, startOfMonth, startOfWeek, subMonths } from 'date-fns'
+import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, startOfMonth, startOfWeek, subMonths } from 'date-fns'
 import { rafThrottle } from '@/lib/raf-throttle'
-import { cn } from '@/lib/utils'
+import { cn, todayDateKey } from '@/lib/utils'
 
 type Props = {
   id: string
@@ -18,18 +18,21 @@ type Props = {
   className?: string
   buttonClassName?: string
   onBlur?: () => void
+  disablePastDates?: boolean
 }
 
-export function TaskDatePicker({ id, value, onChange, disabled, invalid, describedBy, label, className, buttonClassName, onBlur }: Props) {
+export function TaskDatePicker({ id, value, onChange, disabled, invalid, describedBy, label, className, buttonClassName, onBlur, disablePastDates = false }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const dialogId = useId()
+  const todayKey = todayDateKey()
+  const todayCalendarDate = new Date(`${todayKey}T12:00:00`)
   const [open, setOpen] = useState(false)
-  const [month, setMonth] = useState(() => startOfMonth(value ? new Date(`${value}T12:00:00`) : new Date()))
+  const [month, setMonth] = useState(() => startOfMonth(value ? new Date(`${value}T12:00:00`) : todayCalendarDate))
   const [above, setAbove] = useState(false)
   const [alignRight, setAlignRight] = useState(false)
   const [yearPickerOpen, setYearPickerOpen] = useState(false)
   const selectedYearRef = useRef<HTMLButtonElement>(null)
-  const currentYear = new Date().getFullYear()
+  const currentYear = todayCalendarDate.getFullYear()
   const firstYear = Math.min(currentYear, month.getFullYear()) - 20
   const lastYear = Math.max(currentYear, month.getFullYear()) + 20
   const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => lastYear - index)
@@ -90,7 +93,7 @@ export function TaskDatePicker({ id, value, onChange, disabled, invalid, describ
         aria-controls={open ? dialogId : undefined}
         aria-describedby={describedBy}
         onClick={() => {
-          if (!open) setMonth(startOfMonth(selectedDate ?? new Date()))
+          if (!open) setMonth(startOfMonth(selectedDate ?? todayCalendarDate))
           setOpen(current => !current)
         }}
         className={cn(
@@ -143,17 +146,20 @@ export function TaskDatePicker({ id, value, onChange, disabled, invalid, describ
             {days.map(day => {
               const selected = selectedDate ? isSameDay(day, selectedDate) : false
               const inMonth = isSameMonth(day, month)
-              const today = isToday(day)
+              const dayKey = format(day, 'yyyy-MM-dd')
+              const isPastDate = disablePastDates && dayKey < todayKey
+              const today = dayKey === todayKey
               return (
                 <button
-                  key={format(day, 'yyyy-MM-dd')}
+                  key={dayKey}
                   type="button"
                   aria-label={format(day, 'EEEE, d MMMM yyyy')}
                   aria-pressed={selected}
+                  disabled={isPastDate}
                   onClick={() => chooseDate(day)}
                   className={cn(
                     'mx-auto flex h-8 w-8 items-center justify-center rounded-lg text-xs transition-colors',
-                    selected ? 'bg-[#045E80] font-semibold text-white' : today ? 'font-semibold text-[#045E80] ring-1 ring-inset ring-[#045E80]/40 hover:bg-[#EAF4F8]' : inMonth ? 'text-slate-700 hover:bg-[#EAF4F8] hover:text-[#034C68]' : 'text-slate-300 hover:bg-slate-50',
+                    selected ? 'bg-[#045E80] font-semibold text-white' : isPastDate ? 'cursor-not-allowed text-slate-300' : today ? 'font-semibold text-[#045E80] ring-1 ring-inset ring-[#045E80]/40 hover:bg-[#EAF4F8]' : inMonth ? 'text-slate-700 hover:bg-[#EAF4F8] hover:text-[#034C68]' : 'text-slate-300 hover:bg-slate-50',
                   )}
                 >
                   {format(day, 'd')}
@@ -163,7 +169,7 @@ export function TaskDatePicker({ id, value, onChange, disabled, invalid, describ
           </div>
           <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2">
             <button type="button" disabled={!value} onClick={() => { onChange(''); setOpen(false); onBlur?.() }} className="rounded-md px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-40">Clear</button>
-            <button type="button" onClick={() => chooseDate(new Date())} className="rounded-md px-2 py-1 text-xs font-semibold text-[#045E80] transition hover:bg-[#EAF4F8]">Today</button>
+            <button type="button" onClick={() => chooseDate(todayCalendarDate)} className="rounded-md px-2 py-1 text-xs font-semibold text-[#045E80] transition hover:bg-[#EAF4F8]">Today</button>
           </div>
         </div>
       )}

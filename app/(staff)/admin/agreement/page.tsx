@@ -9,12 +9,17 @@ import type { Agreement } from '@/types/database'
 export const metadata = { title: 'Agreement' }
 
 export default async function AgreementPage() {
-  await requireSuperAdmin()
+  // Start the authorization lookup while the agreement reads are in flight;
+  // RLS still protects both tables and the page guard is awaited before render.
+  const profilePromise = requireSuperAdmin()
   const supabase = await createClient()
-  const [{ data }, { count }] = await Promise.all([
-    supabase.from('agreements').select('*').order('created_at', { ascending: false }),
+  const [profile, { data }, { count }] = await Promise.all([
+    profilePromise,
+    // The editor needs the full body, but no other columns are required.
+    supabase.from('agreements').select('id, version, title, body, is_current, published_at, created_at').order('created_at', { ascending: false }),
     supabase.from('agreement_acceptances').select('id', { count: 'exact', head: true }),
   ])
+  void profile
   const versions = (data ?? []) as Agreement[]
   const current = versions.find(v => v.is_current) ?? null
   const n = versions.length + 1

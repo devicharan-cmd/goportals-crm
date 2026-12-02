@@ -13,30 +13,37 @@ export default async function UsersPage(props: { searchParams: Promise<{ tab?: s
   // eventual role result. Start that RLS-protected read beside authentication
   // so the page does not wait for two serial server round trips.
   const mePromise = requireRole(['super_admin', 'manager', 'team_lead'])
+  const supabasePromise = createClient()
+  const invitesDataPromise = searchParams.tab === 'invites'
+    ? (async () => {
+        const supabase = await supabasePromise
+        return Promise.all([
+          supabase
+            .from('invites')
+            .select('id, email, role, invited_by, used_by, reporting_to, full_name, job_title, department_ids, client_id, expires_at, used_at, cancelled_at, created_at, inviter:profiles!invites_invited_by_fkey(id, full_name, email, avatar_url, role)')
+            .order('created_at', { ascending: false }),
+          supabase.from('departments').select('id, name, slug, sort_order').order('sort_order'),
+          supabase
+            .from('profiles')
+            .select('id, full_name, email, avatar_url, role, status')
+            .neq('role', 'client')
+            .eq('status', 'active'),
+        ])
+      })()
+    : null
   const usersLookupsPromise = searchParams.tab === 'invites'
     ? null
     : getUserAdminLookups({ includeClients: false, includeDepartmentMembers: true })
   const me = await mePromise
   const initialTab = searchParams.tab === 'invites' || (searchParams.tab === 'change-poc' && me.role === 'super_admin') ? searchParams.tab : 'users'
-  const supabase = await createClient()
+  const supabase = await supabasePromise
 
   // The invites tab does not render the staff directory. Loading every profile
   // (including cards, capacities, phones and department memberships) made this
   // otherwise small view wait on unrelated data. Keep the invite modal's POC
   // list, departments and each invitation's inviter in its purpose-built query.
   if (initialTab === 'invites' && me.role !== 'team_lead') {
-    const [invitesResult, departmentsResult, reportingPeopleResult] = await Promise.all([
-      supabase
-        .from('invites')
-        .select('id, email, role, invited_by, used_by, reporting_to, full_name, job_title, department_ids, client_id, expires_at, used_at, cancelled_at, created_at, inviter:profiles!invites_invited_by_fkey(id, full_name, email, avatar_url, role)')
-        .order('created_at', { ascending: false }),
-      supabase.from('departments').select('id, name, slug, sort_order').order('sort_order'),
-      supabase
-        .from('profiles')
-        .select('id, full_name, email, avatar_url, role, status')
-        .neq('role', 'client')
-        .eq('status', 'active'),
-    ])
+    const [invitesResult, departmentsResult, reportingPeopleResult] = await invitesDataPromise!
     for (const result of [invitesResult, departmentsResult, reportingPeopleResult]) {
       if (result.error) throw new Error(`Could not load invitations: ${result.error.message}`)
     }

@@ -22,12 +22,13 @@ type ReportSummary = {
 
 export default async function ReportsPage(props: { searchParams: Promise<{ month?: string }> }) {
   const searchParams = await props.searchParams
-  await requireRole(['super_admin', 'manager'])
-  const supabase = await createClient()
+  const rolePromise = requireRole(['super_admin', 'manager'])
+  const supabasePromise = createClient()
 
   const month = /^\d{4}-\d{2}$/.test(searchParams.month ?? '') ? searchParams.month! : format(new Date(), 'yyyy-MM')
   const start = startOfMonth(parse(month, 'yyyy-MM', new Date()))
   const end = endOfMonth(start)
+  const [supabase] = await Promise.all([supabasePromise, rolePromise])
   const [{ data: summaryData, error: summaryError }, { data: people, error: peopleError }] = await Promise.all([
     supabase.rpc('monthly_report_summary', {
       p_from: start.toISOString(),

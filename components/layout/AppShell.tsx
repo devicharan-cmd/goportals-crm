@@ -662,6 +662,13 @@ export function AppShell({
                       // CRM routes perform authenticated database work. Do not run that
                       // work in the background merely because a sidebar link is visible.
                       prefetch={false}
+                      onClick={event => {
+                        // Clicking the already-active sidebar route should be a
+                        // no-op. This avoids an unnecessary RSC navigation and
+                        // server data reload while preserving normal navigation
+                        // between different routes.
+                        if (active) event.preventDefault()
+                      }}
                       title={compact ? item.label + (count ? ` (${count})` : '') : undefined}
                       aria-label={compact ? item.label : undefined}
                       className={cn(

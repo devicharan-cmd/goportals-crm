@@ -9,7 +9,14 @@ export const metadata = { title: 'Users & invites' }
 
 export default async function UsersPage(props: { searchParams: Promise<{ tab?: string; select?: string }> }) {
   const searchParams = await props.searchParams
-  const me = await requireRole(['super_admin', 'manager', 'team_lead'])
+  // The default Users tab needs the directory lookups regardless of the
+  // eventual role result. Start that RLS-protected read beside authentication
+  // so the page does not wait for two serial server round trips.
+  const mePromise = requireRole(['super_admin', 'manager', 'team_lead'])
+  const usersLookupsPromise = searchParams.tab === 'invites'
+    ? null
+    : getUserAdminLookups({ includeClients: false, includeDepartmentMembers: true })
+  const me = await mePromise
   const initialTab = searchParams.tab === 'invites' || (searchParams.tab === 'change-poc' && me.role === 'super_admin') ? searchParams.tab : 'users'
   const supabase = await createClient()
 
@@ -64,13 +71,7 @@ export default async function UsersPage(props: { searchParams: Promise<{ tab?: s
 
   const needsUnlinkedClientAccounts = me.role === 'super_admin' && initialTab === 'users'
   const [lookups, clientLinksResult, clientProfilesResult] = await Promise.all([
-    getUserAdminLookups({
-      // The directory only renders staff. Loading every client portal profile
-      // with nested department memberships made the Users tab grow with the
-      // number of clients even though none of those rows are shown as cards.
-      includeClients: false,
-      includeDepartmentMembers: initialTab !== 'invites',
-    }),
+    usersLookupsPromise!,
     needsUnlinkedClientAccounts
       ? supabase.from('clients').select('owner_id').not('owner_id', 'is', null)
       : Promise.resolve({ data: [], error: null }),

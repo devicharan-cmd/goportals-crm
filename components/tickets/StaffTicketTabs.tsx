@@ -29,6 +29,11 @@ export function StaffTicketTabs({ activeStatus, initialCounts }: { activeStatus:
   const [counts, setCounts] = useState<Counts | null>(initialCounts ?? null)
   const pendingDeltas = useRef<Partial<Counts>>({})
   const countsLoaded = useRef(Boolean(initialCounts))
+  const pendingTabRef = useRef<StaffTicketStatus | null>(null)
+
+  useEffect(() => {
+    if (pendingTabRef.current === activeStatus) pendingTabRef.current = null
+  }, [activeStatus])
 
   useEffect(() => {
     if (initialCounts) {
@@ -132,6 +137,13 @@ export function StaffTicketTabs({ activeStatus, initialCounts }: { activeStatus:
       {TABS.map(tab => (
         <Link key={tab.key} href={tab.key === 'unassigned' ? '/tickets' : `/tickets?status=${tab.key}`}
           prefetch={false}
+          onClick={event => {
+            if (activeStatus === tab.key || pendingTabRef.current === tab.key) {
+              event.preventDefault()
+              return
+            }
+            pendingTabRef.current = tab.key
+          }}
           className={cn(
             'relative flex h-full shrink-0 items-center gap-1 rounded-md px-2 text-[11px] transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:gap-1.5 sm:px-2.5 sm:text-xs',
             activeStatus === tab.key
@@ -141,7 +153,7 @@ export function StaffTicketTabs({ activeStatus, initialCounts }: { activeStatus:
           <tab.icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', activeStatus === tab.key ? 'text-white' : 'text-slate-800')} />
           <span className="min-w-0 truncate">{tab.label}</span>
           <span className={cn(
-            'ml-1 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[11px] font-semibold leading-none tabular-nums',
+            'ml-1 inline-flex h-[17px] min-w-[17px] shrink-0 items-center justify-center rounded-full px-1 text-[9px] font-semibold leading-none tabular-nums',
             counts?.[tab.key] ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
           )}>
             {counts ? (counts[tab.key] > 99 ? '99+' : counts[tab.key]) : '·'}

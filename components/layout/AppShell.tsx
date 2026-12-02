@@ -128,9 +128,19 @@ export function AppShell({
   const isClient = user.role === 'client'
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(isClient ? null : user.avatarUrl ?? null)
   const profileMenuRef = useRef<HTMLDivElement>(null)
+  const mobileDrawerRef = useRef<HTMLDivElement>(null)
   const pathnameRef = useRef(pathname)
   const pendingNavigationRef = useRef<string | null>(null)
   pathnameRef.current = pathname
+
+  // Move focus out of the drawer before it becomes aria-hidden. Without this,
+  // Chromium reports a warning every time the drawer closes while a nav link
+  // still owns focus. This does not change the drawer's visual behavior.
+  const closeMobileDrawer = () => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && mobileDrawerRef.current?.contains(active)) active.blur()
+    setOpen(false)
+  }
 
   useEffect(() => {
     if (pendingNavigationRef.current === pathname) pendingNavigationRef.current = null
@@ -550,7 +560,7 @@ export function AppShell({
   }, [])
 
   useEffect(() => {
-    setOpen(false)
+    closeMobileDrawer()
     setProfileMenuOpen(false)
     setNotificationDrawerOpen(false)
   }, [pathname])
@@ -638,7 +648,7 @@ export function AppShell({
       ) : (
         <div className="flex h-16 items-center justify-between gap-2 pl-5 pr-3">
           <Link href={isClient ? '/portal' : '/dashboard'} prefetch={false} title="GoPortals"><Logo priority /></Link>
-          {!desktop && <button className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-[var(--crm-panel)]" onClick={() => setOpen(false)} aria-label="Close menu"><CloseIcon className="h-[18px] w-[18px]" /></button>}
+          {!desktop && <button className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-[var(--crm-panel)]" onClick={closeMobileDrawer} aria-label="Close menu"><CloseIcon className="h-[18px] w-[18px]" /></button>}
         </div>
       )}
 
@@ -781,8 +791,8 @@ export function AppShell({
 
       {/* Mobile drawer */}
       {drawerMounted && (
-        <div className="fixed inset-0 z-[100] min-[961px]:hidden" aria-hidden={!open}>
-          <div className={cn('fixed inset-0 bg-[#011B26]/40 transition-opacity duration-300 ease', drawerVisible ? 'opacity-100' : 'opacity-0')} onClick={() => setOpen(false)} />
+        <div ref={mobileDrawerRef} className="fixed inset-0 z-[100] min-[961px]:hidden" aria-hidden={!open} inert={!open || undefined}>
+          <div className={cn('fixed inset-0 bg-[#011B26]/40 transition-opacity duration-300 ease', drawerVisible ? 'opacity-100' : 'opacity-0')} onClick={closeMobileDrawer} />
           <aside className={cn('app-sidebar fixed inset-y-0 left-0 w-64 print:hidden [box-shadow:0_10px_30px_-10px_rgb(2_43_59_/_0.25)] transition-transform duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)]', drawerVisible ? 'translate-x-0' : '-translate-x-[104%]')}>{renderSidebar(false, false)}</aside>
         </div>
       )}

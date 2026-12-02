@@ -862,6 +862,7 @@ export function StaffProfileSettings({
                     <Link href={promotionBlockedIds.length
                       ? `/admin/users?tab=change-poc&select=${promotionBlockedIds.join(',')}`
                       : '/admin/users?tab=invites'}
+                      prefetch={false}
                       className="mt-2 inline-flex text-xs font-semibold text-[#045E80] underline underline-offset-2 hover:text-[#034C68]">
                       {promotionBlockedIds.length ? 'Select these reports and assign a replacement POC' : 'Review incompatible pending invitations'}
                     </Link>

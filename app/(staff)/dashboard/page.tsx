@@ -255,11 +255,11 @@ export default async function DashboardPage() {
       <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="My open tasks" value={myOpenCount} icon={<CheckSquare className="h-5 w-5" />} href="/tasks" prefetch={false} />
         <StatCard label="Due today" value={dueTodayCount} icon={<AlarmClock className="h-5 w-5" />} tone={dueTodayCount ? 'amber' : 'lime'} href="/tasks" prefetch={false} />
-        <StatCard label="Urgent waiting" value={urgentCount} icon={<Flame className="h-5 w-5" />} tone={urgentCount ? 'red' : 'lime'} href="/urgent" />
+        <StatCard label="Urgent waiting" value={urgentCount} icon={<Flame className="h-5 w-5" />} tone={urgentCount ? 'red' : 'lime'} href="/urgent" prefetch={false} />
         {isSuperAdmin
-          ? <StatCard label="Clients awaiting approval" value={Number(dashboardCounts?.pending_client_count ?? 0)} icon={<ShieldCheck className="h-5 w-5" />} tone={dashboardCounts?.pending_client_count ? 'amber' : 'lime'} href="/admin/approvals" />
+          ? <StatCard label="Clients awaiting approval" value={Number(dashboardCounts?.pending_client_count ?? 0)} icon={<ShieldCheck className="h-5 w-5" />} tone={dashboardCounts?.pending_client_count ? 'amber' : 'lime'} href="/admin/approvals" prefetch={false} />
           : canSeeTickets
-            ? <StatCard label="New client tickets" value={requestCount} icon={<Inbox className="h-5 w-5" />} tone="brand" href="/tickets" />
+            ? <StatCard label="New client tickets" value={requestCount} icon={<Inbox className="h-5 w-5" />} tone="brand" href="/tickets" prefetch={false} />
             : null}
       </div>
 
@@ -278,7 +278,7 @@ export default async function DashboardPage() {
           <Card className="overflow-hidden">
             <CardHeader
               title={<span className="flex items-center gap-1.5"><Flame className="h-4 w-4 text-red-600" /> Urgent pool</span>}
-              action={<Link href="/urgent" className="text-xs font-semibold text-[#045E80]">Open</Link>}
+              action={<Link href="/urgent" prefetch={false} className="text-xs font-semibold text-[#045E80]">Open</Link>}
             />
             {urgentTasks.length === 0 ? (
               <EmptyState title="Nothing urgent" description="No urgent tasks are waiting." />
@@ -314,7 +314,7 @@ export default async function DashboardPage() {
                 <ul className="divide-y divide-slate-100">
                   {clientRequests.map(t => (
                     <li key={t.id}>
-                      <Link href={`/tickets/${t.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50">
+                      <Link href={`/tickets/${t.id}`} prefetch={false} className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50">
                         {t.priority ? <PriorityBadge priority={t.priority} /> : <span className="w-7 text-center text-xs text-slate-300">—</span>}
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium text-slate-900"><span className="mr-1.5 font-mono text-xs font-semibold text-[#045E80]">{ticketCode(t.ticket_number)}</span>{t.subject}</p>
@@ -359,10 +359,10 @@ export default async function DashboardPage() {
         ) : (
           <div className="mt-4 space-y-4">
             <Card className="overflow-hidden">
-              <CardHeader title="My team" action={<Link href="/team" className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View team</Link>} />
+              <CardHeader title="My team" action={<Link href="/team" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View team</Link>} />
               <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
                 {workload.map(w => (
-                  <Link key={w.id} href={`/team/${w.id}`} className="rounded-lg border border-slate-100 p-3 transition hover:[box-shadow:0_10px_30px_-10px_rgb(2_43_59_/_0.25)]">
+                  <Link key={w.id} href={`/team/${w.id}`} prefetch={false} className="rounded-lg border border-slate-100 p-3 transition hover:[box-shadow:0_10px_30px_-10px_rgb(2_43_59_/_0.25)]">
                     <div className="flex items-center gap-2">
                       <Avatar name={w.name} src={w.avatarUrl} size="sm" />
                       <p className="truncate text-sm font-medium text-slate-900">{w.name}</p>

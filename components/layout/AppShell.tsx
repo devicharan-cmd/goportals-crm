@@ -129,7 +129,12 @@ export function AppShell({
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(isClient ? null : user.avatarUrl ?? null)
   const profileMenuRef = useRef<HTMLDivElement>(null)
   const pathnameRef = useRef(pathname)
+  const pendingNavigationRef = useRef<string | null>(null)
   pathnameRef.current = pathname
+
+  useEffect(() => {
+    if (pendingNavigationRef.current === pathname) pendingNavigationRef.current = null
+  }, [pathname])
 
   useEffect(() => {
     if (open) {
@@ -666,8 +671,13 @@ export function AppShell({
                         // Clicking the already-active sidebar route should be a
                         // no-op. This avoids an unnecessary RSC navigation and
                         // server data reload while preserving normal navigation
-                        // between different routes.
-                        if (active) event.preventDefault()
+                        // between different routes. Also coalesce repeated
+                        // clicks while the first navigation is still pending.
+                        if (active || pendingNavigationRef.current === item.href) {
+                          event.preventDefault()
+                          return
+                        }
+                        pendingNavigationRef.current = item.href
                       }}
                       title={compact ? item.label + (count ? ` (${count})` : '') : undefined}
                       aria-label={compact ? item.label : undefined}

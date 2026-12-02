@@ -28,15 +28,16 @@ type TeamTaskSummaryRow = {
 
 export default async function TeamPage(props: { searchParams: Promise<{ show?: string }> }) {
   const searchParams = await props.searchParams
-  // Start authentication and the RLS-protected team reads together. The
-  // database remains the authority for access; this removes a serial wait on
-  // every first visit to the Team page.
+  // Open the client while authentication runs, but do not start protected
+  // table reads until the role check succeeds. This keeps the latency win
+  // without allowing an unauthorized request to race the RLS queries.
   const mePromise = requireRole(['super_admin', 'manager', 'team_lead'])
-  const supabase = await createClient()
+  const supabasePromise = createClient()
   const monthStart = new Date()
   monthStart.setDate(1)
   monthStart.setHours(0, 0, 0, 0)
-  const [me, teamReads] = await Promise.all([mePromise, Promise.all([
+  const [me, supabase] = await Promise.all([mePromise, supabasePromise])
+  const teamReads = await Promise.all([
     supabase.from('profiles').select('id, full_name, email, avatar_url, role, job_title, status, weekly_capacity_hours, created_at, reporting_to'),
     supabase.from('departments').select('*').order('sort_order'),
     supabase.from('department_members').select('department_id, profile_id, is_lead'),
@@ -44,7 +45,7 @@ export default async function TeamPage(props: { searchParams: Promise<{ show?: s
       p_month_start: monthStart.toISOString(),
       p_today: todayDateKey(),
     }),
-  ])])
+  ])
   const [
     { data: peopleData, error: peopleError },
     { data: departmentData, error: departmentError },

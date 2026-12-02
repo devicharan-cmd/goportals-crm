@@ -251,7 +251,7 @@ export function TaskFilterToolbar({
               <option.icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0 max-sm:h-3 max-sm:w-3', scope === option.value ? 'text-white' : 'text-slate-800')} />
               <span className="shrink-0">{option.label}</span>
               <span className={cn(
-                'ml-1 inline-flex h-[17px] w-[17px] shrink-0 items-center justify-center rounded-full p-0 text-[9px] font-semibold leading-none tabular-nums',
+                'ml-1 inline-flex h-[17px] min-w-[17px] shrink-0 items-center justify-center rounded-full px-1 text-[9px] font-semibold leading-none tabular-nums',
                 (scopeCounts[option.value] ?? 0) > 0 ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
               )}>
                 {scopeCounts[option.value] ?? 0}

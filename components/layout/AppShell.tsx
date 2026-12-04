@@ -703,7 +703,7 @@ export function AppShell({
                       {!compact && <span className="sidebar-nav-label flex-1 text-sm leading-6">{item.label}</span>}
                       {!!count && (compact
                         ? <span className={cn('absolute right-1 top-1 h-2 w-2 rounded-full', item.badge === 'urgent' ? 'bg-gradient-to-r from-red-600 to-rose-500' : 'bg-[#95C12C]')} />
-                        : <span className={cn('inline-flex aspect-square min-w-6 items-center justify-center rounded-full p-0.5 text-xs font-bold leading-none',
+                        : <span className={cn('inline-flex aspect-square min-w-5 items-center justify-center rounded-full p-0.5 text-[11px] font-bold leading-none',
                             item.badge === 'urgent'
                               ? 'shrink-0 bg-gradient-to-r from-red-600 to-rose-500 text-white'
                               : 'bg-[#95C12C] text-[#011B26]')}>{count}</span>)}

@@ -154,7 +154,7 @@ export function OnboardingWizard(props: Props) {
   const current = steps[step].key
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#EAF4F8] to-slate-50">
+    <div className="min-h-screen bg-[var(--crm-app-bg)]">
       <header className="flex h-16 items-center justify-between px-6">
         <Logo className="h-8" priority />
         <button onClick={signOut} disabled={signingOut}

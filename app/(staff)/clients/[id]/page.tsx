@@ -16,7 +16,7 @@ import {
 } from '@/components/clients/ClientEditors'
 import { DeleteButton } from '@/components/shared/DeleteButton'
 import { CompanyAvatar } from '@/components/ui/primitives'
-import { STAGE_LABELS, TASK_TERMINAL_STATUSES } from '@/lib/constants'
+import { TASK_TERMINAL_STATUSES } from '@/lib/constants'
 import { formatDate, formatINR } from '@/lib/utils'
 import type { Client, ClientInternal, TaskSummary } from '@/types/database'
 
@@ -80,7 +80,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
       <Link href="/clients" className="mb-4 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> Back to Clients</Link>
 
       {/* Header */}
-      <Card className="mb-6 p-6">
+      <Card className="mb-4 p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <CompanyAvatar
             name={client.company_name}
@@ -91,7 +91,6 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold">{client.company_name}</h1>
               <AccountStatusBadge status={client.status} />
-              <Badge className="bg-[#EAF4F8] text-[#034C68] ring-[#9FCCDE]">{STAGE_LABELS[client.stage]}</Badge>
             </div>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-500">
               {client.contact_name && <span>{client.contact_name}</span>}
@@ -117,7 +116,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
         </div>
       </Card>
 
-      <div className="space-y-6">
+      <div className="space-y-4">
         <Card className="overflow-hidden">
           <CardHeader title={`Open tasks (${openTasks.length})`} />
           <TaskTable tasks={openTasks} names={names} showClient={false} assignOptions={taskAssigneeOptionsFor(me, lookups)} empty={{ title: 'No open tasks' }} />
@@ -129,7 +128,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
           </Card>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2">
           {internal && (
             <Card>
               <CardHeader title="Account (internal)" />

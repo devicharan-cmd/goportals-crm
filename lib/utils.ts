@@ -105,6 +105,7 @@ export function getInitials(name: string | null | undefined): string {
   return name.trim().charAt(0).toUpperCase() || '?'
 }
 
+
 export type DueState = 'overdue' | 'today' | 'soon' | 'ok' | 'none' | 'completed' | 'cancelled'
 
 function daysUntilDue(dueDate: string, now: Date): number {

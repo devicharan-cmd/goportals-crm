@@ -321,7 +321,7 @@ export function SearchableSelect({
                     active ? 'bg-[#EAF4F8] font-medium text-[#034C68]' : 'text-slate-700 hover:bg-slate-50',
                   )}
                 >
-                  <span className="min-w-0 flex-1 text-left">{option.content ?? <span className="block truncate">{option.label}</span>}</span>
+                  <span className="min-w-0 flex-1 text-left whitespace-nowrap">{option.content ?? <span className="block whitespace-nowrap">{option.label}</span>}</span>
                   {active && <Check className="h-4 w-4 shrink-0 text-[#045E80]" />}
                 </button>
               )

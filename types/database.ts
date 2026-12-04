@@ -3,7 +3,6 @@
 export type AppRole       = 'super_admin' | 'manager' | 'team_lead' | 'employee' | 'client'
 export type AccountStatus = 'pending' | 'active' | 'suspended' | 'rejected'
 export type SignupSource  = 'self_signup' | 'admin_created' | 'invite'
-export type ClientStage   = 'onboarding' | 'setup' | 'scale' | 'retention' | 'churned'
 export type PlatformCategory    = 'marketplace' | 'quick_commerce' | 'd2c' | 'other'
 export type ClientServiceStatus = 'requested' | 'active' | 'stopped'
 export type TaskStatus   = 'todo' | 'in_manual_process' | 'in_system_process' | 'ready_for_review' | 'client_review' | 'changes_requested' | 'completed' | 'cancelled'
@@ -91,7 +90,6 @@ export interface Client {
   company_profile_image_path: string | null
   owner_id: string | null
   status: AccountStatus
-  stage: ClientStage
   signup_source: SignupSource
   approved_by: string | null
   approved_at: string | null

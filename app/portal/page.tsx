@@ -49,13 +49,13 @@ export default async function PortalHome() {
         </div>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="Open tickets" value={openCount} icon={<Clock className="h-5 w-5" />} href="/portal/tickets" />
         <StatCard label="Assigned tickets" value={assignedCount} icon={<Loader className="h-5 w-5" />} tone="amber" href="/portal/tickets?status=assigned" />
         <StatCard label="Closed this month" value={doneThisMonthCount} icon={<CheckCircle2 className="h-5 w-5" />} tone="lime" href="/portal/tickets?status=closed" />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="overflow-hidden">
           <CardHeader title="Recent activity" action={<Link href="/portal/tickets" className="text-xs font-semibold text-[#045E80]">View all</Link>} />
           <TicketTable
@@ -69,7 +69,7 @@ export default async function PortalHome() {
           />
         </Card>
 
-        <div className="space-y-6">
+        <div className="space-y-4">
           <Card>
             <CardHeader title="Your accounts" />
             <div className="flex flex-wrap gap-1.5 p-5">

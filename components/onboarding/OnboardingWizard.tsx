@@ -95,7 +95,7 @@ export function OnboardingWizard(props: Props) {
   function validate(): string {
     const key = steps[step].key
     if (key === 'company') {
-      if (!company.company_name.trim()) return 'Please enter your company or brand name.'
+      if (!company.company_name.trim()) return 'Please enter your company name.'
       const phoneError = validateMobilePhone(company.contact_phone)
       if (phoneError) return phoneError
       if (!isValidTimeZone(company.timezone)) return 'Select a valid timezone.'
@@ -202,7 +202,7 @@ export function OnboardingWizard(props: Props) {
           {current === 'company' && (
             <div className="space-y-5">
               <StepTitle title="About your company" subtitle="This is how our team will know your brand." />
-              <Field label="Company / brand name" required>
+              <Field label="Company name" required>
                 <input className="form-field" value={company.company_name} autoFocus
                        onChange={e => setCompany({ ...company, company_name: e.target.value })} placeholder="e.g. Himalaya Naturals Pvt Ltd" />
               </Field>

@@ -12,13 +12,12 @@ import { AccountStatusBadge } from '@/components/ui/badges'
 import { Alert, Avatar, CompanyAvatar, EmptyState } from '@/components/ui/primitives'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/utils'
-import { STAGE_LABELS } from '@/lib/constants'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import type { Client } from '@/types/database'
 
 type ClientRow = Pick<Client,
   'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
-  | 'company_profile_image_path' | 'status' | 'stage' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
+  | 'company_profile_image_path' | 'status' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
 > & { client_handling_team: { profile_id: string }[] }
 type ClientStatus = '' | 'active' | 'pending' | 'suspended' | 'rejected'
 type ClientOpenWorkCount = { tasks: number; tickets: number }
@@ -272,9 +271,6 @@ export function ClientSearchResults() {
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="min-w-0 break-words font-semibold text-slate-900 group-hover:text-[#034C68]">{client.company_name}</p>
                         <AccountStatusBadge status={client.status} />
-                        <span className="rounded-full bg-[#EAF4F8] px-2 py-0.5 text-xs font-medium text-[#034C68] ring-1 ring-inset ring-[#9FCCDE]">
-                          {STAGE_LABELS[client.stage]}
-                        </span>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-500">
                         {client.contact_name && <span className="font-medium text-slate-700">{client.contact_name}</span>}

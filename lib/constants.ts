@@ -1,5 +1,5 @@
 import type {
-  AccountStatus, AppRole, BillingType, ClientServiceStatus, ClientStage, DeadlineType, PlatformCategory,
+  AccountStatus, AppRole, BillingType, ClientServiceStatus, DeadlineType, PlatformCategory,
   TaskPriority, TaskStatus, TaskType, TicketStatus,
 } from '@/types/database'
 
@@ -134,15 +134,6 @@ export const DEADLINE_OPTIONS: { value: DeadlineType; label: string }[] = [
   { value: 'this_week',  label: 'This week' },
   { value: 'this_month', label: 'This month' },
 ]
-
-export const STAGE_OPTIONS: { value: ClientStage; label: string }[] = [
-  { value: 'onboarding', label: 'Onboarding' },
-  { value: 'setup',      label: 'Setup' },
-  { value: 'scale',      label: 'Scale' },
-  { value: 'retention',  label: 'Retention' },
-  { value: 'churned',    label: 'Churned' },
-]
-export const STAGE_LABELS = Object.fromEntries(STAGE_OPTIONS.map(s => [s.value, s.label])) as Record<ClientStage, string>
 
 export const ACCOUNT_STATUS_STYLES: Record<AccountStatus, string> = {
   pending:   'bg-amber-50 text-amber-700 ring-amber-200',

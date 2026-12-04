@@ -10,7 +10,7 @@ import { Alert, Field } from '@/components/ui/primitives'
 import { Modal } from '@/components/ui/modal'
 import { AddressPicker, type AddressValue } from '@/components/shared/AddressPicker'
 import { ProfileImageControl } from '@/components/shared/ProfileImageControl'
-import { errorMessage, formatDate } from '@/lib/utils'
+import { errorMessage, formatDate, getInitials } from '@/lib/utils'
 import type { Client } from '@/types/database'
 import { InternationalPhoneField } from '@/components/shared/InternationalPhoneField'
 import { TimezoneSelect } from '@/components/shared/TimezoneSelect'
@@ -146,6 +146,20 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
     setSaving(true)
     setError('')
     setSaved(false)
+    const contactName = form.contact_name.trim()
+    const contactEmail = form.contact_email.trim()
+    if (!contactName) {
+      setSaving(false)
+      return setError('Contact name is required.')
+    }
+    if (!contactEmail) {
+      setSaving(false)
+      return setError('Contact email is required.')
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+      setSaving(false)
+      return setError('Enter a valid contact email.')
+    }
     const phoneError = validateMobilePhone(form.contact_phone)
     if (phoneError) {
       setSaving(false)
@@ -159,8 +173,8 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
     const updates: Partial<Client> = {
       company_name:        form.company_name.trim(),
       gstin:                form.gstin.trim() || null,
-      contact_name:         form.contact_name.trim() || null,
-      contact_email:        form.contact_email.trim() || null,
+      contact_name:         contactName,
+      contact_email:        contactEmail,
       contact_phone:        form.contact_phone.trim() || null,
       timezone:             form.timezone,
       whatsapp_group_link:  form.whatsapp_group_link.trim() || null,
@@ -197,7 +211,7 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
   }
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+    <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
       <section className="content-card self-start overflow-visible" aria-labelledby="brand-logo-title">
         {/* Brand banner with the square logo overlapping its bottom edge */}
         <div className="h-24 rounded-t-xl bg-gradient-to-br from-[#0A6F94] via-[#034C68] to-[#022B3B]" />
@@ -207,11 +221,11 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
               busy={imageBusy}
               onClick={openImageDialog}
               label={currentImage ? 'Change company logo' : 'Add company logo'}
-              className="h-28 w-28 items-center justify-center rounded-xl bg-gradient-to-br from-[#0A6F94] to-[#022B3B] text-4xl font-bold text-white shadow-lg ring-4 ring-white transition"
+            className="flex h-28 w-28 items-center justify-center rounded-xl bg-gradient-to-br from-[#0A6F94] to-[#022B3B] text-4xl font-bold text-white shadow-lg ring-4 ring-white transition"
             >
               {currentImage
                 ? <Image src={currentImage} alt={`${form.company_name} logo`} width={112} height={112} unoptimized className="h-full w-full object-cover" />
-                : form.company_name.trim().charAt(0).toUpperCase() || '?'}
+                : getInitials(form.company_name)}
             </ProfileImageControl>
 
             <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1}
@@ -247,8 +261,8 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
           <Field label="Company / brand name" required className="sm:col-span-2">
             <input className="form-field disabled:!bg-slate-50/70 disabled:!text-slate-700" required value={form.company_name} onChange={e => setForm({ ...form, company_name: e.target.value })} />
           </Field>
-          <Field label="Contact name"><input className="form-field disabled:!bg-slate-50/70 disabled:!text-slate-700" value={form.contact_name} onChange={e => setForm({ ...form, contact_name: e.target.value })} /></Field>
-          <Field label="Contact email"><input className="form-field disabled:!bg-slate-50/70 disabled:!text-slate-700" type="email" value={form.contact_email} onChange={e => setForm({ ...form, contact_email: e.target.value })} /></Field>
+          <Field label="Contact name" required><input className="form-field disabled:!bg-slate-50/70 disabled:!text-slate-700" required value={form.contact_name} onChange={e => setForm({ ...form, contact_name: e.target.value })} /></Field>
+          <Field label="Contact email" required><input className="form-field disabled:!bg-slate-50/70 disabled:!text-slate-700" type="email" required value={form.contact_email} onChange={e => setForm({ ...form, contact_email: e.target.value })} /></Field>
           <Field label="Mobile number" required>
             <InternationalPhoneField value={form.contact_phone} disabled={!editing} onChange={value => setForm({ ...form, contact_phone: value })} />
           </Field>
@@ -297,7 +311,7 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
             <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#0A6F94] to-[#022B3B] text-3xl font-bold text-white shadow-lg ring-4 ring-white sm:h-24 sm:w-24 sm:text-4xl">
               {selectedImagePreview || currentImage
                 ? <Image src={selectedImagePreview ?? currentImage ?? ''} alt={selectedImage ? 'Selected company logo preview' : 'Current company logo'} width={96} height={96} unoptimized className="h-full w-full object-cover" />
-                : form.company_name.trim().charAt(0).toUpperCase() || '?' }
+                : getInitials(form.company_name) }
             </div>
             <div className="min-w-0 flex-1">
               <p className="break-all text-base font-semibold text-slate-900">{selectedImage?.name ?? (currentImage ? 'Current company logo' : 'No image selected')}</p>

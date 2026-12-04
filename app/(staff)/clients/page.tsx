@@ -11,7 +11,7 @@ export const metadata = { title: 'Clients' }
 
 type Row = Pick<Client,
   'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
-  | 'company_profile_image_path' | 'status' | 'stage' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
+  | 'company_profile_image_path' | 'status' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
 > & {
   client_handling_team: { profile_id: string }[]
 }

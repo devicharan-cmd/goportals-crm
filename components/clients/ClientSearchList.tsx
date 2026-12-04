@@ -19,7 +19,7 @@ import type { Client } from '@/types/database'
 type ClientRow = Pick<Client,
   'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
   | 'company_profile_image_path' | 'status' | 'stage' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
-> & { client_handling_team: { profile_id: string }[] }
+> & { client_team: { profile_id: string }[] }
 type ClientStatus = '' | 'active' | 'pending' | 'suspended' | 'rejected'
 type ClientOpenWorkCount = { tasks: number; tickets: number }
 type ClientSearchContextValue = {
@@ -251,7 +251,7 @@ export function ClientSearchResults() {
       ) : (
         <ul className="divide-y divide-slate-100">
           {clients.map(client => {
-            const team = Array.from(new Set(client.client_handling_team.map(member => member.profile_id)))
+            const team = Array.from(new Set(client.client_team.map(member => member.profile_id)))
             const work = openWorkCounts[client.id]
             const totalOpenWork = work ? work.tasks + work.tickets : null
             const locationParts = [client.address_line, client.city, client.state, client.postal_code, client.country]

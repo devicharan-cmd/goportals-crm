@@ -265,6 +265,7 @@ export interface TaskSummary {
   client: { company_name: string } | null
   platform: { name: string } | null
   department: { name: string } | null
+  ticket?: { ticket_number: number; subject: string } | null
 }
 
 export interface TaskAssigneeHistoryItem {

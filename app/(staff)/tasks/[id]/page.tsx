@@ -253,7 +253,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
             allowClientAssignee={task.visibility === 'public'}
             taskVisibility={task.visibility}
             ticketLabel={task.ticket
-              ? ticketCode(task.ticket.ticket_number)
+              ? `${ticketCode(task.ticket.ticket_number)} · ${task.ticket.subject}`
               : task.ticket_id ? null : 'Standalone task'}
           />}
           {canManageTask && !task.task_group_id && (

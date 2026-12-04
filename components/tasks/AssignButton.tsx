@@ -99,6 +99,19 @@ export function AssignButton({
         dialogClassName="max-h-[84vh]"
         headerClassName="px-5 py-3"
         bodyClassName="px-5 py-3"
+        footer={(
+          <div className="flex items-center justify-between gap-2">
+            {currentId && table === 'tickets' ? (
+              <Button variant="ghost" size="sm" onClick={() => setSelected(null)} className={cn(selected === null && 'bg-slate-100')}>
+                <UserMinus className="h-3.5 w-3.5" /> Unassign
+              </Button>
+            ) : <span />}
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button loading={saving} disabled={selected === currentId} onClick={() => void runOnce('save', save)}>Save</Button>
+            </div>
+          </div>
+        )}
       >
         {table === 'tasks' && (taskVisibility !== undefined || ticketLabel !== undefined) && (
           <p role="note" aria-label="Task visibility and ticket" className="mb-3 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-r-md border-l-2 border-[#0A6F94] bg-[#EAF4F8] px-3 py-2 text-xs text-[#034C68]">
@@ -173,17 +186,6 @@ export function AssignButton({
 
         {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
-        <div className="sticky bottom-0 z-10 -mx-5 -mb-3 mt-4 flex items-center justify-between gap-2 border-t border-slate-100 bg-white px-5 pb-1 pt-3">
-          {currentId && table === 'tickets' ? (
-            <Button variant="ghost" size="sm" onClick={() => setSelected(null)} className={cn(selected === null && 'bg-slate-100')}>
-              <UserMinus className="h-3.5 w-3.5" /> Unassign
-            </Button>
-          ) : <span />}
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button loading={saving} disabled={selected === currentId} onClick={() => void runOnce('save', save)}>Save</Button>
-          </div>
-        </div>
       </Modal>, document.body)}
     </>
   )

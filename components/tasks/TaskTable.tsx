@@ -67,7 +67,7 @@ export function TaskTable({
     ...suppliedAssigneeAvatarUrls,
   }
   const ticketLabel = (task: TaskSummary) => task.ticket_id
-    ? 'Under ticket'
+    ? task.ticket ? `${task.ticket.ticket_number} · ${task.ticket.subject}` : 'Under ticket'
     : task.ticket_id === null ? 'Standalone task' : '—'
   const canReassignTask = (task: TaskSummary) => {
     if (!assignOptions || task.task_group_id || TASK_TERMINAL_STATUSES.includes(task.status)) return false

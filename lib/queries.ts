@@ -10,7 +10,7 @@ export const TASK_LIST_SELECT =
 
 /** Only the fields used by the staff task table and board. */
 export const TASK_SUMMARY_SELECT =
-  'id, task_number, title, status, priority, is_urgent, source, visibility, is_scheduled, schedule_id, platform_ids, due_date, due_at, created_at, closed_at, client_id, ticket_id, assignee_id, assigned_by, created_by, task_group_id, assignee_sequence, client:clients(company_name), platform:platforms(name), department:departments(name)'
+  'id, task_number, title, status, priority, is_urgent, source, visibility, is_scheduled, schedule_id, platform_ids, due_date, due_at, created_at, closed_at, client_id, ticket_id, assignee_id, assigned_by, created_by, task_group_id, assignee_sequence, client:clients(company_name), platform:platforms(name), department:departments(name), ticket:tickets(ticket_number, subject)'
 
 export type TaskPageCursor = Pick<TaskSummary, 'id' | 'is_urgent' | 'due_date' | 'created_at'>
 
@@ -18,6 +18,7 @@ type TaskSummaryRow = Omit<TaskSummary, 'client' | 'platform' | 'department'> & 
   client: TaskSummary['client'] | TaskSummary['client'][]
   platform: TaskSummary['platform'] | TaskSummary['platform'][]
   department: TaskSummary['department'] | TaskSummary['department'][]
+  ticket: TaskSummary['ticket'] | TaskSummary['ticket'][]
 }
 
 function firstRelated<T>(value: T | T[] | null): T | null {
@@ -25,11 +26,12 @@ function firstRelated<T>(value: T | T[] | null): T | null {
 }
 
 export function normalizeTaskSummaryRows(rows: TaskSummaryRow[]): TaskSummary[] {
-  return rows.map(({ client, platform, department, ...task }) => ({
+  return rows.map(({ client, platform, department, ticket, ...task }) => ({
     ...task,
     client: firstRelated(client),
     platform: firstRelated(platform),
     department: firstRelated(department),
+    ticket: firstRelated(ticket),
   }))
 }
 
@@ -424,9 +426,8 @@ function activeStaffForSuperAdmin(lookups: StaffLookups): Person[] {
   return sortPeopleByRoleAndJoiningDate(Array.from(staffById.values()))
 }
 
-/** Options for the "Change assignee" picker: who I may assign to, with job title + departments. */
+/** Options for the "Change assignee" picker: who I may assign to, with job title and role. */
 export function assigneeOptionsFor(me: Pick<Profile, 'id' | 'role'>, lookups: StaffLookups): AssigneeOption[] {
-  const deptName = Object.fromEntries(lookups.departments.map(d => [d.id, d.name]))
   return assignableFor(me, lookups).map(p => ({
     id: p.id,
     name: p.full_name || p.email,
@@ -434,9 +435,7 @@ export function assigneeOptionsFor(me: Pick<Profile, 'id' | 'role'>, lookups: St
     role: ROLE_LABELS[p.role],
     avatarRole: p.role,
     isMe: p.id === me.id,
-    subtitle: [p.job_title || ROLE_LABELS[p.role],
-               ...lookups.departmentMembers.filter(m => m.profile_id === p.id).map(m => deptName[m.department_id])]
-              .filter(Boolean).join(' · '),
+    subtitle: p.job_title || ROLE_LABELS[p.role],
   }))
 }
 

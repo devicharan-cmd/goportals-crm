@@ -29,6 +29,7 @@ type TaskSummaryRpcRow = Omit<TaskSummary, 'client' | 'platform' | 'department'>
   client: TaskSummary['client'] | TaskSummary['client'][]
   platform: TaskSummary['platform'] | TaskSummary['platform'][]
   department: TaskSummary['department'] | TaskSummary['department'][]
+  ticket: TaskSummary['ticket'] | TaskSummary['ticket'][]
 }
 
 function firstRelated<T>(value: T | T[] | null): T | null {
@@ -36,11 +37,12 @@ function firstRelated<T>(value: T | T[] | null): T | null {
 }
 
 function normalizeTaskRows(rows: unknown[]): TaskSummary[] {
-  return (rows as TaskSummaryRpcRow[]).map(({ client, platform, department, ...task }) => ({
+  return (rows as TaskSummaryRpcRow[]).map(({ client, platform, department, ticket, ...task }) => ({
     ...task,
     client: firstRelated(client),
     platform: firstRelated(platform),
     department: firstRelated(department),
+    ticket: firstRelated(ticket),
   }))
 }
 

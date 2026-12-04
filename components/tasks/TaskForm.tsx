@@ -1348,7 +1348,7 @@ export function TaskForm(p: TaskFormProps) {
                                     ? 'font-semibold text-[#045E80] ring-1 ring-inset ring-[#045E80]/40 hover:bg-[#EAF4F8]'
                                   : inMonth
                                     ? 'text-slate-700 hover:bg-[#EAF4F8] hover:text-[#034C68]'
-                                    : 'text-slate-300 hover:bg-slate-50',
+                                  : 'text-slate-500 hover:bg-[#EAF4F8] hover:text-[#034C68]',
                             )}
                           >
                             {format(day, 'd')}

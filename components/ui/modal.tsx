@@ -6,7 +6,7 @@ import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export function Modal({
-  open, onClose, title, description, children, size = 'md', titleClassName,
+  open, onClose, title, description, children, footer, size = 'md', titleClassName,
   descriptionClassName,
   closeButtonClassName, closeIconClassName, dialogClassName, headerClassName,
   bodyClassName, headerIcon,
@@ -17,6 +17,7 @@ export function Modal({
   title: string
   description?: string
   children: React.ReactNode
+  footer?: React.ReactNode
   size?: 'md' | 'lg' | 'xl'
   titleClassName?: string
   descriptionClassName?: string
@@ -75,6 +76,7 @@ export function Modal({
           </button>
         </div>
         <div className={cn('min-h-0 flex-1 overflow-y-auto px-6 py-5 text-left', bodyClassName)}>{children}</div>
+        {footer && <div className="app-modal-footer flex-shrink-0 border-t border-slate-100 bg-white px-6 py-3 text-left">{footer}</div>}
       </div>
     </div>
   ), document.body)

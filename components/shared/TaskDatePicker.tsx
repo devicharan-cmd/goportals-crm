@@ -159,7 +159,7 @@ export function TaskDatePicker({ id, value, onChange, disabled, invalid, describ
                   onClick={() => chooseDate(day)}
                   className={cn(
                     'mx-auto flex h-8 w-8 items-center justify-center rounded-lg text-xs transition-colors',
-                    selected ? 'bg-[#045E80] font-semibold text-white' : isPastDate ? 'cursor-not-allowed text-slate-300' : today ? 'font-semibold text-[#045E80] ring-1 ring-inset ring-[#045E80]/40 hover:bg-[#EAF4F8]' : inMonth ? 'text-slate-700 hover:bg-[#EAF4F8] hover:text-[#034C68]' : 'text-slate-300 hover:bg-slate-50',
+                    selected ? 'bg-[#045E80] font-semibold text-white' : isPastDate ? 'cursor-not-allowed text-slate-300' : today ? 'font-semibold text-[#045E80] ring-1 ring-inset ring-[#045E80]/40 hover:bg-[#EAF4F8]' : inMonth ? 'text-slate-700 hover:bg-[#EAF4F8] hover:text-[#034C68]' : 'text-slate-500 hover:bg-[#EAF4F8] hover:text-[#034C68]',
                   )}
                 >
                   {format(day, 'd')}

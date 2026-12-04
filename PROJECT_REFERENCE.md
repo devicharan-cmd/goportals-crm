@@ -131,7 +131,7 @@ Staff navigation is defined in `components/layout/AppShell.tsx`; page guards and
 ## Clients, staff, and master data
 
 - `profiles` stores staff/client identity, role, status, reporting POC, job title, timezone, capacity, and avatar URL.
-- `departments`, `department_members`, and `client_handling_team` describe department coverage and GoPortals handling relationships. Super Admins and Managers can add or remove handling-team members for any department; Team Leads can view those assignments but cannot edit them.
+- `departments`, `department_members`, and `client_handling_team` describe department coverage and GoPortals handling relationships. Super Admins and Managers can add or remove handling-team members for any department; Team Leads can view those assignments but cannot edit them. Migration `246_manager_client_team_all_departments.sql` renames the former `client_team` table in place without changing its data, then applies the write policy.
 - Super Admin manages platforms, services, departments, agreements, and protected profile fields.
 - Client internal data is staff-only. Client company images and staff profile images use the configured Supabase Storage buckets and their current access policies.
 - Staff deletion uses the protected transfer/purge workflows so work history, time logs, files, and invitations are handled according to the latest migrations.

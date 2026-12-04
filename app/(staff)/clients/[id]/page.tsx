@@ -40,7 +40,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
     supabase.from('client_internal').select('*').eq('client_id', id).maybeSingle(),
     supabase.from('ecommerce_accounts').select('id, platform_id, account_name, seller_id, status').eq('client_id', id).order('created_at'),
     supabase.from('client_services').select('id, service_id, custom_name, status, ecommerce_account_id, agreed_price, currency, billing_type').eq('client_id', id).order('created_at'),
-    supabase.from('client_handling_team').select('profile_id, department_id').eq('client_id', id),
+    supabase.from('client_team').select('profile_id, department_id').eq('client_id', id),
     tasksPromise,
     supabase.from('agreement_acceptances').select('accepted_at, agreement:agreements(version)').eq('client_id', id).order('accepted_at', { ascending: false }),
     getTicketDetailLookups(),

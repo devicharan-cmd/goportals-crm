@@ -58,7 +58,7 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
     if (ticketResult.error) throw ticketResult.error
     const clientId = ticketResult.data?.client_id
     return clientId
-      ? await supabase.from('client_handling_team').select('profile_id').eq('client_id', clientId)
+      ? await supabase.from('client_team').select('profile_id').eq('client_id', clientId)
       : { data: [], error: null }
   })
   const [ticketResult, relatedData, teamResult] = await Promise.all([

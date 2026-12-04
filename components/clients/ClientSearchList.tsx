@@ -237,7 +237,7 @@ export function ClientSearchResults() {
         </div>
         <div className="mt-3 hidden grid-cols-[minmax(0,1fr)_minmax(0,520px)] gap-6 border-t border-slate-200/80 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-400 lg:grid">
           <span>Client</span>
-          <div className="grid grid-cols-2 gap-3"><span>Open work</span><span>Client team</span></div>
+          <div className="grid grid-cols-2 gap-3"><span>Open work</span><span>Client handling team</span></div>
         </div>
       </div>
       {clients.length === 0 ? (
@@ -245,7 +245,7 @@ export function ClientSearchResults() {
           <EmptyState
             icon={<Building2 className="h-6 w-6" />}
             title="No clients found"
-            description="Clients added to the portal will appear here with their open work and assigned team."
+            description="Clients added to the portal will appear here with their open work and client handling team."
           />
         </div>
       ) : (
@@ -292,7 +292,6 @@ export function ClientSearchResults() {
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:w-[440px] lg:flex-none 2xl:w-[520px]">
                     <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-slate-500">Open work</span>
                         <span className="text-sm font-semibold text-slate-900">{totalOpenWork === null ? '…' : `${totalOpenWork} items`}</span>
                       </div>
                       <p className="mt-1 text-xs text-slate-500">
@@ -302,9 +301,8 @@ export function ClientSearchResults() {
                       </p>
                     </div>
                     <div className="min-w-0 rounded-xl border border-slate-100 bg-white px-3 py-2.5">
-                      <p className="text-xs font-medium text-slate-500">Client team</p>
                       {team.length > 0 ? (
-                        <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                        <ul className="flex flex-wrap gap-1.5">
                           {team.map(id => (
                             <li key={id} className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-slate-50 py-0.5 pl-0.5 pr-2 text-xs text-slate-700 ring-1 ring-inset ring-slate-200">
                               <Avatar name={names[id] ?? 'Unknown teammate'} src={avatarUrls[id]} size="xs" />
@@ -313,7 +311,7 @@ export function ClientSearchResults() {
                           ))}
                         </ul>
                       ) : (
-                        <p className="mt-1.5 text-xs text-slate-400">No team assigned</p>
+                        <p className="mt-1.5 text-xs text-slate-400">No client handling team assigned</p>
                       )}
                     </div>
                   </div>

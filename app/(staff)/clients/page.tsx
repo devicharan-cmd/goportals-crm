@@ -13,7 +13,7 @@ type Row = Pick<Client,
   'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
   | 'company_profile_image_path' | 'status' | 'stage' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
 > & {
-  client_team: { profile_id: string }[]
+  client_handling_team: { profile_id: string }[]
 }
 
 export default async function ClientsPage(props: { searchParams: Promise<{ status?: string }> }) {
@@ -42,7 +42,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
   // The directory only needs names for people assigned to a visible client's
   // team. Avoid loading every profile on an empty (or small) client list.
   const teamMemberIds = Array.from(new Set((data ?? []).flatMap(client =>
-    client.client_team.map(member => member.profile_id),
+    client.client_handling_team.map(member => member.profile_id),
   )))
   const peopleResult = teamMemberIds.length > 0
     ? await supabase.from('profiles').select('id, full_name, email, avatar_url').in('id', teamMemberIds)

@@ -236,7 +236,7 @@ export function ClientTeamEditor({
             <Badge>{deptName[r.department_id] ?? '—'}</Badge>
             {editableDepartmentIds.includes(r.department_id) && (
               <button disabled={busy} aria-label="Remove"
-                      onClick={() => run(() => supabase.from('client_team').delete()
+                      onClick={() => run(() => supabase.from('client_handling_team').delete()
                         .eq('client_id', clientId).eq('profile_id', r.profile_id).eq('department_id', r.department_id))}
                       className="rounded p-1 text-slate-300 hover:bg-red-50 hover:text-red-600">
                 <X className="h-4 w-4" />
@@ -258,7 +258,7 @@ export function ClientTeamEditor({
           </SearchableSelect>
           <Button size="sm" variant="secondary" disabled={!dept || !person} loading={busy}
                   onClick={async () => {
-                    if (await run(() => supabase.from('client_team').insert({ client_id: clientId, profile_id: person, department_id: dept }))) setPerson('')
+                    if (await run(() => supabase.from('client_handling_team').insert({ client_id: clientId, profile_id: person, department_id: dept }))) setPerson('')
                   }}>
             <Plus className="h-3.5 w-3.5" /> Assign
           </Button>

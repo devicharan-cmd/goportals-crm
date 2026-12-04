@@ -13,7 +13,7 @@ type ClientStatusFilter = '' | 'active' | 'pending' | 'suspended' | 'rejected'
 type ClientSearchRow = Pick<Client,
   'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
   | 'company_profile_image_path' | 'status' | 'stage' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
-> & { client_team: { profile_id: string }[] }
+> & { client_handling_team: { profile_id: string }[] }
 type StaffTicketSearchRow = Pick<Ticket, 'id' | 'ticket_number' | 'client_id' | 'category' | 'subject' | 'priority' | 'is_urgent' | 'status' | 'created_at'> & { client: {
   id: string
   company_name: string

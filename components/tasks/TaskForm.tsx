@@ -43,7 +43,7 @@ type TaskScheduleSettings = {
   start_date: string
   schedule_time: string
 }
-const STANDALONE_TICKET_OPTION = '__standalone__'
+const NO_TICKET_OPTION = '__no_ticket__'
 
 function FormSelect({
   label,
@@ -141,6 +141,8 @@ export type TaskFormProps = {
   canEditAssignment?: boolean
   /** Separate assignee permission for task owners who may edit other fields but cannot reassign. */
   canEditAssignee?: boolean
+  /** Ordered assignee IDs for an existing multi-assignee workflow. */
+  workflowAssigneeIds?: string[]
   clients: { id: string; company_name: string; company_profile_image_path?: string | null }[]
   clientImageUrlByPath?: Record<string, string>
   assignees: Option[]
@@ -211,8 +213,8 @@ export function TaskForm(p: TaskFormProps) {
     assignee_id:     t?.assignee_id
                      ?? (p.defaultAssigneeId && p.assignees.some(a => a.id === p.defaultAssigneeId) ? p.defaultAssigneeId : null)
                      ?? (p.mode === 'create' && p.assignees.length === 1 ? p.meId : ''),
-    assignee_ids:    t?.assignee_id ? [t.assignee_id] : (p.defaultAssigneeId ? [p.defaultAssigneeId] : (p.mode === 'create' && p.assignees.length === 1 ? [p.meId] : [])),
-    ticket_id:       t?.ticket_id ?? (p.mode === 'edit' ? STANDALONE_TICKET_OPTION : ''),
+    assignee_ids:    p.workflowAssigneeIds?.length ? p.workflowAssigneeIds : t?.assignee_id ? [t.assignee_id] : (p.defaultAssigneeId ? [p.defaultAssigneeId] : (p.mode === 'create' && p.assignees.length === 1 ? [p.meId] : [])),
+    ticket_id:       t?.ticket_id ?? (p.mode === 'edit' ? NO_TICKET_OPTION : ''),
     due_date:        t?.due_date ?? '',
     deadline_type:   (t?.deadline_type ?? '') as DeadlineType | '',
     estimated_hours: t?.estimated_hours == null ? '' : String(t.estimated_hours),
@@ -274,10 +276,12 @@ export function TaskForm(p: TaskFormProps) {
   const canEditAssignment = p.canEditAssignment ?? true
   const canEditAssignee = p.canEditAssignee ?? canEditAssignment
   const multiAssigneeCreate = p.mode === 'create'
+  const multiAssigneeEdit = p.mode === 'edit' && Boolean(t?.task_group_id) && !p.schedule
+  const multiAssigneeSelect = multiAssigneeCreate || multiAssigneeEdit
   const deadlineRequired = p.mode === 'create' || canEditAssignment
   const scheduleOwnsDeadline = p.mode === 'edit' && Boolean(p.schedule)
-  const ticketLinked = Boolean(form.ticket_id) && form.ticket_id !== STANDALONE_TICKET_OPTION
-  const standaloneSelected = form.ticket_id === STANDALONE_TICKET_OPTION
+  const ticketLinked = Boolean(form.ticket_id) && form.ticket_id !== NO_TICKET_OPTION
+  const noTicketSelected = form.ticket_id === NO_TICKET_OPTION
   const visibilityLocked = p.mode === 'edit'
   const scheduleFieldsRequired = p.mode === 'create' && scheduleEnabled
   const scheduleRepeatMissing = hasAttemptedSubmit && scheduleFieldsRequired && (!scheduleRepeat
@@ -478,7 +482,7 @@ export function TaskForm(p: TaskFormProps) {
     setForm(f => ({
       ...f,
       ticket_id: ticketId,
-      ...(ticketId && ticketId !== STANDALONE_TICKET_OPTION
+      ...(ticketId && ticketId !== NO_TICKET_OPTION
         && p.clientAssignees?.some(option => option.id === f.assignee_id)
         ? { visibility: 'public' as const }
         : {}),
@@ -488,14 +492,15 @@ export function TaskForm(p: TaskFormProps) {
   function pickAssignee(assigneeId: string) {
     const clientAssigned = p.clientAssignees?.some(option => option.id === assigneeId) ?? false
     setForm(f => {
-      if (!multiAssigneeCreate) return { ...f, assignee_id: assigneeId, assignee_ids: [assigneeId], ...(clientAssigned ? { visibility: 'public' as const } : {}) }
+      if (!multiAssigneeSelect) return { ...f, assignee_id: assigneeId, assignee_ids: [assigneeId], ...(clientAssigned ? { visibility: 'public' as const } : {}) }
+      if (multiAssigneeEdit && assigneeId === t?.assignee_id) return f
       const selected = f.assignee_ids.includes(assigneeId)
         ? f.assignee_ids.filter(id => id !== assigneeId)
         : [...f.assignee_ids, assigneeId]
-      return { ...f, assignee_id: selected[0] ?? '', assignee_ids: selected, ...(clientAssigned ? { visibility: 'public' as const } : {}) }
+      return { ...f, assignee_id: multiAssigneeEdit ? f.assignee_id : selected[0] ?? '', assignee_ids: selected, ...(clientAssigned ? { visibility: 'public' as const } : {}) }
     })
     setAssigneeError('')
-    if (!multiAssigneeCreate) setAssigneeOpen(false)
+    if (!multiAssigneeSelect) setAssigneeOpen(false)
   }
 
   function pickService(id: string) {
@@ -544,7 +549,7 @@ export function TaskForm(p: TaskFormProps) {
     const assigneeMissing = p.mode === 'create' && form.assignee_ids.length === 0
     setAssigneeError(assigneeMissing ? 'Please select at least one assignee before creating the task.' : '')
     const ticketMissing = !form.ticket_id
-    setTicketError(ticketMissing ? 'Select a ticket or choose No ticket (standalone).' : '')
+    setTicketError(ticketMissing ? 'Select a ticket or choose No ticket.' : '')
     const visibilityMissing = p.mode === 'create' && !form.visibility
     setVisibilityError(visibilityMissing ? 'Choose Public or Private task visibility.' : '')
     const scheduleValidationMissing = schedulerMissing || scheduleEditMissing
@@ -553,10 +558,10 @@ export function TaskForm(p: TaskFormProps) {
       : '')
     const deadlineMissing = deadlineRequired && !scheduledCreate && !scheduleOwnsDeadline && !form.due_date
     setDeadlineError(deadlineMissing ? 'Please select a deadline before saving the task.' : '')
-    const clientMissing = ((standaloneSelected && form.visibility === 'public') || ticketLinked) && !form.client_id
+    const clientMissing = ((noTicketSelected && form.visibility === 'public') || ticketLinked) && !form.client_id
     if (clientMissing) {
-      setClientError(standaloneSelected
-        ? 'Please select a client before creating this public task.'
+      setClientError(noTicketSelected
+        ? 'Please select a client before creating this public task without a ticket.'
         : 'Please select a client for the selected ticket.')
       setError('')
     } else {
@@ -655,6 +660,18 @@ export function TaskForm(p: TaskFormProps) {
       }
       savedTaskId = data.id
       savedTaskIds = [savedTaskId]
+      if (multiAssigneeEdit) {
+        const { data: expanded, error: expandError } = await supabase.rpc('update_task_workflow_assignees', {
+          p_task_id: t!.id,
+          p_assignee_ids: form.assignee_ids,
+        })
+        if (expandError || !expanded?.length) {
+          setError(errorMessage(expandError ?? new Error('Could not update the workflow assignees.')))
+          setSaving(false)
+          return
+        }
+        savedTaskIds = (expanded as { task_id: string }[]).map(row => row.task_id)
+      }
       if (scheduledEdit) {
         const { error: scheduleError } = await supabase.rpc('update_task_schedule', {
           p_task_id: data.id,
@@ -797,18 +814,18 @@ export function TaskForm(p: TaskFormProps) {
 
       {p.modalLayout && <TaskSectionHeader section="configuration" />}
       {!p.modalLayout && <div className="grid gap-x-4 gap-y-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.25fr)_minmax(150px,0.45fr)]">
-        <Field label="Client" required={(standaloneSelected && form.visibility === 'public') || ticketLinked}
+        <Field label="Client" required={(noTicketSelected && form.visibility === 'public') || ticketLinked}
           error={clientError} errorId="task-client-error" hint={form.visibility === 'private'
           ? ticketLinked
             ? 'Required for the ticket; private task details stay hidden from the client.'
             : 'Related to this client; hidden from them while private.'
-          : form.visibility === 'public' && standaloneSelected
+          : form.visibility === 'public' && noTicketSelected
             ? 'Required for public tasks.'
             : ticketLinked
               ? 'Required for ticket-linked tasks.'
               : p.clients.length === 0 ? 'No clients available' : 'Client association is separate from task visibility.'}>
           <FormSelect label="Select client…" value={form.client_id}
-            invalid={!!clientError} required={(standaloneSelected && form.visibility === 'public') || ticketLinked}
+            invalid={!!clientError} required={(noTicketSelected && form.visibility === 'public') || ticketLinked}
             aria-describedby={clientError ? 'task-client-error' : undefined}
             className={p.modalLayout ? 'h-9 rounded-xl text-sm' : undefined}
             options={[
@@ -842,14 +859,14 @@ export function TaskForm(p: TaskFormProps) {
         </Field>
         <Field label="Ticket" required={p.mode === 'create'} error={ticketError} errorId="task-ticket-error"
                hint={!ticketError
-                 ? !form.client_id ? 'Client is optional for private standalone tasks.' : loadingTickets ? 'Loading…' : ticketLoadError || (selectedTicket ? ticketRequestSummary(selectedTicket, p.platforms) : 'Choose a ticket or explicitly select No ticket (standalone)')
+                 ? !form.client_id ? 'Client is optional for private tasks without a ticket.' : loadingTickets ? 'Loading…' : ticketLoadError || (selectedTicket ? ticketRequestSummary(selectedTicket, p.platforms) : 'Choose a ticket or explicitly select No ticket')
                  : undefined}>
-          <FormSelect label="Select ticket or standalone…" value={form.ticket_id} disabled={loadingTickets || (p.mode === 'edit' && t?.visibility === 'private')}
+          <FormSelect label="Select ticket" value={form.ticket_id} disabled={loadingTickets || (p.mode === 'edit' && t?.visibility === 'private')}
             invalid={!!ticketError} required={p.mode === 'create'} aria-describedby={ticketError ? 'task-ticket-error' : undefined}
             className={p.modalLayout ? 'h-9 rounded-xl text-sm' : undefined}
             options={[
-              { value: '', label: 'Select ticket or standalone…' },
-              { value: STANDALONE_TICKET_OPTION, label: 'No ticket (standalone)' },
+              { value: '', label: 'Select ticket' },
+              { value: NO_TICKET_OPTION, label: 'No ticket' },
               ...tickets.map(tk => ({
               value: tk.id,
               label: `${ticketCode(tk.ticket_number)} · ${tk.subject}${tk.status === 'closed' ? ` (${TICKET_STATUS_LABELS[tk.status]})` : ''}`,
@@ -956,7 +973,7 @@ export function TaskForm(p: TaskFormProps) {
               <ChevronDown aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 text-slate-500" />
             </button>
             {assigneeOpen && (
-              <div className="absolute z-30 mt-1 w-full rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+              <div className="absolute bottom-full z-30 mb-1 w-full rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
                 <p className="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Assigned to</p>
                 <div className="relative mb-1.5 px-1">
                   <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1028,7 +1045,7 @@ export function TaskForm(p: TaskFormProps) {
                     ? 'Tasks assigned to the client are always public.'
                     : ticketLinked
                     ? 'Private ticket tasks are hidden from the client; public tasks are client-visible.'
-                    : !standaloneSelected
+                    : !noTicketSelected
                       ? 'Choose Public or Private visibility; select a ticket or No ticket before saving.'
                       : p.mode === 'edit'
                         ? 'Set when task was created.'

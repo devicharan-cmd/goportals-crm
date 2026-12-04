@@ -174,7 +174,26 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     .filter((platform): platform is NonNullable<typeof platform> => Boolean(platform))
 
   const assignees = taskAssigneeOptionsFor(me, lookups)
-  const editAssignees = assigneeOptionsFor(me, lookups)
+  const workflowAssigneeIds = (groupedTaskRows ?? [])
+    .sort((a, b) => (a.assignee_sequence ?? 0) - (b.assignee_sequence ?? 0))
+    .flatMap(row => row.assignee_id ? [row.assignee_id] : [])
+  const editAssigneeOptions = assigneeOptionsFor(me, lookups)
+  const editAssignees = [
+    ...editAssigneeOptions,
+    ...workflowAssigneeIds
+      .filter(id => !editAssigneeOptions.some(option => option.id === id))
+      .flatMap(id => {
+        const person = lookups.people.find(item => item.id === id)
+        return person ? [{
+          id: person.id,
+          name: person.full_name || person.email,
+          avatarUrl: person.avatar_url,
+          employeeId: person.id,
+          role: person.role,
+          avatarRole: person.role,
+        }] : []
+      }),
+  ]
   const clientAssignees = assignees.filter(option => option.clientId && editClients.some(client => client.id === option.clientId))
   const canClaim = !isFormerAssignee && task.is_urgent && !task.assignee_id && !TASK_TERMINAL_STATUSES.includes(task.status)
   const scopedTasksContext = searchParams.scope === 'mine' || searchParams.scope === 'assigned' || searchParams.scope === 'all'
@@ -254,9 +273,9 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
             taskVisibility={task.visibility}
             ticketLabel={task.ticket
               ? `${ticketCode(task.ticket.ticket_number)} · ${task.ticket.subject}`
-              : task.ticket_id ? null : 'Standalone task'}
+              : task.ticket_id ? null : 'No ticket'}
           />}
-          {canManageTask && !task.task_group_id && (
+          {canManageTask && (
             <TaskEditModal
               task={task}
               schedule={taskSchedule}
@@ -264,7 +283,8 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
               meId={me.id}
               canMarkUrgent
               canEditAssignment={canManageTask}
-              canEditAssignee={canReassignTask}
+              canEditAssignee={canManageTask}
+              workflowAssigneeIds={task.task_group_id ? workflowAssigneeIds : undefined}
               clients={editClients}
               clientImageUrlByPath={editClientImageUrlByPath}
               assignees={editAssignees}

@@ -39,7 +39,7 @@ export function TaskProperties({
   const priorityLabel = PRIORITY_OPTIONS.find(option => option.value === task.priority)?.label ?? task.priority
   const visibilityLabel = task.visibility === 'public' ? 'Public' : task.visibility === 'private' ? 'Private' : '—'
   const ticketContext = task.ticket_id === null
-    ? 'No ticket (standalone)'
+    ? 'No ticket'
     : ticketLabel ?? '—'
   return (
     <div className="space-y-4">

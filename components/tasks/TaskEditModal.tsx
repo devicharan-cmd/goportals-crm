@@ -16,6 +16,7 @@ export function TaskEditModal({
   canMarkUrgent,
   canEditAssignment,
   canEditAssignee,
+  workflowAssigneeIds,
   clients,
   clientImageUrlByPath,
   assignees,
@@ -31,6 +32,7 @@ export function TaskEditModal({
   canMarkUrgent: boolean
   canEditAssignment: boolean
   canEditAssignee?: boolean
+  workflowAssigneeIds?: string[]
   clients: TaskFormProps['clients']
   clientImageUrlByPath?: TaskFormProps['clientImageUrlByPath']
   assignees: TaskFormProps['assignees']
@@ -68,6 +70,7 @@ export function TaskEditModal({
           canMarkUrgent={canMarkUrgent}
           canEditAssignment={canEditAssignment}
           canEditAssignee={canEditAssignee}
+          workflowAssigneeIds={workflowAssigneeIds}
           clients={clients}
           clientImageUrlByPath={clientImageUrlByPath}
           assignees={assignees}

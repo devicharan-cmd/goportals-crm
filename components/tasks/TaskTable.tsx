@@ -68,7 +68,7 @@ export function TaskTable({
   }
   const ticketLabel = (task: TaskSummary) => task.ticket_id
     ? task.ticket ? `${task.ticket.ticket_number} · ${task.ticket.subject}` : 'Under ticket'
-    : task.ticket_id === null ? 'Standalone task' : '—'
+    : task.ticket_id === null ? 'No ticket' : '—'
   const canReassignTask = (task: TaskSummary) => {
     if (!assignOptions || task.task_group_id || TASK_TERMINAL_STATUSES.includes(task.status)) return false
     return ['super_admin', 'manager', 'team_lead'].includes(editableTaskRole ?? '')

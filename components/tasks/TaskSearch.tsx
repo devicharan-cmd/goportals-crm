@@ -554,7 +554,7 @@ export function TaskSearchField({
   )
 }
 
-function EmptyTaskBoard() {
+export function EmptyTaskBoard() {
   const headerColors: Record<TaskStatus, string> = {
     todo: 'bg-slate-500',
     in_manual_process: 'bg-[#0A6F94]',

@@ -310,7 +310,7 @@ export function ClientFormModal({
               {serviceError && <p role="alert" className="field-error mb-3">{serviceError}</p>}
               {serviceDrafts.map(s => (
                 <div key={s.key} className="mb-2 flex flex-wrap items-center gap-2">
-                  <SearchableSelect className="form-field h-9 w-40 py-1.5" searchable searchPlaceholder="Search services..." value={s.service_id} onChange={e => updateService(s.key, { service_id: e.target.value })}>
+                  <SearchableSelect dropdownMinWidth={400} className="form-field h-9 w-40 py-1.5" searchable searchPlaceholder="Search services..." value={s.service_id} onChange={e => updateService(s.key, { service_id: e.target.value })}>
                     <option value="">Service…</option>
                     {services.filter(sv => sv.is_active).map(sv => <option key={sv.id} value={sv.id}>{sv.name}</option>)}
                   </SearchableSelect>

@@ -242,7 +242,10 @@ export function TaskBoard({
       const filterHeight = Number.parseFloat(scrollRoot.style.getPropertyValue('--task-board-sticky-top')) || toolbar?.offsetHeight || 0
       const headerHeight = header.offsetHeight
       root.style.setProperty('--task-board-header-height', `${headerHeight}px`)
-      root.style.setProperty('--task-board-body-height', `${Math.max(200, scrollRoot.clientHeight - filterHeight - headerHeight)}px`)
+      const bodyHeight = tasks.length === 0
+        ? 112
+        : Math.max(200, scrollRoot.clientHeight - filterHeight - headerHeight)
+      root.style.setProperty('--task-board-body-height', `${bodyHeight}px`)
     }
     syncStickyBoardSize()
     const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncStickyBoardSize)
@@ -256,7 +259,7 @@ export function TaskBoard({
       root.style.removeProperty('--task-board-header-height')
       root.style.removeProperty('--task-board-body-height')
     }
-  }, [])
+  }, [tasks.length])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -359,7 +362,7 @@ export function TaskBoard({
           className="pointer-events-none sticky z-0 overflow-hidden bg-[var(--crm-app-bg)]"
           style={{
             top: 'calc(var(--task-board-sticky-top, 0px) + var(--task-board-header-height, 0px))',
-            height: 'var(--task-board-body-height, 200px)',
+            height: 'var(--task-board-body-height, 112px)',
           }}
         >
           <div ref={stickyColumnTrackRef} className="grid h-full auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 will-change-transform max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 2xl:auto-cols-[minmax(240px,1fr)]">
@@ -374,8 +377,8 @@ export function TaskBoard({
         </div>
         <div
           ref={boardScrollRef}
-          className={cn('relative z-10 -mx-4 grid min-h-[var(--task-board-body-height,200px)] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-4 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 max-sm:pb-3 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 sm:mx-0 sm:px-0 2xl:auto-cols-[minmax(240px,1fr)]', tasks.length === 0 && 'min-h-[200px]')}
-          style={{ marginTop: 'calc(-1 * var(--task-board-body-height, 200px))' }}
+          className={cn('relative z-10 -mx-4 grid min-h-[var(--task-board-body-height,112px)] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-4 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 max-sm:pb-3 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 sm:mx-0 sm:px-0 2xl:auto-cols-[minmax(240px,1fr)]', tasks.length === 0 && 'min-h-[112px]')}
+          style={{ marginTop: 'calc(-1 * var(--task-board-body-height, 112px))' }}
         >
           {TASK_STATUS_OPTIONS.map(s => (
             <Column

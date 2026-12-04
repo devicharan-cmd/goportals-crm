@@ -1,10 +1,13 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { TaskBoard } from '@/components/tasks/TaskBoard'
+import { EmptyTaskBoard } from '@/components/tasks/TaskSearch'
 import { TaskTable } from '@/components/tasks/TaskTable'
 import { TaskFilterToolbar } from '@/components/tasks/TaskFilterToolbar'
 import { Card } from '@/components/ui/primitives'
+import { ButtonLink } from '@/components/ui/button'
 import { parseTaskCode } from '@/lib/utils'
 import type { AssigneeOption, TaskAssignerInfo } from '@/lib/queries'
 import type { TaskSummary } from '@/types/database'
@@ -32,7 +35,7 @@ export function PortalTaskList({
   const [search, setSearch] = useState('')
 
   const myTasks = useMemo(
-    () => tasks.filter(task => task.assignee_id === meId),
+    () => tasks.filter(task => task.assignee_id === meId || task.created_by === meId),
     [meId, tasks],
   )
   const assignedByMeTasks = useMemo(() => tasks.filter(task => task.assigned_by === meId), [meId, tasks])
@@ -110,10 +113,11 @@ export function PortalTaskList({
         onSearch={setSearch}
         filtered={filtered}
         onClearFilters={clearFilters}
+        action={<ButtonLink href="/portal/tasks/new" size="sm"><Plus className="h-3.5 w-3.5" /> New request</ButtonLink>}
       />
 
       {view === 'board' ? (
-        <TaskBoard
+        visibleTasks.length === 0 ? <EmptyTaskBoard /> : <TaskBoard
           tasks={visibleTasks}
           names={names}
           assignOptions={people}

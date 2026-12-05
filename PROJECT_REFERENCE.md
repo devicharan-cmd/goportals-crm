@@ -61,6 +61,8 @@ The current role union is `super_admin`, `manager`, `team_lead`, `employee`, and
 - Accesses Dashboard, Tasks, Urgent pool, Settings, Notifications, and profile/account surfaces.
 - Does not access Team, Clients, Reports, or administrative modules through the current navigation/guards.
 - Sees work allowed by RLS, primarily assigned work and permitted urgent work.
+- Has no staff Tickets tab and cannot open the full staff ticket-detail route. Task screens can show client identity and, where the ticket row is also readable under ticket RLS, a limited ticket reference. Being assigned a task does not by itself grant access to its linked ticket row.
+- The task form includes Client and Ticket selectors for staff. The client selector contains only client rows returned by RLS; the ticket selector loads only ticket rows the signed-in employee is allowed to read, and shows the ticket code, subject, category, description, and entered non-password request details for those returned rows. This selector is not a general ticket list.
 - Cannot change protected assignment/due-date fields or perform administrative actions. The current database migration explicitly allows employees to mark tasks urgent; do not reintroduce the older manager-only urgency rule.
 - Task creation/self-assignment/assignment targets are controlled by current `can_assign`/write guards and must not be inferred from hidden UI controls.
 - Any staff role may reassign a task when they are both its creator and its current self-assignee; the database still enforces the target's normal assignment scope.
@@ -71,6 +73,7 @@ The current role union is `super_admin`, `manager`, `team_lead`, `employee`, and
 - Uses `/portal` only: Overview, Tasks, My tickets, New ticket, My services, Company profile, and client notifications.
 - Sees only their own company’s client-visible records.
 - Cannot access internal staff pages, private tasks, internal comments, client-internal data, staff capacity, or staff administration.
+- Clients raise work through New ticket. The separate client task-request form/RPC has been removed; clients do not create tasks directly. They can see public tasks linked to their own tickets in the portal Tasks view.
 - Client task/ticket actions are limited to the database RPCs for their own visible work, including permitted approval, change-request, close, reopen, and deletion flows.
 
 ## Visibility and reporting hierarchy
@@ -107,13 +110,17 @@ Staff navigation is defined in `components/layout/AppShell.tsx`; page guards and
 | Platforms/services | yes | no | no | no | no |
 | Agreement administration | yes | no | no | no | no |
 
+The staff Tasks board and client portal Tasks board both render the shared `TaskBoard` component. Their surrounding controls and permissions differ by role: the client toolbar hides the department filter, and client task actions are restricted to public tasks for that client. The client portal also offers a list view.
+
 ## Tasks
 
 - Tasks are internal work items in `public.tasks`; they may link to a client ticket or be standalone.
+- Clients cannot create tasks directly. Staff create and assign tasks; clients raise tickets, and staff may create one or more linked tasks from a ticket.
 - Current task statuses are: `todo`, `in_manual_process`, `in_system_process`, `ready_for_review`, `client_review`, `changes_requested`, `completed`, and `cancelled`.
-- `in_manual_process` is the current canonical replacement for the historical `in_progress` task enum value. Ticket statuses are independent and currently `unassigned`, `assigned`, and `closed`.
+- `in_manual_process` is the current canonical replacement for the historical `in_progress` task enum value. Ticket status values are currently `unassigned`, `assigned`, and `closed`; ticket status reflects linked-task workflow and is not a task status.
 - Tasks support public/private visibility. Private standalone tasks may have no client; public standalone and ticket-linked tasks require the applicable client relationship. Private tasks cannot enter client-review states.
 - A task must have an assignee under the current database rules. Assignment, reassignment, status, due-date, priority, urgency, and deletion permissions are enforced by database guards/RPCs, not by UI alone.
+- Priority and due date are separate task fields. Choosing a priority does not calculate or change the due date; the user selects the deadline separately.
 - Internal review is required before normal completion where the current task guard requires it. Client review is reserved for eligible public ticket-linked work; client actions resolve or request changes through RPCs.
 - A task must enter `ready_for_review` (In review) before it may be changed to `completed` or `cancelled`. This is enforced by the application transition checks and database status guard; direct cancellation from another status is rejected.
 - Due dates are calendar dates entered by the user. `due_at` stores the normalized end-of-day timestamp where applicable. Shared date logic uses the India calendar (`Asia/Kolkata`) and is centralized in `lib/utils.ts`.
@@ -123,15 +130,22 @@ Staff navigation is defined in `components/layout/AppShell.tsx`; page guards and
 ## Tickets
 
 - Tickets are client requests in `public.tickets`, separate from tasks.
-- Client-facing ticket workflow and internal task workflow are independent. Linked task activity can influence ticket handling through database functions, but the current ticket status enum is simplified to `unassigned`, `assigned`, and `closed`.
+- Client-facing ticket workflow and internal task workflow are separate. There is no current UI action that assigns a client ticket directly to a staff person. Staff assign people to tasks linked to the ticket. “Assigned” is a ticket status label driven by linked-task workflow; it does not name the staff assignee.
+- Employees do not have the staff Tickets navigation item or access to the full staff ticket-detail route. Ticket IDs, subjects, and request summaries may appear in the staff task-creation selector or linked-task context only when the ticket query returns that row under RLS. A task assignment alone does not grant ticket-row visibility; the ticket RLS rules are evaluated separately. Do not describe this as general employee ticket access.
+- The staff task-creation form’s Ticket selector is dependent on its selected Client and filters to unassigned tickets (apart from the currently selected ticket when editing). Its options can show the ticket code, subject, category, description, and entered non-password category details; RLS limits which rows are returned.
+- The current ticket status values are `unassigned`, `assigned`, and `closed`. Ticket status updates from linked tasks are handled by database triggers; closing/reopening remains an explicit client/authorized staff action through dedicated RPCs.
 - Ticket closure/reopen actions use dedicated RPCs. Closed tickets are protected from ordinary conversation/structural edits; permitted existing-task status changes follow later migration rules.
-- Ticket visibility depends on role, client ownership, assignment/handling relationships, and current RLS policies. Team Lead ticket visibility follows the current migrations, not the older comments in early migration files.
+- Ticket visibility depends on role, client ownership, and the current ticket-specific RLS rules. Employee access is not inferred from visibility of a linked task or client name. Team Lead ticket visibility follows the current migrations, not the older comments in early migration files.
 - Client ticket deletion is limited by ownership and whether work has been assigned/created, as enforced by the latest ticket-deletion migrations.
 
 ## Clients, staff, and master data
 
 - `profiles` stores staff/client identity, role, status, reporting POC, job title, timezone, capacity, and avatar URL.
 - `departments`, `department_members`, and `client_handling_team` describe department coverage and GoPortals handling relationships. Super Admins and Managers can add or remove handling-team members for any department; Team Leads can view those assignments but cannot edit them. Migration `246_manager_client_team_all_departments.sql` renames the former `client_team` table in place without changing its data, then applies the write policy.
+- Client profile Team card has two separate concepts: department-based handling-team assignments and the “Client points of contact” multi-select. POCs are selected from staff and shown in a separate section; selecting a POC does not add a department assignment or grant access to the client profile, tickets, or tasks.
+- POC selection is editable by Super Admins and Managers. Migration `253_client_points_of_contact.sql` stores the client-to-staff links in `client_pocs` and validates that selected contacts are active staff. Client ticket details show only the selected POCs, with their name, avatar, role, job title, email, and phone; handling-team assignments are not shown there. Migration `254_client_ticket_points_of_contact.sql` provides a client-and-ticket-scoped RPC for those details. Migrations 253 and 254 must be applied manually; live application is not confirmed.
+- Services and departments are independent. A task’s Service and Department are separate choices; changing a service does not set a department. The Services master-data list has a name, description, and active state, with duplicate service names rejected and an inline field-level message. Service descriptions grow to fit their text and wrap onto additional lines.
+- The Platforms & services screen no longer stores service-to-department mappings or default service price/billing type. Migrations `251_disconnect_services_from_departments.sql` and `252_remove_service_billing_defaults.sql` remove those service-catalog fields. Actual per-client pricing and billing remain on `client_services` and are managed on the client profile; clients see their agreed service price/billing and status in portal My services.
 - Super Admin manages platforms, services, departments, agreements, and protected profile fields.
 - Client internal data is staff-only. Client company images and staff profile images use the configured Supabase Storage buckets and their current access policies.
 - Staff deletion uses the protected transfer/purge workflows so work history, time logs, files, and invitations are handled according to the latest migrations.
@@ -149,7 +163,7 @@ Staff navigation is defined in `components/layout/AppShell.tsx`; page guards and
 
 - RLS policies define row visibility and write access.
 - Triggers such as task/ticket/profile/client write guards reject unauthorized column changes even when a client bypasses UI controls.
-- Security-definer RPCs are used for sensitive workflows such as claiming, assigning, closing/reopening tickets, client approval, onboarding, scheduling, deletion, and task review actions.
+- Security-definer RPCs are used for sensitive workflows such as claiming urgent tasks, closing/reopening tickets, client approval, onboarding, scheduling, deletion, and task review actions. The current client-ticket workflow does not use a direct staff-to-ticket assignment action.
 - Service-role clients are server-only and must still perform explicit profile/role checks in API routes.
 - Never duplicate a database permission rule only in React code; UI checks are for usability, not security.
 
@@ -158,7 +172,7 @@ Staff navigation is defined in `components/layout/AppShell.tsx`; page guards and
 - Auth/onboarding: `needs_agreement`, `save_client_onboarding`, `accept_agreement`, `complete_invite_setup`, `approve_client`, `set_client_status`.
 - Staff/task visibility and summaries: `staff_directory`, `staff_shell_counts`, `staff_dashboard_counts`, `staff_task_scope_counts`, `staff_task_page_lookups`, `staff_task_page_bootstrap`, `staff_task_assignee_ids`, `team_task_summary`, `monthly_report_summary`.
 - Task actions: `claim_task`, `reassign_task`, `send_task_comment`, `client_approve_task`, `client_request_task_changes`, `create_task_schedule`, `update_task_schedule`, `set_task_schedule_enabled`, deletion and file-preflight RPCs.
-- Ticket actions: `close_ticket`, `reopen_ticket`, `ticket_task_assignees`, client ticket/task summary and handling-team RPCs.
+- Ticket actions: `close_ticket`, `reopen_ticket`, `ticket_task_assignees` (staff assigned to linked tasks), and client ticket/task summary and handling-team RPCs. There is no active `claim_ticket` flow; migration 090 removed it.
 - Admin/staff lifecycle: `change_staff_poc`, staff deletion readiness/transfer/purge RPCs.
 
 ## Performance and request behavior
@@ -210,9 +224,12 @@ Staff navigation is defined in `components/layout/AppShell.tsx`; page guards and
 
 ## Known documentation/code mismatches to resolve
 
-- `README.md` and older sections of `AGENTS.md` still describe Next 14/Tailwind 3, no test suite, the retired `admin` role, old task/ticket statuses, and migrations only through 059. They should be updated separately after this reference is reviewed.
 - `components/layout/AppShell.tsx` shows a Users & invites entry to Team Leads, while middleware currently blocks `/admin/*` for them. This is a current behavior mismatch, not a documentation assumption.
 - Early migration comments retain historical status/role names. Always use the latest migrations, current types, constants, and live schema for present behavior.
+
+## Open UI follow-ups
+
+- Compare the client and staff task boards after the shared `TaskBoard` changes. The requested horizontal scrollbar placement inside the board and the vertical gap from the filters card to the board columns still need to be fixed/confirmed in both views.
 
 ## Primary implementation references
 

@@ -19,7 +19,7 @@ function useSave() {
   const runOnce = useSingleFlight()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  async function save(table: Table, id: string | null, fields: Record<string, unknown>) {
+  async function save(table: Table, id: string | null, fields: Record<string, unknown>, handleError?: (message: string) => boolean) {
     return runOnce(`${table}:${id ?? 'new'}`, async () => {
       setBusy(true); setError('')
       const supabase = createClient()
@@ -27,7 +27,11 @@ function useSave() {
         ? await supabase.from(table).update(fields).eq('id', id)
         : await supabase.from(table).insert(fields)
       setBusy(false)
-      if (error) { setError(errorMessage(error)); return false }
+      if (error) {
+        const message = errorMessage(error)
+        if (!handleError?.(message)) setError(message)
+        return false
+      }
       router.refresh()
       return true
     })
@@ -80,18 +84,52 @@ export function PlatformsEditor({ platforms }: { platforms: Platform[] }) {
 export function ServicesEditor({ services }: { services: Service[] }) {
   const { save, error, busy } = useSave()
   const [draft, setDraft] = useState({ name: '' })
+  const [nameErrors, setNameErrors] = useState<Record<string, string>>({})
+  const [newNameError, setNewNameError] = useState('')
+  const duplicateError = "That already exists — you can't add the same thing twice."
+  const isDuplicateError = (message: string) => message.includes('already exists') || message.includes("can't add the same thing twice")
+
   return (
     <div>
       <ul className="divide-y divide-slate-100">
         {services.map(s => (
           <li key={s.id} className={cn('px-5 py-2.5', !s.is_active && 'opacity-60')}>
-            <div className="flex items-center gap-2">
-              <input defaultValue={s.name} className={cn(inlineInput, 'flex-1')}
-                     onBlur={e => e.target.value.trim() && e.target.value !== s.name && save('services', s.id, { name: e.target.value.trim() })} />
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <input defaultValue={s.name} className={cn(inlineInput, 'w-full')}
+                       onChange={() => setNameErrors(current => ({ ...current, [s.id]: '' }))}
+                       onBlur={async e => {
+                         const field = e.currentTarget
+                         const name = field.value.trim()
+                         if (!name || name === s.name) {
+                           setNameErrors(current => ({ ...current, [s.id]: '' }))
+                           return
+                         }
+                         if (services.some(other => other.id !== s.id && other.name.trim() === name)) {
+                           setNameErrors(current => ({ ...current, [s.id]: duplicateError }))
+                           field.value = s.name
+                           return
+                         }
+                         setNameErrors(current => ({ ...current, [s.id]: '' }))
+                         const saved = await save('services', s.id, { name }, message => {
+                           if (!isDuplicateError(message)) return false
+                           setNameErrors(current => ({ ...current, [s.id]: message }))
+                           return true
+                         })
+                         if (!saved) field.value = s.name
+                       }} />
+                {nameErrors[s.id] && <p className="mt-1 text-xs text-red-600">{nameErrors[s.id]}</p>}
+              </div>
               <ActiveToggle active={s.is_active} disabled={busy} onChange={() => save('services', s.id, { is_active: !s.is_active })} />
             </div>
-            <input defaultValue={s.description ?? ''} placeholder="Short description shown to clients" className={cn(inlineInput, 'mt-1.5 text-xs text-slate-500')}
-                   onBlur={e => e.target.value !== (s.description ?? '') && save('services', s.id, { description: e.target.value || null })} />
+            <textarea rows={1} defaultValue={s.description ?? ''} placeholder="Short description shown to clients"
+                   className="input mt-1.5 h-auto min-h-8 w-auto min-w-[20ch] max-w-[calc(100%_-_3.5rem)] resize-none overflow-hidden whitespace-pre-wrap break-words py-1 text-xs text-slate-500 [field-sizing:content]"
+                   onBlur={async e => {
+                     const field = e.currentTarget
+                     const description = field.value
+                     if (description !== (s.description ?? '') && !await save('services', s.id, { description: description || null }))
+                       field.value = s.description ?? ''
+                   }} />
           </li>
         ))}
       </ul>
@@ -99,10 +137,24 @@ export function ServicesEditor({ services }: { services: Service[] }) {
       <form className="flex gap-2 border-t border-slate-100 px-5 py-3"
             onSubmit={async e => {
               e.preventDefault()
-              if (await save('services', null, { name: draft.name.trim(), sort_order: services.length + 1 }))
+              const name = draft.name.trim()
+              if (services.some(service => service.name.trim() === name)) {
+                setNewNameError(duplicateError)
+                return
+              }
+              setNewNameError('')
+              if (await save('services', null, { name, sort_order: services.length + 1 }, message => {
+                if (!isDuplicateError(message)) return false
+                setNewNameError(message)
+                return true
+              }))
                 setDraft({ name: '' })
             }}>
-        <input required placeholder="New service" className={cn(inlineInput, 'flex-1')} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+        <div className="min-w-0 flex-1">
+          <input required placeholder="New service" className={cn(inlineInput, 'w-full')} value={draft.name}
+                 onChange={e => { setDraft({ name: e.target.value }); setNewNameError('') }} />
+          {newNameError && <p className="mt-1 text-xs text-red-600">{newNameError}</p>}
+        </div>
         <Button size="sm" loading={busy}><Plus className="h-3.5 w-3.5" /> Add</Button>
       </form>
     </div>

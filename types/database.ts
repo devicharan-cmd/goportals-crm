@@ -155,6 +155,22 @@ export interface Agreement {
   created_at: string
 }
 
+export interface ClientPointOfContact {
+  client_id: string
+  profile_id: string
+  created_at: string
+}
+
+export interface TicketPointOfContact {
+  id: string
+  full_name: string
+  avatar_url: string | null
+  role: StaffRole
+  job_title: string | null
+  email: string
+  phone: string | null
+}
+
 export interface AgreementAcceptance {
   id: string
   client_id: string

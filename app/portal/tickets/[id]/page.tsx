@@ -16,10 +16,10 @@ import { DeleteButton } from '@/components/shared/DeleteButton'
 import { formatDate, formatDateTime, ticketCode } from '@/lib/utils'
 import type { TicketActivity, Ticket, TicketStatus } from '@/types/database'
 import { TicketOverviewCard } from '@/components/tickets/TicketOverviewCard'
-import { TicketHandlingTeam, type TicketHandlingContact } from '@/components/tickets/TicketHandlingTeam'
+import { TicketPointsOfContact } from '@/components/tickets/TicketHandlingTeam'
 import { TaskTable } from '@/components/tasks/TaskTable'
 import { ROLE_LABELS } from '@/lib/constants'
-import type { StaffDirectoryEntry, TaskSummary } from '@/types/database'
+import type { StaffDirectoryEntry, TaskSummary, TicketPointOfContact } from '@/types/database'
 
 export async function generateMetadata(props: { params: Promise<{ id: string }> }) {
   const params = await props.params
@@ -38,7 +38,6 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
     names,
     attachments,
     { data: platforms },
-    { data: handlingTeamRows, error: handlingTeamError },
     { data: assignmentSummary, error: assignmentSummaryError },
     { data: canDeleteTicket, error: canDeleteTicketError },
     { data: clientTasks, error: clientTasksError },
@@ -49,7 +48,6 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
     getPortalNames(me),
     getTicketAttachments(ticketId),
     supabase.from('platforms').select('id, name'),
-    supabase.rpc('client_ticket_handling_team', { p_ticket_id: ticketId }),
     supabase.rpc('client_ticket_assignment_summary', { p_ticket_id: ticketId }),
     supabase.rpc('client_can_delete_ticket', { p_ticket_id: ticketId }),
     supabase.rpc('client_ticket_tasks', { p_task_id: null, p_task_number: null }),
@@ -64,14 +62,16 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
     client: { company_name: string } | null
     ecommerce_account: { account_name: string; platform: { name: string } | null } | null
   }
+  const [{ data: pointsOfContact, error: clientPocError }, linkedClientTasks] = await Promise.all([
+    supabase.rpc('client_ticket_points_of_contact', { p_ticket_id: ticket.id }),
+    addTaskAssigneeHistory(
+      supabase,
+      ((clientTasks ?? []) as TaskSummary[]).filter(task => task.ticket_id === ticketId),
+    ),
+  ])
   const summary = (assignmentSummary as { status: TicketStatus; staff_assignee_ids: string[] }[] | null)?.[0]
   if (!summary) throw new Error('Could not load ticket assignment details')
   const ticketStatus = summary.status
-  const handlingTeam = (handlingTeamRows ?? []) as TicketHandlingContact[]
-  const linkedClientTasks = await addTaskAssigneeHistory(
-    supabase,
-    ((clientTasks ?? []) as TaskSummary[]).filter(task => task.ticket_id === ticketId),
-  )
   const staff = (staffDirectory ?? []) as StaffDirectoryEntry[]
   const taskAssigners: Record<string, TaskAssignerInfo> = Object.fromEntries(staff.map(person => [person.id, {
     name: names[person.id] ?? person.full_name ?? 'GoPortals team',
@@ -182,7 +182,7 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
               ))}
             </dl>
           </Card>
-          <TicketHandlingTeam people={handlingTeam} unavailable={Boolean(handlingTeamError)} />
+          <TicketPointsOfContact people={(pointsOfContact ?? []) as TicketPointOfContact[]} unavailable={Boolean(clientPocError)} />
         </div>
       </div>
     </>

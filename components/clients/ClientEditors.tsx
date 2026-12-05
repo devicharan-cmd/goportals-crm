@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Mail, Plus, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, Mail, Plus, Search, Trash2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Avatar } from '@/components/ui/primitives'
@@ -10,9 +10,9 @@ import { Badge } from '@/components/ui/badges'
 import { Modal } from '@/components/ui/modal'
 import { MarketplacePlatformLabel } from '@/components/shared/Marketplace'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
-import { BILLING_LABELS, SERVICE_STATUS_STYLES } from '@/lib/constants'
+import { BILLING_LABELS, ROLE_LABELS, SERVICE_STATUS_STYLES } from '@/lib/constants'
 import { cn, errorMessage, formatINR } from '@/lib/utils'
-import type { BillingType, ClientServiceStatus, Department, EcommerceAccountStatus, Platform, Service } from '@/types/database'
+import type { AppRole, BillingType, ClientServiceStatus, Department, EcommerceAccountStatus, Platform, Service } from '@/types/database'
 import { useSingleFlight } from '@/components/shared/useSingleFlight'
 
 function useMutation() {
@@ -205,65 +205,216 @@ export function ClientServicesEditor({
 
 // ─── Team (who handles this client, per department) ──────────
 export type ClientTeamRow = { profile_id: string; department_id: string }
+export type ClientPocRow = { profile_id: string }
 
 export function ClientTeamEditor({
-  clientId, rows, people, departments, editableDepartmentIds,
+  clientId, rows, pocs, people, departments, editableDepartmentIds,
 }: {
   clientId: string
   rows: ClientTeamRow[]
-  people: { id: string; name: string; avatarUrl?: string | null; departmentIds: string[] }[]
+  pocs: ClientPocRow[]
+  people: { id: string; name: string; avatarUrl?: string | null; role: AppRole; jobTitle: string | null; departmentIds: string[] }[]
   departments: Department[]
   editableDepartmentIds: string[]   // super admin and manager: all; team lead: none
 }) {
   const { busy, error, run } = useMutation()
+  const { busy: pocBusy, error: pocError, run: runPoc } = useMutation()
   const [dept, setDept] = useState('')
   const [person, setPerson] = useState('')
+  const [pocPickerOpen, setPocPickerOpen] = useState(false)
+  const [pocSearch, setPocSearch] = useState('')
+  const [draftPocIds, setDraftPocIds] = useState<string[]>([])
+  const pocPickerRef = useRef<HTMLDivElement>(null)
   const supabase = createClient()
   const names = Object.fromEntries(people.map(p => [p.id, p.name]))
   const avatars = Object.fromEntries(people.map(p => [p.id, p.avatarUrl ?? null]))
   const deptName = Object.fromEntries(departments.map(d => [d.id, d.name]))
   const editableDepts = departments.filter(d => editableDepartmentIds.includes(d.id))
   const candidates = people.filter(p => dept && p.departmentIds.includes(dept) && !rows.some(r => r.profile_id === p.id && r.department_id === dept))
+  const selectedPocIds = new Set(pocs.map(poc => poc.profile_id))
+  const draftPocIdSet = new Set(draftPocIds)
+  const displayedPocCount = pocPickerOpen ? draftPocIds.length : selectedPocIds.size
+  const selectedPocs = people.filter(p => selectedPocIds.has(p.id))
+  const filteredPocPeople = people.filter(p => `${p.name} ${p.jobTitle ?? ''}`.toLowerCase().includes(pocSearch.trim().toLowerCase()))
+
+  useEffect(() => {
+    if (!pocPickerOpen) return
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !pocPickerRef.current?.contains(event.target)) setPocPickerOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPocPickerOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [pocPickerOpen])
+
+  function togglePocDraft(profileId: string) {
+    setDraftPocIds(current => current.includes(profileId)
+      ? current.filter(id => id !== profileId)
+      : [...current, profileId])
+  }
+
+  async function savePocDraft() {
+    const additions = draftPocIds.filter(id => !selectedPocIds.has(id))
+    const removals = [...selectedPocIds].filter(id => !draftPocIdSet.has(id))
+    if (!additions.length && !removals.length) {
+      setPocPickerOpen(false)
+      return
+    }
+
+    const saved = await runPoc(async () => {
+      if (removals.length) {
+        const { error: deleteError } = await supabase.from('client_pocs').delete()
+          .eq('client_id', clientId).in('profile_id', removals)
+        if (deleteError) return { error: deleteError }
+      }
+      if (additions.length) {
+        const { error: insertError } = await supabase.from('client_pocs').insert(
+          additions.map(profile_id => ({ client_id: clientId, profile_id })),
+        )
+        if (insertError) return { error: insertError }
+      }
+      return { error: null }
+    })
+    if (saved) setPocPickerOpen(false)
+  }
 
   return (
     <div>
-      {rows.length === 0 && <p className="px-5 py-4 text-sm text-slate-400">No one assigned yet.</p>}
-      <ul className="divide-y divide-slate-100">
-        {rows.map(r => (
-          <li key={`${r.profile_id}-${r.department_id}`} className="flex items-center gap-3 px-5 py-2.5">
-            <Avatar name={names[r.profile_id]} src={avatars[r.profile_id]} size="sm" />
-            <span className="flex-1 text-sm font-medium text-slate-800">{names[r.profile_id] ?? '—'}</span>
-            <Badge>{deptName[r.department_id] ?? '—'}</Badge>
-            {editableDepartmentIds.includes(r.department_id) && (
-              <button disabled={busy} aria-label="Remove"
-                      onClick={() => run(() => supabase.from('client_handling_team').delete()
-                        .eq('client_id', clientId).eq('profile_id', r.profile_id).eq('department_id', r.department_id))}
-                      className="rounded p-1 text-slate-300 hover:bg-red-50 hover:text-red-600">
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <ErrorLine error={error} />
       {editableDepts.length > 0 && (
-        <div className="flex flex-wrap gap-2 border-t border-slate-100 px-5 py-3">
+        <div className="flex flex-wrap gap-2 px-5 pt-3 pb-0">
           <SearchableSelect className="form-field h-9 flex-1 py-1.5" searchable searchPlaceholder="Search departments..." value={dept} onChange={e => { setDept(e.target.value); setPerson('') }}>
             <option value="">Department…</option>
             {editableDepts.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </SearchableSelect>
-          <SearchableSelect className="form-field h-9 flex-1 py-1.5" searchable searchPlaceholder="Search people..." value={person} onChange={e => setPerson(e.target.value)} disabled={!dept}>
-            <option value="">{dept && candidates.length === 0 ? 'No one in this department' : 'Person…'}</option>
-            {candidates.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </SearchableSelect>
+          <SearchableSelect className="form-field h-9 flex-1 py-1.5" searchable searchPlaceholder="Search people..." placeholder="Select person…" value={person} onChange={e => setPerson(e.target.value)} disabled={!dept}
+            emptyMessage="No one in this department"
+            options={candidates.map(p => ({
+              value: p.id,
+              text: `${p.name} ${p.jobTitle ?? ''}`.trim(),
+              label: (
+                <span className="flex min-w-0 items-center gap-2">
+                  <Avatar name={p.name} src={p.avatarUrl} role={p.role} size="sm" />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{p.name}</span>
+                    <span className="truncate text-xs font-normal text-slate-500">{ROLE_LABELS[p.role]}</span>
+                  </span>
+                </span>
+              ),
+              selectedLabel: p.name,
+            }))} />
           <Button size="sm" variant="secondary" disabled={!dept || !person} loading={busy}
                   onClick={async () => {
-                    if (await run(() => supabase.from('client_handling_team').insert({ client_id: clientId, profile_id: person, department_id: dept }))) setPerson('')
+                    if (await run(() => supabase.from('client_handling_team').insert({ client_id: clientId, profile_id: person, department_id: dept }))) {
+                      setDept('')
+                      setPerson('')
+                    }
                   }}>
             <Plus className="h-3.5 w-3.5" /> Assign
           </Button>
         </div>
       )}
+      <ErrorLine error={error} />
+      {rows.length > 0 ? (
+        <ul className="mx-5 mb-3 mt-2 divide-y divide-slate-100 rounded-lg border border-slate-100">
+          {rows.map(r => (
+            <li key={`${r.profile_id}-${r.department_id}`} className="flex items-center gap-2 px-3 py-2">
+              <Avatar name={names[r.profile_id]} src={avatars[r.profile_id]} size="sm" />
+              <span className="flex-1 text-sm font-medium text-slate-800">{names[r.profile_id] ?? '—'}</span>
+              <Badge>{deptName[r.department_id] ?? '—'}</Badge>
+              {editableDepartmentIds.includes(r.department_id) && (
+                <button disabled={busy} aria-label="Remove"
+                        onClick={() => run(() => supabase.from('client_handling_team').delete()
+                          .eq('client_id', clientId).eq('profile_id', r.profile_id).eq('department_id', r.department_id))}
+                        className="rounded p-1 text-slate-300 hover:bg-red-50 hover:text-red-600">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mx-5 mb-3 mt-2 flex min-h-12 items-center rounded-lg border border-slate-100 px-3 text-sm text-slate-400">No one assigned yet.</p>}
+      <section className="border-t border-slate-100 px-5 py-4">
+        <div className="mb-3">
+          <h3 className="text-sm font-semibold text-slate-900">Client points of contact</h3>
+          <p className="mt-0.5 text-xs text-slate-500">Select the GoPortals contacts who will be shown to this client.</p>
+        </div>
+        <div ref={pocPickerRef} className="relative w-full max-w-md sm:w-[65%]">
+          <button id={`client-pocs-${clientId}`} type="button" aria-expanded={pocPickerOpen} aria-haspopup="true" disabled={!editableDepts.length || pocBusy}
+                  onClick={() => {
+                    if (pocPickerOpen) setPocPickerOpen(false)
+                    else {
+                      setDraftPocIds(pocs.map(poc => poc.profile_id))
+                      setPocPickerOpen(true)
+                    }
+                  }}
+                  className="form-field flex h-9 w-full items-center justify-between gap-2 py-1.5 text-left text-sm disabled:opacity-60">
+            <span className="truncate">{displayedPocCount ? `${displayedPocCount} contact${displayedPocCount === 1 ? '' : 's'} selected` : 'Select POCs…'}</span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+          </button>
+          {pocPickerOpen && editableDepts.length > 0 && (
+            <div role="group" aria-label="Select client points of contact"
+                 className="absolute left-0 right-0 top-full z-30 mt-1 flex max-h-80 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+              <div className="relative mb-2 shrink-0">
+                <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input autoFocus className="form-field dropdown-search-input search-input-with-icon h-9 w-full rounded-lg text-sm focus:ring-0"
+                       placeholder="Search staff…" aria-label="Search staff" value={pocSearch} onChange={e => setPocSearch(e.target.value)} />
+              </div>
+              <div role="listbox" aria-label="Available points of contact" aria-multiselectable="true"
+                   className="min-h-0 max-h-52 flex-1 space-y-1 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {filteredPocPeople.length ? filteredPocPeople.map(p => {
+                  const checked = draftPocIdSet.has(p.id)
+                  return (
+                    <button key={p.id} type="button" role="option" aria-selected={checked} disabled={pocBusy}
+                            onClick={() => togglePocDraft(p.id)}
+                            className={cn('flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left',
+                              checked ? 'bg-[#EAF4F8] hover:bg-[#EAF4F8]' : 'hover:bg-slate-50',
+                              'disabled:cursor-wait disabled:opacity-60')}>
+                      <span aria-hidden="true" className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border',
+                        checked ? 'border-[#045E80] bg-[#045E80]' : 'border-slate-400 bg-white')}>
+                        {checked && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />}
+                      </span>
+                      <Avatar name={p.name} src={p.avatarUrl} role={p.role} size="sm" />
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{p.name}</span>
+                      {p.jobTitle && <span className="max-w-[40%] shrink-0 truncate text-xs text-slate-500">{p.jobTitle}</span>}
+                      {checked && <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[#045E80]" />}
+                    </button>
+                  )
+                }) : <p className="px-3 py-2 text-sm text-slate-500">No active staff found.</p>}
+              </div>
+              <div className="mt-2 flex shrink-0 justify-end gap-2 border-t border-slate-100 pt-2">
+                <Button size="sm" variant="secondary" disabled={pocBusy} onClick={() => {
+                  setDraftPocIds(pocs.map(poc => poc.profile_id))
+                  setPocPickerOpen(false)
+                }}>Cancel</Button>
+                <Button size="sm" variant="primary" loading={pocBusy} disabled={pocBusy} onClick={() => void savePocDraft()}>Save</Button>
+              </div>
+            </div>
+          )}
+        </div>
+        <ErrorLine error={pocError} />
+        {selectedPocs.length ? (
+          <ul className="mt-2 min-h-12 divide-y divide-slate-100 rounded-lg border border-slate-100">
+            {selectedPocs.map(p => (
+              <li key={p.id} className="flex items-center gap-2 px-3 py-2">
+                <Avatar name={p.name} src={p.avatarUrl} role={p.role} size="sm" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{p.name}</span>
+                {p.jobTitle && <span className="max-w-[40%] truncate text-xs text-slate-500">{p.jobTitle}</span>}
+                {editableDepts.length > 0 && <button type="button" aria-label={`Remove ${p.name} as a point of contact`} disabled={pocBusy}
+                  onClick={() => {
+                    setDraftPocIds(pocs.map(poc => poc.profile_id).filter(id => id !== p.id))
+                    setPocPickerOpen(true)
+                  }} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"><X className="h-4 w-4" /></button>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="mt-2 flex min-h-12 items-center rounded-lg border border-slate-100 px-3 text-xs text-slate-400">No points of contact selected yet.</p>}
+      </section>
     </div>
   )
 }

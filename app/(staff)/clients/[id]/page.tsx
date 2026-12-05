@@ -12,7 +12,7 @@ import { ClientFormModal } from '@/components/clients/ClientFormModal'
 import { HealthBar } from '@/components/clients/HealthBar'
 import {
   ApprovalActions, EcommerceAccountsEditor, ClientServicesEditor, ClientStatusSelect, ClientTeamEditor, InviteLoginButton,
-  type EcommerceAccountRow, type ClientServiceRow, type ClientTeamRow,
+  type EcommerceAccountRow, type ClientServiceRow, type ClientTeamRow, type ClientPocRow,
 } from '@/components/clients/ClientEditors'
 import { DeleteButton } from '@/components/shared/DeleteButton'
 import { CompanyAvatar } from '@/components/ui/primitives'
@@ -33,7 +33,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
   const tasksPromise = supabase.from('tasks').select(TASK_SUMMARY_SELECT)
     .eq('client_id', id).order('status').order('due_date', { nullsFirst: false }).limit(100)
   const [
-    { data: clientData }, { data: internalData }, { data: accounts }, { data: services }, { data: team },
+    { data: clientData }, { data: internalData }, { data: accounts }, { data: services }, { data: team }, { data: pocs },
     taskResult, { data: acceptances }, lookups, clientImageUrls,
   ] = await Promise.all([
     clientPromise,
@@ -41,6 +41,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
     supabase.from('ecommerce_accounts').select('id, platform_id, account_name, seller_id, status').eq('client_id', id).order('created_at'),
     supabase.from('client_services').select('id, service_id, custom_name, status, ecommerce_account_id, agreed_price, currency, billing_type').eq('client_id', id).order('created_at'),
     supabase.from('client_handling_team').select('profile_id, department_id').eq('client_id', id),
+    supabase.from('client_pocs').select('profile_id').eq('client_id', id).order('created_at'),
     tasksPromise,
     supabase.from('agreement_acceptances').select('accepted_at, agreement:agreements(version)').eq('client_id', id).order('accepted_at', { ascending: false }),
     getTicketDetailLookups(),
@@ -63,6 +64,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
   const isManager = ['super_admin', 'manager'].includes(me.role)
   const isSuperAdmin = me.role === 'super_admin'
   const teamRows = (team ?? []) as ClientTeamRow[]
+  const pocRows = (pocs ?? []) as ClientPocRow[]
   const canEdit = isSuperAdmin
   const openTasks = allTasks.filter(t => !TASK_TERMINAL_STATUSES.includes(t.status))
   const doneTasks = allTasks.filter(t => TASK_TERMINAL_STATUSES.includes(t.status))
@@ -72,6 +74,8 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
     id: p.id,
     name: p.full_name || p.email,
     avatarUrl: p.avatar_url,
+    role: p.role,
+    jobTitle: p.job_title,
     departmentIds: lookups.departmentMembers.filter(m => m.profile_id === p.id).map(m => m.department_id),
   }))
 
@@ -129,8 +133,9 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
         )}
 
         <div className="grid gap-4 lg:grid-cols-2">
+          <div className="contents lg:flex lg:flex-col lg:gap-4">
           {internal && (
-            <Card>
+            <Card className="order-1 overflow-hidden">
               <CardHeader title="Account (internal)" />
               <div className="px-5 pt-4">
                 <HealthBar score={internal.health_score} />
@@ -151,26 +156,30 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
             </Card>
           )}
 
-          <Card>
+          <Card className="order-3">
+            <CardHeader title="E-commerce accounts" description="A client can have several accounts on the same platform" />
+            <EcommerceAccountsEditor clientId={client.id} rows={(accounts ?? []) as EcommerceAccountRow[]} platforms={lookups.platforms} editable={canEdit} />
+          </Card>
+          </div>
+
+          <div className="contents lg:flex lg:flex-col lg:gap-4">
+          <Card className="order-2">
             <CardHeader title="Team" description="Who handles this brand" />
             <ClientTeamEditor
               clientId={client.id}
               rows={teamRows}
+              pocs={pocRows}
               people={staffWithDepts}
               departments={lookups.departments}
               editableDepartmentIds={isManager ? lookups.departments.map(d => d.id) : []}
             />
           </Card>
 
-          <Card>
-            <CardHeader title="E-commerce accounts" description="A client can have several accounts on the same platform" />
-            <EcommerceAccountsEditor clientId={client.id} rows={(accounts ?? []) as EcommerceAccountRow[]} platforms={lookups.platforms} editable={canEdit} />
-          </Card>
-
-          <Card>
+          <Card className="order-4">
             <CardHeader title="Services & pricing" description="Price is fixed here and won't change if the service's default price changes later" />
             <ClientServicesEditor clientId={client.id} rows={(services ?? []) as ClientServiceRow[]} services={lookups.services} accounts={(accounts ?? []) as EcommerceAccountRow[]} editable={canEdit} />
           </Card>
+          </div>
 
           <Card className="lg:col-span-2">
             <CardHeader title="Account" />

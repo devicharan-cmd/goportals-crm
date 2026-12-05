@@ -1,126 +1,67 @@
-# GoPortals Agency CRM
+# GoPortals CRM
 
-Internal CRM for an e-commerce marketplace agency: brands ("clients") selling on
-Amazon/Flipkart/Myntra/Blinkit/Meesho/Nykaa, staff task management, a client-facing
-ticketing portal, team workload, and reports.
+Internal CRM for an e-commerce agency and its client portal. Clients submit tickets; staff create and assign tasks to handle the work. The app uses Supabase for authentication, Postgres, and file storage.
 
 ## Stack
-- **Next.js 14** (App Router) + React 18 + TypeScript
-- **Supabase** (Postgres + Auth) — roles and visibility enforced by RLS + DB triggers, not app code
-- **Tailwind CSS** — hand-written components in `components/ui/` (Radix/shadcn deps are installed but unused)
-- `date-fns`, `lucide-react`, `resend` (email)
 
-No test suite. `next.config.mjs` ignores build/type errors, so a passing `npm run build`
-does **not** mean types are correct — run `npx tsc --noEmit` to check.
+- Next.js 15 App Router, React 18, TypeScript, Tailwind CSS 4
+- Supabase Auth, Postgres, and Storage; database RLS, triggers, and RPCs enforce access and workflow rules
+- `@dnd-kit` for task boards, `date-fns`, `lucide-react`, Recharts, and Resend
 
----
+Install dependencies and start the development server:
 
-## Setup
-
-### 1. Install dependencies
 ```bash
 npm install
-```
-
-### 2. Create a Supabase project
-[supabase.com](https://supabase.com) → New project → wait for provisioning.
-
-### 3. Run the database migrations
-In Supabase Dashboard → **SQL Editor**, run every file in `supabase/migrations/`
-**in order** (001 through the highest-numbered file) — each one is a separate query.
-Business rules (role checks, status transitions, auto-progress, notifications) live in
-DB triggers and RPCs, not in the app — don't skip migrations.
-
-### 4. Set environment variables
-```bash
-cp .env.local.example .env.local
-```
-Fill in from Supabase → Settings → API:
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` (service role — server-only, never expose to the client)
-
-Also set `RESEND_API_KEY` (transactional email) and `NEXT_PUBLIC_APP_URL`.
-
-### 5. Create your first staff user
-Sign up through the app, then in SQL Editor promote that profile:
-```sql
-update profiles set role = 'super_admin', status = 'active' where email = 'you@example.com';
-```
-From there, invite the rest of the team via **Admin → Users** in the app.
-
-### 6. Start the dev server
-```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000)
 
----
+Open [http://localhost:3000](http://localhost:3000).
 
-## Roles & routing
-Everyone signs in through the same `/login`. `middleware.ts` + `lib/auth.ts` route by
-`profiles.role`:
+Available validation commands include `npm run lint`, `npm run test`, `npm run test:e2e`, and `npx tsc --noEmit`. The production build configuration ignores type and lint errors, so a successful `npm run build` alone does not verify them.
 
-| Role | Access |
-|---|---|
-| `super_admin` / `manager` | Everything under `/dashboard`, `/clients`, `/tasks`, `/tickets`, `/team`, `/reports`, `/admin` — company-wide |
-| `team_lead` | Same staff routes, scoped to their department(s) |
-| `employee` | Same staff routes, scoped to their own assigned work |
-| `client` | `/portal` only — their own brand's tickets, nothing internal |
+## Supabase setup
 
-A brand rep signs up, lands in `/onboarding` until they accept the agreement, then
-`/pending` until a Super Admin approves them (`/admin/approvals`).
+1. Create a Supabase project.
+2. Configure the environment variables below.
+3. Apply the production migrations from `supabase/migrations/` in order, after checking the target database’s existing migration state. Skip development/seed migrations. Do not blindly replay the full folder on an existing database. Deploying the app does not apply SQL migrations.
+4. Self-signup is disabled. Bootstrap the first Super Admin through the project’s Supabase administration process; after that, invite staff and clients through the app’s Users & invites flow. Roles come from `profiles`, not user metadata.
 
-## Tasks vs. tickets
-These are two separate tables, not the same thing with different names:
-- **Tasks** (`/tasks`) — internal work items staff create and assign to each other.
-- **Tickets** (`/tickets`, and `/portal/tickets` for clients) — requests raised by a
-  client (or on their behalf), with their own status lifecycle and a review/close flow.
+The migration history in this checkout currently reaches migration 253. Migration 253 adds client point-of-contact selection and must be applied manually before that feature can persist; its application to the live database has not been confirmed.
 
-A ticket can spawn one or more tasks ("Create a task from this" on the ticket page) —
-each linked task shows a "From ticket" reference back to it, and the ticket shows every
-task that came from it.
+Set these values in `.env.local` (copy `.env.local.example` first):
 
----
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` — server-only; never expose it in browser code
+- `RESEND_API_KEY` — for email notifications
+- `NEXT_PUBLIC_APP_URL` — application URL used in links; optional `CRON_SECRET` protects scheduled calls to `/api/notify`
 
-## Project structure
-```
-middleware.ts                  Auth + role-based routing
-lib/auth.ts                    requireStaff/requireManager/... — role guards for pages
-lib/supabase/{client,server}.ts  Supabase clients (browser / server components)
-lib/queries.ts                 Shared server-side queries (staff lookups, list selects)
-lib/utils.ts                   cn, formatDate, dueState, capacityColor, ...
-types/database.ts              Row types + enums for schema v2 (keep in sync with SQL)
+## Roles and work items
 
-app/(auth)/                    login, signup, forgot-password
-app/onboarding/, app/pending/  Client signup → agreement → approval gate
-app/(staff)/
-  dashboard/                   Role-specific overview (manager / team_lead / employee)
-  clients/                     Brand list + detail
-  tasks/                       Internal task list, board, detail, new
-  tickets/                     Client ticket list, detail, new (staff-facing)
-  urgent/                      Unassigned urgent pool
-  team/                        Workload, team_lead's department view
-  reports/                     Performance reports
-  admin/                       Users (Manager-accessible); approvals, agreement, settings (Super Admin-only)
-app/portal/                    Client-facing: dashboard, tickets, profile, services
-app/api/                       Admin invite, agreement accept, notify
+The application roles are `super_admin`, `manager`, `team_lead`, `employee`, and `client`. Super Admins and Managers have broad staff access; Team Leads have team-scoped management access; Employees use the task and urgent-work views; Clients use `/portal` for their own company.
 
-components/
-  tasks/, tickets/             Forms, tables, detail-page widgets for each
-  team/, clients/, admin/      Role-specific widgets
-  portal/                      Client portal components
-  ui/                          Hand-written primitives (button, badges, modal, cards)
+Employees do not have the staff Tickets tab or full staff ticket-detail page. Task screens may show client identity and limited ticket context only when the relevant rows are returned by RLS. A task assignment alone does not grant access to the linked ticket row.
 
-supabase/migrations/           Full schema history, numbered — run in order
+- **Tickets** are client requests. Clients raise work through New ticket; the separate client task-request flow is removed.
+- **Tasks** are staff work items, either linked to a ticket or standalone. Staff assign people to tasks. A ticket’s “Assigned” status is not a person assignment; it reflects its linked-task workflow.
+- Staff and client task boards use the same `TaskBoard` component, with different role controls. The client task filter toolbar hides the Department filter.
+- Service and Department are separate task fields. The Services master-data page does not store department mappings or default billing values. Per-client service price and billing type are managed on the client profile and shown under the client’s My services page.
+- Client points of contact are selected separately from the department handling team. Selection does not grant access to client profiles, tickets, or tasks; a client-facing POC display is not yet implemented.
+
+For the full role matrix, workflow details, database rules, and current UI follow-ups, see [PROJECT_REFERENCE.md](PROJECT_REFERENCE.md). Repository conventions and development guidance are in [AGENTS.md](AGENTS.md).
+
+## Main folders
+
+```text
+app/(staff)/          Staff pages
+app/portal/           Client portal pages
+app/api/              Server API routes
+components/           Shared UI and feature components
+lib/                  Auth, Supabase, queries, and utilities
+types/database.ts     Database row and enum types
+supabase/migrations/  Numbered database schema and workflow changes
 ```
 
----
+## Deployment
 
-## Deploy
-Deployed on Vercel: `https://agency-crm-gilt-sigma.vercel.app`.
-
-```bash
-npx vercel --prod
-```
-Set the env vars from step 4 above in Vercel → Project → Settings → Environment Variables.
+The production app is deployed on Vercel at [agency-crm-gilt-sigma.vercel.app](https://agency-crm-gilt-sigma.vercel.app). Configure the environment variables in the Vercel project, then deploy the app separately from applying any database migrations.

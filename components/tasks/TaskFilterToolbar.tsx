@@ -25,7 +25,7 @@ export function TaskFilterToolbar({
   clients = [], client = '', onClientChange, showClientFilter = false,
   people = [], assignee = '', onAssigneeChange, showAssigneeFilter = false,
   assigners = [], assignedBy = '', onAssignedByChange, showAssignedByFilter = false,
-  departments, department, onDepartmentChange, due, dateBy = 'due', onDateByChange, onDueChange, onDateFilterApply, onDateFilterClear,
+  departments, department, onDepartmentChange, showDepartmentFilter = true, due, dateBy = 'due', onDateByChange, onDueChange, onDateFilterApply, onDateFilterClear,
   searchInput, onSearchInput, onSearch, filtered, onClearFilters, action,
 }: {
   scope: 'mine' | 'assigned' | 'all'
@@ -53,6 +53,7 @@ export function TaskFilterToolbar({
   departments: Option[]
   department: string
   onDepartmentChange: (department: string) => void
+  showDepartmentFilter?: boolean
   due: string
   onDueChange: (due: string) => void
   dateBy?: 'due' | 'assigned' | 'completed'
@@ -366,7 +367,7 @@ export function TaskFilterToolbar({
               />
             </div>
           )}
-          <div className="inline-block w-fit">
+          {showDepartmentFilter && <div className="inline-block w-fit">
             <SearchableSelect
               id="task-department-filter"
               compactOptions
@@ -383,7 +384,7 @@ export function TaskFilterToolbar({
               <option value="">All departments</option>
               {departments.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </SearchableSelect>
-          </div>
+          </div>}
           <div className="inline-block w-fit">
             <div className="relative z-40" ref={calendarRef}>
               <button

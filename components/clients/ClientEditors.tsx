@@ -164,7 +164,7 @@ export function ClientServicesEditor({
       {editable && (
         <div className="space-y-2 border-t border-slate-100 px-5 py-3">
           <div className="flex flex-wrap gap-2">
-            <SearchableSelect className="form-field h-9 flex-1 py-1.5" searchable searchPlaceholder="Search services..." value={adding} onChange={e => setAdding(e.target.value)}>
+            <SearchableSelect dropdownWidth={320} className="form-field h-9 flex-1 py-1.5" searchable searchPlaceholder="Search services..." value={adding} onChange={e => setAdding(e.target.value)}>
               <option value="">Service…</option>
               {services.filter(s => s.is_active).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </SearchableSelect>

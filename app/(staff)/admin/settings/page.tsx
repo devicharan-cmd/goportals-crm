@@ -14,7 +14,7 @@ export default async function SettingsPage() {
   const [profile, platformsResult, servicesResult, departmentsResult] = await Promise.all([
     profilePromise,
     supabase.from('platforms').select('id, name, category, is_active, sort_order').order('sort_order'),
-    supabase.from('services').select('id, name, description, department_id, is_active, sort_order, default_price, default_billing_type').order('sort_order'),
+    supabase.from('services').select('id, name, description, is_active, sort_order').order('sort_order'),
     supabase.from('departments').select('id, name, slug, sort_order').order('sort_order'),
   ])
   void profile
@@ -33,8 +33,8 @@ export default async function SettingsPage() {
         </Card>
         <div className="space-y-6">
           <Card className="overflow-hidden">
-            <CardHeader title="Services" description="What clients can request. The department decides which managers see new requests." />
-            <ServicesEditor services={services} departments={departments} />
+            <CardHeader title="Services" description="What clients can request." />
+            <ServicesEditor services={services} />
           </Card>
           <Card className="overflow-hidden">
             <CardHeader title="Departments" />

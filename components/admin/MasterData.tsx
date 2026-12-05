@@ -77,9 +77,9 @@ export function PlatformsEditor({ platforms }: { platforms: Platform[] }) {
   )
 }
 
-export function ServicesEditor({ services, departments }: { services: Service[]; departments: Department[] }) {
+export function ServicesEditor({ services }: { services: Service[] }) {
   const { save, error, busy } = useSave()
-  const [draft, setDraft] = useState({ name: '', department_id: '' })
+  const [draft, setDraft] = useState({ name: '' })
   return (
     <div>
       <ul className="divide-y divide-slate-100">
@@ -88,26 +88,10 @@ export function ServicesEditor({ services, departments }: { services: Service[];
             <div className="flex items-center gap-2">
               <input defaultValue={s.name} className={cn(inlineInput, 'flex-1')}
                      onBlur={e => e.target.value.trim() && e.target.value !== s.name && save('services', s.id, { name: e.target.value.trim() })} />
-              <SearchableSelect id={`service-department-${s.id}`} defaultValue={s.department_id ?? ''} className={cn(inlineInput, '!w-64')} onChange={e => save('services', s.id, { department_id: e.target.value || null })}>
-                <option value="">No department</option>
-                {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </SearchableSelect>
               <ActiveToggle active={s.is_active} disabled={busy} onChange={() => save('services', s.id, { is_active: !s.is_active })} />
             </div>
             <input defaultValue={s.description ?? ''} placeholder="Short description shown to clients" className={cn(inlineInput, 'mt-1.5 text-xs text-slate-500')}
                    onBlur={e => e.target.value !== (s.description ?? '') && save('services', s.id, { description: e.target.value || null })} />
-            <div className="mt-1.5 flex items-center gap-2">
-              <input defaultValue={s.default_price ?? ''} type="number" min="0" placeholder="Default price ₹" className={cn(inlineInput, 'w-32')}
-                     onBlur={e => save('services', s.id, { default_price: e.target.value ? Number(e.target.value) : null })} />
-              <SearchableSelect id={`service-billing-${s.id}`} defaultValue={s.default_billing_type ?? ''} className={cn(inlineInput, 'w-28')}
-                      onChange={e => save('services', s.id, { default_billing_type: e.target.value || null })}>
-                <option value="">Billing…</option>
-                <option value="monthly">Monthly</option>
-                <option value="one_time">One-time</option>
-                <option value="per_task">Per task</option>
-              </SearchableSelect>
-              <span className="text-xs text-slate-400">Managers set the actual price per client; this is just the default.</span>
-            </div>
           </li>
         ))}
       </ul>
@@ -115,14 +99,10 @@ export function ServicesEditor({ services, departments }: { services: Service[];
       <form className="flex gap-2 border-t border-slate-100 px-5 py-3"
             onSubmit={async e => {
               e.preventDefault()
-              if (await save('services', null, { name: draft.name.trim(), department_id: draft.department_id || null, sort_order: services.length + 1 }))
-                setDraft({ name: '', department_id: '' })
+              if (await save('services', null, { name: draft.name.trim(), sort_order: services.length + 1 }))
+                setDraft({ name: '' })
             }}>
         <input required placeholder="New service" className={cn(inlineInput, 'flex-1')} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
-        <SearchableSelect id="new-service-department" className={cn(inlineInput, '!w-64')} value={draft.department_id} onChange={e => setDraft({ ...draft, department_id: e.target.value })}>
-          <option value="">Select department</option>
-          {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-        </SearchableSelect>
         <Button size="sm" loading={busy}><Plus className="h-3.5 w-3.5" /> Add</Button>
       </form>
     </div>

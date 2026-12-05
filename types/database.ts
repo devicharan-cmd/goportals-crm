@@ -71,11 +71,8 @@ export interface Service {
   id: string
   name: string
   description: string | null
-  department_id: string | null
   is_active: boolean
   sort_order: number
-  default_price: number | null
-  default_billing_type: BillingType | null
 }
 
 export interface Client {

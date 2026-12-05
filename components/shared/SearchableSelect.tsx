@@ -48,6 +48,7 @@ export function SearchableSelect({
   id,
   options: richOptions,
   dropdownMinWidth,
+  dropdownWidth,
   dropdownMaxHeight = 320,
   dropdownHeading,
   dropdownHeadingDivider = false,
@@ -78,6 +79,8 @@ export function SearchableSelect({
   id?: string
   options?: RichSelectOption[]
   dropdownMinWidth?: number
+  /** Optional fixed menu width; useful when the control itself is wider than its options. */
+  dropdownWidth?: number
   dropdownMaxHeight?: number
   dropdownHeading?: string
   dropdownHeadingDivider?: boolean
@@ -153,7 +156,8 @@ export function SearchableSelect({
       const buttonRect = button.getBoundingClientRect()
       const boundsTop = Math.max(8, dialogRect?.top ?? 0) + 8
       const boundsBottom = Math.min(window.innerHeight - 8, dialogRect?.bottom ?? window.innerHeight) - 8
-      const width = Math.min(Math.max(buttonRect.width, dropdownMinWidth ?? 0), window.innerWidth - 16)
+      const preferredWidth = dropdownWidth ?? Math.max(buttonRect.width, dropdownMinWidth ?? 0)
+      const width = Math.min(preferredWidth, window.innerWidth - 16)
       const left = Math.min(Math.max(buttonRect.left, 8), window.innerWidth - width - 8)
       const availableBelow = Math.max(0, boundsBottom - buttonRect.bottom - 8)
       const availableAbove = Math.max(0, buttonRect.top - boundsTop - 8)
@@ -173,7 +177,7 @@ export function SearchableSelect({
       window.removeEventListener('resize', schedulePosition)
       window.removeEventListener('scroll', schedulePosition, true)
     }
-  }, [dropdownMaxHeight, dropdownMinWidth, open, searchable])
+  }, [dropdownMaxHeight, dropdownMinWidth, dropdownWidth, open, searchable])
 
   useLayoutEffect(() => {
     if (!open || !position || position.openBelow) return

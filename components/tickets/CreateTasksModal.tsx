@@ -595,9 +595,7 @@ export function CreateTasksModal({
                   <span className="form-field-label text-sm">Service</span>
                   <SearchableSelect className="form-field h-9 rounded-xl text-sm" value={r.service_id} disabled={!!createdTaskIds}
                           onChange={e => {
-                            const serviceId = e.target.value
-                            const service = services.find(item => item.id === serviceId)
-                            update(i, { service_id: serviceId, ...(service?.department_id ? { department_id: service.department_id } : {}) })
+                            update(i, { service_id: e.target.value })
                           }}>
                     <option value="">—</option>
                     {services.filter(service => service.is_active || service.id === r.service_id).map(service => (

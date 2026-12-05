@@ -8,7 +8,7 @@ function showToast(message: string, tone: ToastTone) {
   const success = tone === 'success'
   return toast.custom(t => (
     <div
-      className={`flex w-[min(calc(100vw-24px),27rem)] items-start gap-3 rounded-xl border px-3.5 py-3 shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)] transition-all duration-200 ease-out ${
+      className={`inline-flex w-fit max-w-[min(calc(100vw-24px),27rem)] items-start gap-3 rounded-xl border px-3.5 py-3 shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)] transition-all duration-200 ease-out ${
         success
           ? 'border-[#CFE39A] bg-[#F7FBEF] text-[#4D6519]'
           : 'border-red-200 bg-red-50 text-red-800'

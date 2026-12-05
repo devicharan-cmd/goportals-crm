@@ -1,19 +1,16 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Plus } from 'lucide-react'
 import { TaskBoard } from '@/components/tasks/TaskBoard'
 import { EmptyTaskBoard } from '@/components/tasks/TaskSearch'
 import { TaskTable } from '@/components/tasks/TaskTable'
 import { TaskFilterToolbar } from '@/components/tasks/TaskFilterToolbar'
 import { Card } from '@/components/ui/primitives'
-import { ButtonLink } from '@/components/ui/button'
 import { parseTaskCode } from '@/lib/utils'
 import type { AssigneeOption, TaskAssignerInfo } from '@/lib/queries'
 import type { TaskSummary } from '@/types/database'
 
 type StaffOption = AssigneeOption & { role?: string }
-type FilterOption = { value: string; label: string }
 
 export function PortalTaskList({
   tasks, names, meId, people, taskAssigners,
@@ -29,19 +26,15 @@ export function PortalTaskList({
   const [status, setStatus] = useState('all')
   const [assignee, setAssignee] = useState('')
   const [assignedBy, setAssignedBy] = useState('')
-  const [department, setDepartment] = useState('')
   const [due, setDue] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
 
   const myTasks = useMemo(
-    () => tasks.filter(task => task.assignee_id === meId || task.created_by === meId),
+    () => tasks.filter(task => task.assignee_id === meId),
     [meId, tasks],
   )
   const assignedByMeTasks = useMemo(() => tasks.filter(task => task.assigned_by === meId), [meId, tasks])
-  const departments = useMemo<FilterOption[]>(() => Array.from(new Set(
-    tasks.flatMap(task => task.department?.name ? [task.department.name] : []),
-  )).sort((a, b) => a.localeCompare(b)).map(name => ({ value: name, label: name })), [tasks])
   const visibleTasks = useMemo(() => {
     const availableTasks = scope === 'mine' ? myTasks : scope === 'assigned' ? assignedByMeTasks : tasks
     const taskNumber = parseTaskCode(search)
@@ -52,20 +45,18 @@ export function PortalTaskList({
       if (view === 'list' && status !== 'all' && status !== 'active' && task.status !== status) return false
       if (assignee && task.assignee_id !== assignee) return false
       if (assignedBy && task.assigned_by !== assignedBy) return false
-      if (department && task.department?.name !== department) return false
       if (due && task.due_date !== due) return false
       if (taskNumber !== null && task.task_number !== taskNumber) return false
       if (query && taskNumber === null && !task.title.toLowerCase().includes(query)) return false
       return true
     })
-  }, [assignee, assignedBy, assignedByMeTasks, department, due, myTasks, search, scope, status, tasks, view])
+  }, [assignee, assignedBy, assignedByMeTasks, due, myTasks, search, scope, status, tasks, view])
 
-  const filtered = Boolean(searchInput.trim() || status !== 'all' || assignee || assignedBy || department || due)
+  const filtered = Boolean(searchInput.trim() || status !== 'all' || assignee || assignedBy || due)
   function clearFilters() {
     setStatus('all')
     setAssignee('')
     setAssignedBy('')
-    setDepartment('')
     setDue('')
     setSearchInput('')
     setSearch('')
@@ -103,9 +94,6 @@ export function PortalTaskList({
         assignedBy={assignedBy}
         onAssignedByChange={setAssignedBy}
         showAssignedByFilter
-        departments={departments}
-        department={department}
-        onDepartmentChange={setDepartment}
         due={due}
         onDueChange={setDue}
         searchInput={searchInput}
@@ -113,7 +101,10 @@ export function PortalTaskList({
         onSearch={setSearch}
         filtered={filtered}
         onClearFilters={clearFilters}
-        action={<ButtonLink href="/portal/tasks/new" size="sm"><Plus className="h-3.5 w-3.5" /> New request</ButtonLink>}
+        showDepartmentFilter={false}
+        departments={[]}
+        department=""
+        onDepartmentChange={() => undefined}
       />
 
       {view === 'board' ? (

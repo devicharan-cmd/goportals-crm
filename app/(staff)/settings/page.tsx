@@ -6,15 +6,18 @@ import type { Department, Profile } from '@/types/database'
 export const metadata = { title: 'Settings' }
 
 export default async function SettingsPage() {
-  // Start the server client setup alongside the staff guard; the three
-  // settings reads still begin only after the authenticated profile is known.
-  const mePromise = requireStaff()
   const supabasePromise = createClient()
+  // This RLS-protected lookup does not depend on the current profile. Start
+  // it while the staff guard loads the profile instead of serializing them.
+  const deptsPromise = supabasePromise.then(supabase =>
+    supabase.from('departments').select('id, name, slug, sort_order').order('sort_order')
+  )
+  const mePromise = requireStaff()
   const [me, supabase] = await Promise.all([mePromise, supabasePromise])
 
   const [addressRes, deptsRes, deptMembersRes] = await Promise.all([
     supabase.from('staff_profile_details').select('current_address, permanent_address').eq('profile_id', me.id).maybeSingle(),
-    supabase.from('departments').select('id, name, slug, sort_order').order('sort_order'),
+    deptsPromise,
     supabase.from('department_members').select('department_id').eq('profile_id', me.id),
   ])
 

@@ -16,14 +16,20 @@ export function ProfileImageControl({
 }) {
   return (
     <div className="relative inline-flex">
-      <div className={cn('relative overflow-hidden', className)}>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onClick}
+        aria-label={label}
+        className={cn('relative overflow-hidden disabled:cursor-wait', className)}
+      >
         {children}
         {busy && (
-          <span className="absolute inset-0 flex items-center justify-center bg-slate-900/50">
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-900/50">
             <Loader2 className="h-5 w-5 animate-spin text-white sm:h-6 sm:w-6" />
           </span>
         )}
-      </div>
+      </button>
       <button
         type="button"
         disabled={busy}

@@ -1,5 +1,5 @@
 // Branded HTML shared by transactional emails sent via Resend
-// (app/api/notify/route.ts: overdue/renewal alerts).
+// (app/api/notify/route.ts: contract-renewal alerts).
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://agency-crm-gilt-sigma.vercel.app'
 
 export function brandedEmailHtml(title: string, lines: string[], href: string, cta: string, tone = '#045E80') {

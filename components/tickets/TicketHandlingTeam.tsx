@@ -56,7 +56,6 @@ export function TicketPointsOfContact({ people, unavailable = false }: { people:
               <Avatar name={person.full_name || 'Staff member'} src={person.avatar_url} role={person.role} size="md" />
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="break-words text-sm font-medium text-slate-800">{person.full_name || 'Staff member'}</p>
-                <p className="text-xs text-slate-500">{ROLE_LABELS[person.role]}</p>
                 {person.job_title && <p className="text-xs text-slate-500">{person.job_title}</p>}
                 <a className="flex min-w-0 items-center gap-1.5 break-all text-xs text-slate-600 hover:text-teal-700" href={`mailto:${person.email}`}>
                   <Mail className="h-3.5 w-3.5 flex-shrink-0" />{person.email}

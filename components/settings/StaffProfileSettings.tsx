@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import Link from 'next/link'
 import {
@@ -15,7 +16,6 @@ import { cn, errorMessage, formatDate } from '@/lib/utils'
 import { Modal } from '@/components/ui/modal'
 import { ProfileImageControl } from '@/components/shared/ProfileImageControl'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
-import { InternationalPhoneField } from '@/components/shared/InternationalPhoneField'
 import { TimezoneSelect } from '@/components/shared/TimezoneSelect'
 import { validateMobilePhone, isValidTimeZone } from '@/lib/contact'
 import { showSuccessToast } from '@/lib/ui-toast'
@@ -25,6 +25,10 @@ import { useSingleFlight } from '@/components/shared/useSingleFlight'
 const PROFILE_IMAGE_BUCKET = 'staff-profile-images'
 const PROFILE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const PROFILE_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+const InternationalPhoneField = dynamic(
+  () => import('@/components/shared/InternationalPhoneField').then(module => module.InternationalPhoneField),
+  { ssr: false, loading: () => <div className="h-[42px] rounded-xl border border-slate-200 bg-slate-50" aria-label="Loading phone field" /> }
+)
 
 function ReportingPersonSelect({
   people,
@@ -195,28 +199,30 @@ export function StaffProfileSettings({
   const [imageError, setImageError] = useState('')
   const [imageDialogOpen, setImageDialogOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
-  const updateProfileButton = useRef<HTMLButtonElement>(null)
 
 
   useEffect(() => { setCurrentImage(profile.avatar_url) }, [profile.avatar_url])
   useEffect(() => { setImageLoadFailed(false) }, [currentImage])
 
-  // Reporting choices are only visible while editing a profile. Deferring this
-  // directory lookup keeps the Settings route lightweight on ordinary visits.
+  // Only admins editing another person's reporting link need the directory.
+  // On one's own Settings page, load at most the current reporting person so
+  // the read-only field can show their name without downloading every staffer.
   useEffect(() => {
     if (!isEditing || reportingPeopleLoaded.current) return
+    if (!canChangeRole && !profile.reporting_to) return
     reportingPeopleLoaded.current = true
     let active = true
-    let query = createClient().from('profiles').select('id, full_name, email, role, status, avatar_url')
-      .neq('role', 'client')
-      .or(profile.reporting_to
+    const baseQuery = createClient().from('profiles').select('id, full_name, email, role, status, avatar_url')
+    const query = canChangeRole
+      ? baseQuery.neq('role', 'client').or(profile.reporting_to
         ? `status.eq.active,id.eq.${profile.reporting_to}`
         : 'status.eq.active')
+      : baseQuery.eq('id', profile.reporting_to!)
     void query.then(({ data }) => {
       if (active) setReportingPeople(data ?? [])
     })
     return () => { active = false }
-  }, [isEditing, profile.reporting_to])
+  }, [canChangeRole, isEditing, profile.reporting_to])
 
   useEffect(() => {
     if (!selectedImage) { setSelectedImagePreview(null); return }
@@ -244,15 +250,6 @@ export function StaffProfileSettings({
     setImageDialogOpen(true)
   }
 
-  function handleProfileImageClick() {
-    if (isEditing) {
-      openImageDialog()
-      return
-    }
-    updateProfileButton.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    updateProfileButton.current?.focus()
-  }
-
   function selectImage(file?: File) {
     setImageError('')
     setSelectedImage(null)
@@ -277,6 +274,7 @@ export function StaffProfileSettings({
         setSelectedImage(null)
         setImageDialogOpen(false)
         setImageError(result.warning || '')
+        showSuccessToast('Profile photo updated')
         router.refresh()
       } catch (uploadError) {
         setImageError(errorMessage(uploadError))
@@ -320,6 +318,7 @@ export function StaffProfileSettings({
     setImageDialogOpen(false)
     setImageBusy(false)
     setImageError(cleanupMessage)
+    showSuccessToast('Profile photo updated')
     router.refresh()
   }
 
@@ -335,6 +334,7 @@ export function StaffProfileSettings({
         setCurrentImage(null)
         setImageDialogOpen(false)
         setImageError(result.warning || '')
+        showSuccessToast('Profile photo removed')
         router.refresh()
       } catch (removeError) {
         setImageError(errorMessage(removeError))
@@ -360,6 +360,7 @@ export function StaffProfileSettings({
     setImageDialogOpen(false)
     setImageBusy(false)
     setImageError(cleanupMessage)
+    showSuccessToast('Profile photo removed')
     router.refresh()
   }
 
@@ -618,7 +619,7 @@ export function StaffProfileSettings({
                     {canEditProfile ? (
                       <ProfileImageControl
                         busy={imageBusy}
-                        onClick={handleProfileImageClick}
+                        onClick={openImageDialog}
                         label={currentImage ? 'Update profile photo' : 'Add profile photo'}
                         className="flex h-20 w-20 items-center justify-center rounded-full shadow-sm sm:h-24 sm:w-24"
                       >
@@ -626,11 +627,11 @@ export function StaffProfileSettings({
                           <Image
                             src={currentImage}
                             alt={fullName || email}
-                            width={512}
-                            height={512}
-                            sizes="256px"
-                            quality={90}
-                            unoptimized={currentImage.startsWith('http')}
+                            width={96}
+                            height={96}
+                            sizes="96px"
+                            quality={80}
+                            unoptimized={currentImage.startsWith('blob:')}
                             className="h-full w-full rounded-full object-cover"
                             onError={() => setImageLoadFailed(true)}
                           />
@@ -643,11 +644,11 @@ export function StaffProfileSettings({
                         <Image
                           src={currentImage}
                           alt={fullName || email}
-                          width={512}
-                          height={512}
-                          sizes="256px"
-                          quality={90}
-                          unoptimized={currentImage.startsWith('http')}
+                          width={96}
+                          height={96}
+                          sizes="96px"
+                          quality={80}
+                          unoptimized={currentImage.startsWith('blob:')}
                           className="h-20 w-20 rounded-full object-cover sm:h-24 sm:w-24"
                           onError={() => setImageLoadFailed(true)}
                         />
@@ -758,15 +759,20 @@ export function StaffProfileSettings({
                   <label className="mb-1.5 block text-sm font-semibold text-slate-700">
                     Mobile number <span className="text-red-500">*</span>
                   </label>
-                  <InternationalPhoneField
-                    value={phone}
-                    disabled={!isEditing || (!isOwnProfile && !isSuperAdmin)}
-                    onChange={value => {
-                      setPhone(value)
-                      if (phoneError) setPhoneError('')
-                    }}
-                    invalid={!!phoneError}
-                  />
+                  {isEditing && (isOwnProfile || isSuperAdmin) ? (
+                    <InternationalPhoneField
+                      value={phone}
+                      onChange={value => {
+                        setPhone(value)
+                        if (phoneError) setPhoneError('')
+                      }}
+                      invalid={!!phoneError}
+                    />
+                  ) : (
+                    <div className="flex h-[42px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-700">
+                      {phone || '—'}
+                    </div>
+                  )}
                   {phoneError && (
                     <p role="alert" className="field-error">{phoneError}</p>
                   )}
@@ -1078,7 +1084,6 @@ export function StaffProfileSettings({
               <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-100">
                 {!isEditing ? canEditProfile ? (
                   <Button
-                    ref={updateProfileButton}
                     onClick={() => setIsEditing(true)}
                     className="px-6 py-2.5 rounded-xl font-semibold shadow-sm inline-flex items-center gap-2"
                   >

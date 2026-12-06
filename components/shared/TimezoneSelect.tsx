@@ -24,12 +24,15 @@ export function TimezoneSelect({
   ariaDescribedBy?: string
 }) {
   const values = useMemo(() => {
+    // A read-only profile needs only its current value. Avoid building and
+    // hydrating hundreds of timezone options until the field is editable.
+    if (disabled) return value ? [value] : []
     const intlWithTimeZones = Intl as typeof Intl & { supportedValuesOf?: (key: 'timeZone') => string[] }
     const supported = typeof intlWithTimeZones.supportedValuesOf === 'function'
       ? intlWithTimeZones.supportedValuesOf('timeZone')
       : FALLBACK_TIMEZONES
     return Array.from(new Set([value, ...supported].filter(Boolean))).sort()
-  }, [value])
+  }, [disabled, value])
 
   return (
     <select

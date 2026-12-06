@@ -16,6 +16,7 @@ import { InternationalPhoneField } from '@/components/shared/InternationalPhoneF
 import { TimezoneSelect } from '@/components/shared/TimezoneSelect'
 import { validateMobilePhone, isValidTimeZone } from '@/lib/contact'
 import { useSingleFlight } from '@/components/shared/useSingleFlight'
+import { showSuccessToast } from '@/lib/ui-toast'
 
 /**
  * Client edits their own basic details + address only. Platform/service/price are
@@ -114,6 +115,7 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
     setSelectedImage(null)
     setImageDialogOpen(false)
     setImageBusy(false)
+    showSuccessToast('Company logo updated')
     router.refresh()
   }
 
@@ -138,6 +140,7 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
     setCurrentImage(null)
     setImageBusy(false)
     setImageDialogOpen(false)
+    showSuccessToast('Company logo removed')
     router.refresh()
   }
 
@@ -224,7 +227,7 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
             className="flex h-28 w-28 items-center justify-center rounded-xl bg-gradient-to-br from-[#0A6F94] to-[#022B3B] text-4xl font-bold text-white shadow-lg ring-4 ring-white transition"
             >
               {currentImage
-                ? <Image src={currentImage} alt={`${form.company_name} logo`} width={112} height={112} unoptimized className="h-full w-full object-cover" />
+                ? <Image src={currentImage} alt={`${form.company_name} logo`} width={112} height={112} sizes="112px" quality={80} unoptimized={currentImage.startsWith('blob:')} className="h-full w-full object-cover" />
                 : getInitials(form.company_name)}
             </ProfileImageControl>
 
@@ -310,7 +313,7 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
           <div className="flex items-center gap-5 rounded-2xl border-2 border-dashed border-[#9FCCDE] bg-gradient-to-r from-[#EAF4F8]/70 to-white p-5 transition hover:border-[#63A9C4] sm:gap-6 sm:p-6">
             <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#0A6F94] to-[#022B3B] text-3xl font-bold text-white shadow-lg ring-4 ring-white sm:h-24 sm:w-24 sm:text-4xl">
               {selectedImagePreview || currentImage
-                ? <Image src={selectedImagePreview ?? currentImage ?? ''} alt={selectedImage ? 'Selected company logo preview' : 'Current company logo'} width={96} height={96} unoptimized className="h-full w-full object-cover" />
+                ? <Image src={selectedImagePreview ?? currentImage ?? ''} alt={selectedImage ? 'Selected company logo preview' : 'Current company logo'} width={96} height={96} sizes="96px" quality={80} unoptimized={Boolean(selectedImagePreview?.startsWith('blob:') || currentImage?.startsWith('blob:'))} className="h-full w-full object-cover" />
                 : getInitials(form.company_name) }
             </div>
             <div className="min-w-0 flex-1">

@@ -117,6 +117,7 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
               id={ticket.id}
               redirectTo="/portal/tickets"
               label="Delete ticket"
+              variant="danger"
               description="You can delete your own ticket while no team tasks are linked. This permanently removes the ticket, its attachments, and activity history for everyone."
             />
           )}

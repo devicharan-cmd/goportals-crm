@@ -101,7 +101,7 @@ export function TicketOverviewCard({
           {requestFields.length > 0 ? (
             <dl className="overflow-hidden rounded-[14px] border border-[#DCE5EF]">
               {requestFields.map((field, index) => (
-                <div key={field.key} className={`grid grid-cols-1 md:grid-cols-[minmax(0,30%)_minmax(0,70%)] ${index ? 'border-t border-[#E2E8F0]' : ''}`}>
+                <div key={field.key} className={`grid grid-cols-1 md:grid-cols-[minmax(0,20%)_minmax(0,80%)] ${index ? 'border-t border-[#E2E8F0]' : ''}`}>
                   <dt className="bg-[#F1F5F9] px-3 py-1.5 text-[15px] font-semibold leading-[22px] text-[#334155] md:px-4 md:py-2">
                     {field.label}
                   </dt>

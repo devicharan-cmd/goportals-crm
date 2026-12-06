@@ -292,8 +292,8 @@ export function TaskForm(p: TaskFormProps) {
   const canAssignClient = clientAssignee
     && (form.visibility === 'public' || p.mode === 'create')
   const assigneeOptions = useMemo(
-    () => canAssignClient ? [clientAssignee, ...p.assignees] : p.assignees,
-    [canAssignClient, clientAssignee, p.assignees],
+    () => canAssignClient && !multiAssigneeEdit ? [clientAssignee, ...p.assignees] : p.assignees,
+    [canAssignClient, clientAssignee, multiAssigneeEdit, p.assignees],
   )
   const filteredAssigneeOptions = useMemo(() => {
     const query = assigneeQuery.trim().toLowerCase()
@@ -494,9 +494,15 @@ export function TaskForm(p: TaskFormProps) {
     setForm(f => {
       if (!multiAssigneeSelect) return { ...f, assignee_id: assigneeId, assignee_ids: [assigneeId], ...(clientAssigned ? { visibility: 'public' as const } : {}) }
       if (multiAssigneeEdit && assigneeId === t?.assignee_id) return f
-      const selected = f.assignee_ids.includes(assigneeId)
-        ? f.assignee_ids.filter(id => id !== assigneeId)
-        : [...f.assignee_ids, assigneeId]
+      // The workflow RPC accepts staff only. A client can be assigned to a
+      // public task, but only through the single-assignee insert path.
+      const selected = clientAssigned
+        ? f.assignee_ids.includes(assigneeId) ? [] : [assigneeId]
+        : p.clientAssignees?.some(option => f.assignee_ids.includes(option.id))
+          ? [assigneeId]
+          : f.assignee_ids.includes(assigneeId)
+            ? f.assignee_ids.filter(id => id !== assigneeId)
+            : [...f.assignee_ids, assigneeId]
       return { ...f, assignee_id: multiAssigneeEdit ? f.assignee_id : selected[0] ?? '', assignee_ids: selected, ...(clientAssigned ? { visibility: 'public' as const } : {}) }
     })
     setAssigneeError('')
@@ -606,6 +612,7 @@ export function TaskForm(p: TaskFormProps) {
       estimated_hours: form.estimated_hours ? Number(form.estimated_hours) : null,
     }
 
+    try {
     const supabase = createClient()
     const taskId = p.mode === 'create' && form.assignee_ids.length < 2 ? crypto.randomUUID() : undefined
     let scheduleId: string | null = null
@@ -748,11 +755,15 @@ export function TaskForm(p: TaskFormProps) {
       return
     }
     if (scheduledCreate) {
-      router.push('/tasks?scheduled=1')
+      router.replace('/tasks?scheduled=1')
     } else if (p.mode === 'create') {
-      router.push(`/tasks/${savedTaskId}?created=1`)
+      router.replace(`/tasks/${savedTaskId}?created=1`)
     } else {
       router.refresh()
+    }
+    } catch (error) {
+      setError(`The request did not finish: ${errorMessage(error)} Check the task list before trying again, in case the task was saved.`)
+      setSaving(false)
     }
   }
 
@@ -1506,7 +1517,7 @@ export function TaskForm(p: TaskFormProps) {
         {p.modalLayout && <p className="hidden items-center gap-2 text-xs text-slate-500 sm:flex"><Info aria-hidden="true" className="h-4 w-4 shrink-0" />This task stays linked to its current ticket.</p>}
         <div className="ml-auto flex items-center gap-2">
           <Button type="button" variant="secondary" size={p.modalLayout ? 'lg' : 'md'} className={p.modalLayout ? 'rounded-xl' : undefined}
-                  onClick={() => p.onCancel ? p.onCancel() : router.back()}>Cancel</Button>
+                  onClick={() => p.onCancel ? p.onCancel() : router.push('/tasks')}>Cancel</Button>
           <Button type="submit" size={p.modalLayout ? 'lg' : 'md'} className={p.modalLayout ? 'rounded-xl bg-[#045E80] shadow-md hover:bg-[#034C68]' : undefined}
                   loading={saving}>{p.modalLayout && !saving && <Check className="h-4 w-4" />}{p.mode === 'create' ? 'Create task' : 'Save changes'}</Button>
         </div>

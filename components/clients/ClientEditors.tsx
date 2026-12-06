@@ -308,7 +308,7 @@ export function ClientTeamEditor({
               ),
               selectedLabel: p.name,
             }))} />
-          <Button size="sm" variant="secondary" disabled={!dept || !person} loading={busy}
+          <Button size="sm" variant="primary" disabled={!dept || !person} loading={busy}
                   onClick={async () => {
                     if (await run(() => supabase.from('client_handling_team').insert({ client_id: clientId, profile_id: person, department_id: dept }))) {
                       setDept('')

@@ -25,29 +25,24 @@ export function TaskFilters({
   const pathname = usePathname()
   const params = useSearchParams()
   const taskSearch = useTaskSearch()
-  const { changeScope, changeView, scope: activeScope } = taskSearch
+  const { changeScope, prefetchScope, changeView, prefetchView, scope: activeScope } = taskSearch
   const [searchInput, setSearchInput] = useState('')
-  const [clientOptions, setClientOptions] = useState(clients)
+  const [clientImageUrls, setClientImageUrls] = useState<Record<string, string>>({})
+  const clientOptions = clients.map(client => ({
+    ...client,
+    avatarUrl: client.imagePath ? clientImageUrls[client.imagePath] ?? null : null,
+  }))
 
-  useEffect(() => {
-    let active = true
-    setClientOptions(clients.map(client => ({ ...client, avatarUrl: null })))
+  function loadClientImages() {
     const imagePaths = Array.from(new Set(clients.flatMap(client => client.imagePath ? [client.imagePath] : [])))
-    if (!imagePaths.length) return () => { active = false }
-
-    // Sign client avatars after the task page has rendered, not on its RSC path.
+    if (!imagePaths.length) return
+    // The client filter is optional; fetch signed images only when it opens.
     void getClientProfileImageUrls(imagePaths)
       .then(signedUrlByPath => {
-        if (!active) return
-        setClientOptions(clients.map(client => ({
-          ...client,
-          avatarUrl: client.imagePath ? signedUrlByPath[client.imagePath] ?? null : null,
-        })))
+        setClientImageUrls(current => ({ ...current, ...signedUrlByPath }))
       })
       .catch(() => {})
-
-    return () => { active = false }
-  }, [clients])
+  }
 
   useEffect(() => {
     if (!params.has('q')) return
@@ -163,17 +158,25 @@ export function TaskFilters({
     <TaskFilterToolbar
       scope={activeScope}
       onScopeChange={setScope}
+      onScopePrefetch={value => prefetchScope(value, {
+        status, client, assignee, assignedBy, department, due, dateBy, board: view === 'board',
+      })}
       scopeCounts={taskSearch.scopeCounts}
       scopeLoading={taskSearch.scopeChanging}
       showScope={showScope}
       showAssignedScope
       view={view}
       onViewChange={setView}
+      onViewPrefetch={value => prefetchView(value === 'board', {
+        status, client, assignee: activeScope === 'all' ? assignee : '',
+        assignedBy: activeScope === 'all' ? assignedBy : '', department, due, dateBy, board: value === 'board',
+      })}
       status={status}
       onStatusChange={value => set('status', value === 'all' ? '' : value)}
       clients={clientOptions.map(({ imagePath: _imagePath, ...client }) => client)}
       client={client}
       onClientChange={value => set('client', value)}
+      onClientFilterOpen={loadClientImages}
       showClientFilter
       people={people}
       assignee={assignee}

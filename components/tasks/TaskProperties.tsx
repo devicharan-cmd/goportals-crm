@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { AlertTriangle, Flame, Globe2, LockKeyhole, X } from 'lucide-react'
+import { AlertTriangle, Flag, Globe2, LockKeyhole, X } from 'lucide-react'
 import { StaffIdentity } from '@/components/ui/primitives'
 import { PRIORITY_OPTIONS, TASK_STATUS_LABELS } from '@/lib/constants'
 import { formatDate, formatDateTime } from '@/lib/utils'
@@ -180,7 +180,7 @@ export function TaskProperties({
         {canEditUrgent
           ? <TaskUrgentToggle taskId={task.id} isUrgent={task.is_urgent} />
           : <span className="inline-flex items-center gap-2 text-sm text-slate-600">
-              {task.is_urgent && <Flame className="h-3.5 w-3.5 text-red-600" />}
+              {task.is_urgent && <Flag className="h-3.5 w-3.5 text-red-600" />}
               {task.is_urgent ? 'Yes' : 'No'}
             </span>}
       </div>

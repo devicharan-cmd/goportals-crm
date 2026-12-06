@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ArrowLeft, ChevronRight, Clock3, Globe2, LockKeyhole } from 'lucide-react'
+import { Clock3, Globe2, LockKeyhole } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth'
 import { assigneeOptionsFor, getClientProfileImageUrls, getStaffLookups, getTaskAssigneeHistory, nameMap, resolveTaskId, TASK_LIST_SELECT, taskAssigneeOptionsFor, taskPageTitle } from '@/lib/queries'
@@ -22,6 +22,7 @@ import { AssignButton } from '@/components/tasks/AssignButton'
 import { TaskEditModal } from '@/components/tasks/TaskEditModal'
 import { TaskScheduleControl } from '@/components/tasks/TaskScheduleControl'
 import { FileAttachmentDownload } from '@/components/shared/FileAttachmentDownload'
+import { TaskDetailBackLink } from '@/components/tasks/TaskDetailBackLink'
 import { TYPE_LABELS } from '@/lib/constants'
 import { dueState, formatDate, formatDateTime, formatIndiaDateTime, formatRelative, formatTime, taskCode, ticketCode } from '@/lib/utils'
 import type { TaskActivity, TaskChecklistItem, TaskComment, TaskListItem, TaskStatus, TimeLog } from '@/types/database'
@@ -33,8 +34,7 @@ export async function generateMetadata(props: { params: Promise<{ id: string }> 
 
 export default async function TaskDetailPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ scope?: string }> }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams])
-  const me = await requireStaff()
-  const supabase = await createClient()
+  const [me, supabase] = await Promise.all([requireStaff(), createClient()])
   const taskId = await resolveTaskId(params.id)
   if (!taskId) notFound()
 
@@ -65,25 +65,13 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     service: { id: string; name: string } | null
     ticket: { id: string; ticket_number: number; subject: string } | null
   }
-  const { data: groupedTaskRows, error: groupedTaskRowsError } = task.task_group_id
-    ? await supabase.from('tasks').select('id, assignee_id, assignee_sequence, status').eq('task_group_id', task.task_group_id).order('assignee_sequence')
-    : { data: [], error: null }
-  if (groupedTaskRowsError) throw new Error(groupedTaskRowsError.message)
-  const { data: workflowActivity, error: workflowActivityError } = task.task_group_id && (groupedTaskRows ?? []).length > 1
-    ? await supabase.from('task_activity').select('*').in('task_id', (groupedTaskRows ?? []).map(row => row.id)).order('created_at', { ascending: false })
-    : { data: null, error: null }
-  if (workflowActivityError) throw new Error(workflowActivityError.message)
-  const activityForWorkflow = (workflowActivity ?? activity) as TaskActivity[]
-  const activityForPanel = ((activity ?? []) as TaskActivity[]).map(entry =>
-    entry.action === 'status_changed' && entry.old_value === 'waiting' && entry.new_value === 'todo' && task.assignee_id
-      ? { ...entry, actor_id: task.assignee_id }
-      : entry,
-  )
+  const groupedTaskRowsPromise = task.task_group_id
+    ? supabase.from('tasks').select('id, assignee_id, assignee_sequence, status').eq('task_group_id', task.task_group_id).order('assignee_sequence')
+    : Promise.resolve({ data: [], error: null })
   const scheduleLookup = task.schedule_id
     ? supabase.from('task_schedules').select('id, created_by, enabled, repeat_type, interval_days, start_date, schedule_time, created_at, current_task_id').eq('id', task.schedule_id)
     : supabase.from('task_schedules').select('id, created_by, enabled, repeat_type, interval_days, start_date, schedule_time, created_at, current_task_id').eq('task_id', task.id)
   const taskHistoryPromise = getTaskAssigneeHistory(supabase, [task.id])
-  const schedulePromise = scheduleLookup.maybeSingle()
   const clientImagePath = task.client?.company_profile_image_path
   const editClients = lookups.clients
   // Only the current task client is needed for the first paint. Signing every
@@ -100,12 +88,25 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
       ])
     : Promise.resolve(null)
   const clientImageUrlsPromise = getClientProfileImageUrls(clientsForImages)
-  const [scheduleResult, taskHistory, attachmentUrlResults, editClientImageUrlByPath] = await Promise.all([
-    schedulePromise,
+  const [groupedTaskRowsResult, scheduleResult, taskHistory, attachmentUrlResults, editClientImageUrlByPath] = await Promise.all([
+    groupedTaskRowsPromise,
+    scheduleLookup.maybeSingle(),
     taskHistoryPromise,
     attachmentUrlsPromise,
     clientImageUrlsPromise,
   ])
+  const { data: groupedTaskRows, error: groupedTaskRowsError } = groupedTaskRowsResult
+  if (groupedTaskRowsError) throw new Error(groupedTaskRowsError.message)
+  const { data: workflowActivity, error: workflowActivityError } = task.task_group_id && (groupedTaskRows ?? []).length > 1
+    ? await supabase.from('task_activity').select('*').in('task_id', (groupedTaskRows ?? []).map(row => row.id)).order('created_at', { ascending: false })
+    : { data: null, error: null }
+  if (workflowActivityError) throw new Error(workflowActivityError.message)
+  const activityForWorkflow = (workflowActivity ?? activity) as TaskActivity[]
+  const activityForPanel = ((activity ?? []) as TaskActivity[]).map(entry =>
+    entry.action === 'status_changed' && entry.old_value === 'waiting' && entry.new_value === 'todo' && task.assignee_id
+      ? { ...entry, actor_id: task.assignee_id }
+      : entry,
+  )
   const { data: taskSchedule, error: scheduleError } = scheduleResult
   if (scheduleError) throw new Error(scheduleError.message)
   const assigneeHistory = taskHistory.get(task.id) ?? []
@@ -237,11 +238,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm">
-          <Link href={tasksHref} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> Back to Tasks</Link>
-          <ChevronRight aria-hidden="true" className="h-4 w-4 text-slate-400" />
-          <span aria-current="page" className="font-mono font-medium text-slate-700">{taskCode(task.task_number)}</span>
-        </nav>
+        <TaskDetailBackLink taskId={task.id} href={tasksHref} taskCode={taskCode(task.task_number)} />
         <div className="flex items-center gap-2">
           {canManageTask && <DeleteButton
             table="tasks"

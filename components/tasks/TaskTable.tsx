@@ -4,6 +4,7 @@ import { Avatar, EmptyState } from '@/components/ui/primitives'
 import { dueState, formatDate, taskCode } from '@/lib/utils'
 import { PriorityBadge, StatusBadge, UrgentBadge } from '@/components/ui/badges'
 import { AssignButton } from '@/components/tasks/AssignButton'
+import { rememberTaskListNavigation } from '@/components/tasks/TaskListNavigation'
 import { MarketplacePlatformLabel } from '@/components/shared/Marketplace'
 import { ROLE_LABELS, TASK_STATUS_DOT, TASK_STATUS_LABELS, TASK_STATUS_STYLES, TASK_TERMINAL_STATUSES } from '@/lib/constants'
 import type { AssigneeOption, TaskAssignerInfo } from '@/lib/queries'
@@ -74,8 +75,6 @@ export function TaskTable({
     return ['super_admin', 'manager', 'team_lead'].includes(editableTaskRole ?? '')
       && (task.assignee_id === editableTaskActorId || task.created_by === editableTaskActorId)
   }
-  const showReassignColumn = showAssignedBy && showAssignee && Boolean(assignOptions)
-    && ['super_admin', 'manager', 'team_lead'].includes(editableTaskRole ?? '')
   const assignedByColumnWidths = [
     8,
     22,
@@ -85,7 +84,6 @@ export function TaskTable({
     ...(showAssignedBy ? [12] : []),
     ...(showAssignee ? [13] : []),
     8,
-    ...(showReassignColumn ? [9] : []),
   ]
   const assignedByColumnWidthTotal = assignedByColumnWidths.reduce((total, width) => total + width, 0)
 
@@ -133,17 +131,16 @@ export function TaskTable({
             {showAssignedBy && <th className="px-3 py-3 text-center">Assigned by</th>}
             {showAssignee && <th className="px-3 py-3 text-center">Assignee</th>}
             <th className={showAssignedBy ? 'px-2 py-3 text-center' : 'px-3 py-3 text-center'}>Due date</th>
-            {showReassignColumn && <th className="px-2 py-3 text-center">Reassign</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           {tasks.map(t => (
             <tr key={t.id} className="group hover:bg-slate-50/80">
               <td className="whitespace-nowrap px-3 py-3 text-center font-mono text-xs font-semibold text-[#045E80]">
-                <Link href={taskHref(t.id)} prefetch={false} className="text-[#045E80] hover:text-[#034C68]">{taskCode(t.task_number)}</Link>
+                <Link href={taskHref(t.id)} prefetch={false} onClick={() => rememberTaskListNavigation(t.id)} className="text-[#045E80] hover:text-[#034C68]">{taskCode(t.task_number)}</Link>
               </td>
               <td className="px-3 py-3">
-                <Link href={taskHref(t.id)} prefetch={false} className="relative block h-14">
+                <Link href={taskHref(t.id)} prefetch={false} onClick={() => rememberTaskListNavigation(t.id)} className="relative block h-14">
                   <span className="absolute inset-x-0 top-[calc(50%-10px)] grid grid-rows-[auto_auto] gap-y-1">
                     <span className="flex min-w-0 items-center gap-2">
                       {t.is_urgent && !TASK_TERMINAL_STATUSES.includes(t.status) && <UrgentBadge />}
@@ -223,15 +220,6 @@ export function TaskTable({
                 </td>
               )}
               <td className={showAssignedBy ? 'px-2 py-3 text-center' : 'px-3 py-3 text-center'}><TaskDueDisplay task={t} rowAligned /></td>
-              {showReassignColumn && (
-                <td className="px-2 py-3 text-center">
-                  {canReassignTask(t) && (
-                    <span className="flex justify-center">
-                      <AssignButton taskId={t.id} currentId={t.assignee_id} options={assignOptions!} clientId={t.client_id ?? null} allowClientAssignee={t.visibility === 'public'} taskVisibility={t.visibility} ticketLabel={ticketLabel(t)} compact />
-                    </span>
-                  )}
-                </td>
-              )}
             </tr>
           ))}
         </tbody>
@@ -241,7 +229,7 @@ export function TaskTable({
       <ul className="divide-y divide-slate-100 md:hidden">
         {tasks.map(t => (
           <li key={t.id} className="grid grid-cols-1 min-[560px]:grid-cols-2">
-            <Link href={taskHref(t.id)} prefetch={false} className="block px-4 py-3 active:bg-slate-50 min-[560px]:col-span-2">
+            <Link href={taskHref(t.id)} prefetch={false} onClick={() => rememberTaskListNavigation(t.id)} className="block px-4 py-3 active:bg-slate-50 min-[560px]:col-span-2">
               <div className="flex items-start justify-between gap-2">
                 <p className="font-medium text-slate-900"><span className="mr-1.5 font-mono text-xs font-semibold text-[#045E80]">{taskCode(t.task_number)}</span>{t.title}</p>
                 <PriorityBadge priority={t.priority} />
@@ -266,7 +254,7 @@ export function TaskTable({
                   {t.assignee_id
                     ? <><Avatar name={assigneeNames[t.assignee_id]} src={assigneeAvatarUrls[t.assignee_id]} role={assigneeAvatarRoles[t.assignee_id]} size="xs" className="mt-0.5" /> <span className="truncate">{assigneeNames[t.assignee_id] ?? '—'}</span></>
                     : <span className="italic text-slate-400">Unassigned</span>}
-                  {canReassignTask(t) && !showReassignColumn && (
+                  {canReassignTask(t) && !showAssignedBy && (
                     <span className="shrink-0">
                       <AssignButton taskId={t.id} currentId={t.assignee_id} options={assignOptions!} clientId={t.client_id ?? null} allowClientAssignee={t.visibility === 'public'} taskVisibility={t.visibility} ticketLabel={ticketLabel(t)} compact />
                     </span>
@@ -294,11 +282,6 @@ export function TaskTable({
                     <span className="truncate">{ROLE_LABELS[taskAssigners[t.assigned_by].role]}</span>
                   </span>
                 </span>
-              </div>
-            )}
-            {showReassignColumn && canReassignTask(t) && (
-              <div className="flex justify-end px-4 pb-3 min-[560px]:col-span-2">
-                <AssignButton taskId={t.id} currentId={t.assignee_id} options={assignOptions!} clientId={t.client_id ?? null} allowClientAssignee={t.visibility === 'public'} taskVisibility={t.visibility} ticketLabel={ticketLabel(t)} compact />
               </div>
             )}
           </li>

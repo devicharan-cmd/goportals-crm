@@ -56,6 +56,7 @@ export function SearchableSelect({
   keepOpenOnSelect,
   hideChevron = false,
   onClose,
+  onOpen,
   compactOptions = false,
   denseOptions = false,
   optionTextClassName,
@@ -88,6 +89,7 @@ export function SearchableSelect({
   keepOpenOnSelect?: (value: string) => boolean
   hideChevron?: boolean
   onClose?: () => void
+  onOpen?: () => void
   compactOptions?: boolean
   denseOptions?: boolean
   optionTextClassName?: string
@@ -271,6 +273,7 @@ export function SearchableSelect({
             if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
             setClosing(false)
             setOpen(true)
+            onOpen?.()
           }
         }}
       >

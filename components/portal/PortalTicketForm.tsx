@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { FileText, Flame, HelpCircle, Paperclip, X } from 'lucide-react'
+import { FileText, Flag, HelpCircle, Paperclip, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Alert, Field } from '@/components/ui/primitives'
@@ -413,7 +413,7 @@ export function PortalTicketForm({ ticket, accounts, platforms, clients, account
                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-red-600 focus:ring-red-500" />
               <span className="text-sm">
                 <span className={cn('flex items-center gap-1.5 font-semibold', isUrgent ? 'text-red-800' : 'text-slate-800')}>
-                  <Flame className="h-4 w-4" /> This is urgent
+                  <Flag className="h-4 w-4" /> This is urgent
                 </span>
                 <span className="block text-slate-500">Puts it in front of any available team member right away, not just your account manager.</span>
               </span>

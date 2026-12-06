@@ -14,7 +14,7 @@ import {
   LuCircleUserRound as UserCircle,
   LuClipboardList as ClipboardList,
   LuFilePenLine as FileSignature,
-  LuFlame as Flame,
+  LuFlag as Flag,
   LuLayers as Layers,
   LuLayoutDashboard,
   LuListTodo as ListTodo,
@@ -56,6 +56,7 @@ type RealtimeWorkChange = {
   nextUrgent?: boolean
   previousUnassigned?: boolean
   nextUnassigned?: boolean
+  taskGroupId?: string | null
 }
 type RealtimeEvent = {
   kind: 'tasks' | 'task_activity' | 'task_schedules' | 'ticket_activity' | 'tickets' | 'notifications' | 'clients'
@@ -69,7 +70,7 @@ const STAFF_NAV: NavGroup[] = [
       { href: '/dashboard',     label: 'Dashboard',   icon: LuLayoutDashboard },
       { href: '/tickets',       label: 'Tickets',     icon: ClipboardList, roles: ['super_admin', 'manager', 'team_lead'] },
       { href: '/tasks',         label: 'Tasks',       icon: ListTodo },
-      { href: '/urgent',        label: 'Urgent pool', icon: Flame, badge: 'urgent' },
+      { href: '/urgent',        label: 'Urgent pool', icon: Flag, badge: 'urgent' },
       { href: '/clients',       label: 'Clients',     icon: Building2, roles: ['super_admin', 'manager', 'team_lead'] },
       { href: '/team',          label: 'Team',        icon: Users, roles: ['super_admin', 'manager', 'team_lead'] },
       { href: '/reports',       label: 'Reports',     icon: PieChart, roles: ['super_admin', 'manager'] },
@@ -321,6 +322,9 @@ export function AppShell({
           && (change.previousUnassigned === true || change.nextUnassigned === true))
         : true
       if (changesUrgentCount) scheduleCountRefresh('urgent')
+      if (pathnameRef.current === '/tasks') {
+        window.dispatchEvent(new CustomEvent('gp:tasks-changed', { detail: change }))
+      }
       if (routeMatches(['/dashboard', '/urgent', '/portal/tasks']) || pathnameRef.current === '/tasks') {
         schedulePageRefresh()
         return
@@ -335,7 +339,10 @@ export function AppShell({
       // Activity rows are created by status/assignment triggers. Refresh the
       // open task/detail/list immediately so the timeline and current status
       // never wait for a manual browser reload.
-      if (routeMatches(['/dashboard', '/urgent', '/portal/tasks']) || pathnameRef.current === '/tasks'
+      // The Tasks board/list reads task rows, which already produce a task
+      // change event. Activity triggered by the same mutation must not start
+      // a second full page request there.
+      if (routeMatches(['/dashboard', '/urgent', '/portal/tasks'])
         || routeMatches(['/tasks/', '/tickets/', '/portal/tickets/'])) {
         schedulePageRefresh()
       }
@@ -430,7 +437,7 @@ export function AppShell({
         const nextChannel = supabase
           .channel(`app-live-${userId}-${crypto.randomUUID()}`)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, payload => {
-            const newTask = payload.new as { id?: unknown; ticket_id?: unknown; is_urgent?: unknown; assignee_id?: unknown; status?: unknown }
+            const newTask = payload.new as { id?: unknown; ticket_id?: unknown; is_urgent?: unknown; assignee_id?: unknown; status?: unknown; task_group_id?: unknown }
             const oldTask = payload.old as { id?: unknown; ticket_id?: unknown; is_urgent?: unknown; assignee_id?: unknown; status?: unknown }
             handleRealtimeChange('tasks', undefined, {
               id: typeof newTask.id === 'string' ? newTask.id : typeof oldTask.id === 'string' ? oldTask.id : undefined,
@@ -442,6 +449,7 @@ export function AppShell({
               nextUrgent: newTask.is_urgent === true,
               previousUnassigned: oldTask.assignee_id === null,
               nextUnassigned: newTask.assignee_id === null,
+              taskGroupId: typeof newTask.task_group_id === 'string' ? newTask.task_group_id : null,
             })
           })
           .on('postgres_changes', { event: '*', schema: 'public', table: 'task_activity' }, () => {

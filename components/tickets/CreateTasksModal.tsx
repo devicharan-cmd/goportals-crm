@@ -3,7 +3,7 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, ChevronDown, Flame, Globe2, Info, Layers3, LockKeyhole, Plus, Search, Trash2, UserRound } from 'lucide-react'
+import { Check, ChevronDown, Flag, Globe2, Info, Layers3, LockKeyhole, Plus, Search, Trash2, UserRound } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
@@ -811,7 +811,7 @@ export function CreateTasksModal({
                   <input type="checkbox" checked={r.is_urgent} disabled={!!createdTaskIds}
                          onChange={e => update(i, { is_urgent: e.target.checked })}
                          className="h-4 w-4 rounded border-slate-300 text-red-600 focus:ring-red-500" />
-                  <Flame aria-hidden="true" className="h-4 w-4" />
+                  <Flag aria-hidden="true" className="h-4 w-4" />
                   <span>Mark as urgent</span>
                 </label>
               )}

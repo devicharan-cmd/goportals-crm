@@ -470,9 +470,12 @@ export async function resolveTaskId(param: string): Promise<string | null> {
 
 /** Browser tab title for a task page: "GP-1024 · Launch Diwali ads". */
 export async function taskPageTitle(param: string): Promise<string> {
-  const id = await resolveTaskId(param)
-  if (!id) return 'Task'
-  const { data } = await (await createClient()).from('tasks').select('task_number, title').eq('id', id).maybeSingle()
+  const value = decodeURIComponent(param)
+  const taskNumber = parseTaskCode(value)
+  if (taskNumber === null && !/^[0-9a-f-]{36}$/i.test(value)) return 'Task'
+  let query = (await createClient()).from('tasks').select('task_number, title')
+  query = taskNumber === null ? query.eq('id', value) : query.eq('task_number', taskNumber)
+  const { data } = await query.maybeSingle()
   return data ? `${taskCode(data.task_number)} · ${data.title}` : 'Task'
 }
 

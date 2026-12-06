@@ -1,4 +1,4 @@
-import { Flame, Megaphone, Truck } from 'lucide-react'
+import { Flag, Megaphone, Truck } from 'lucide-react'
 import { Card } from '@/components/ui/primitives'
 import { TicketCode } from '@/components/tickets/TicketCode'
 import { FileAttachmentDownload } from '@/components/shared/FileAttachmentDownload'
@@ -69,7 +69,7 @@ export function TicketOverviewCard({
             <span aria-hidden="true" className="h-4 w-px bg-[#DCE5EF]" />
             {urgent && status !== 'closed' && (
               <span className="inline-flex items-center gap-1 rounded-md border border-red-700 bg-gradient-to-r from-red-600 to-red-700 px-1.5 py-0.5 text-[11px] font-semibold leading-4 text-white">
-                <Flame aria-hidden="true" className="h-3 w-3" />
+                <Flag aria-hidden="true" className="h-3 w-3" />
                 Urgent
               </span>
             )}

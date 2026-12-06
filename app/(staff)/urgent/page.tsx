@@ -1,4 +1,4 @@
-import { Flame, LockKeyhole } from 'lucide-react'
+import { Flag, LockKeyhole } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth'
 import { addTaskAssigneeHistory } from '@/lib/queries'
@@ -15,9 +15,8 @@ import type { TaskListItem, Ticket } from '@/types/database'
 export const metadata = { title: 'Urgent pool' }
 
 export default async function UrgentPage() {
-  const me = await requireStaff()
+  const [me, supabase] = await Promise.all([requireStaff(), createClient()])
   const canSeeTickets = ['super_admin', 'manager', 'team_lead'].includes(me.role)
-  const supabase = await createClient()
   const urgentTaskSelect = 'id, task_number, title, status, priority, is_urgent, visibility, due_date, due_at, created_at, client_id, assignee_id, platform_id, department_id, client:clients(id, company_name), platform:platforms(id, name), department:departments(id, name)'
   const urgentTicketSelect = 'id, ticket_number, subject, category, status, priority, is_urgent, created_at, client:clients(id, company_name)'
   const taskPromise = (async () => {
@@ -88,7 +87,7 @@ export default async function UrgentPage() {
           <Card className="mb-6 overflow-hidden">
             <CardHeader title={`Tickets waiting for someone (${openTickets.length})`} />
             {openTickets.length === 0 ? (
-              <EmptyState icon={<Flame className="h-6 w-6" />} title="All clear" description="No urgent tickets are waiting right now." />
+              <EmptyState icon={<Flag className="h-6 w-6" />} title="All clear" description="No urgent tickets are waiting right now." />
             ) : (
               <ul className="divide-y divide-slate-100">
                 {openTickets.map(t => (
@@ -133,7 +132,7 @@ export default async function UrgentPage() {
       <Card className="mb-6 overflow-hidden">
         <CardHeader title={`Tasks waiting for someone (${openTasks.length})`} />
         {openTasks.length === 0 ? (
-          <EmptyState icon={<Flame className="h-6 w-6" />} title="All clear" description="No urgent tasks are waiting right now." />
+          <EmptyState icon={<Flag className="h-6 w-6" />} title="All clear" description="No urgent tasks are waiting right now." />
         ) : (
           <ul className="divide-y divide-slate-100">
             {openTasks.map(t => (

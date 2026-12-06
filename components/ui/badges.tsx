@@ -1,4 +1,4 @@
-import { CalendarDays, Flame } from 'lucide-react'
+import { CalendarDays, Flag } from 'lucide-react'
 import { cn, dueLabel, dueLabelAtCompletion, dueState, dueStateAtCompletion } from '@/lib/utils'
 import {
   ACCOUNT_STATUS_STYLES, PRIORITY_STYLES, SERVICE_STATUS_LABELS, SERVICE_STATUS_STYLES,
@@ -33,7 +33,7 @@ export function PriorityBadge({ priority, className }: { priority: TaskPriority;
 export function UrgentBadge({ className }: { className?: string }) {
   return (
     <Badge className={cn('!items-center !justify-center !gap-0.5 rounded-md !border-0 bg-gradient-to-r from-red-600 to-red-700 !px-1 py-0.5 text-xs font-semibold leading-4 text-white !ring-0', className)}>
-      <Flame className="h-3 w-3 shrink-0" /> Urgent
+      <Flag className="h-3 w-3 shrink-0" /> Urgent
     </Badge>
   )
 }

@@ -10,7 +10,6 @@ import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Alert, Card } from '@/components/ui/primitives'
 import { TASK_STATUS_OPTIONS } from '@/lib/constants'
-import { createClient } from '@/lib/supabase/client'
 import { cn, errorMessage } from '@/lib/utils'
 import { TaskResultsSkeleton } from '@/components/tasks/TaskPageSkeleton'
 import { TaskTable } from '@/components/tasks/TaskTable'
@@ -45,7 +44,9 @@ type TaskSearchContextValue = {
     scope: 'mine' | 'assigned' | 'all',
     filters: Omit<TaskSearchFilters, 'scope'>,
   ) => void
+  prefetchScope: (scope: 'mine' | 'assigned' | 'all', filters: Omit<TaskSearchFilters, 'scope'>) => void
   changeView: (board: boolean, filters: Omit<TaskSearchFilters, 'scope'>) => void
+  prefetchView: (board: boolean, filters: Omit<TaskSearchFilters, 'scope'>) => void
   adjustMyTaskCount: (delta: number) => void
   loadMoreTasks: () => void
   hasMoreTasks: boolean
@@ -169,57 +170,30 @@ export function TaskSearchProvider({
   const previousServerMineCount = useRef(initialScopeCounts.mine)
   const { all: initialAllCount, assigned: initialAssignedCount, mine: initialMineCount } = initialScopeCounts
 
-  // Keep the task board/list in sync independently of the app-shell counters.
-  // The shell deliberately batches several kinds of live updates, which can
-  // leave this page showing an old task for too long when several changes land
-  // close together. Task rows are already published to Supabase Realtime, so
-  // refresh the current server query as soon as a visible task changes.
+  // The app shell owns the task Realtime subscription and refreshes this page.
+  // Invalidate local tab/view snapshots from that same event so switching tabs
+  // cannot reuse task data from before the refresh.
   useEffect(() => {
-    let active = true
-    let refreshTimer: ReturnType<typeof setTimeout> | null = null
     let workflowRefreshTimer: ReturnType<typeof setTimeout> | null = null
-    const supabase = createClient()
-    const channel = supabase
-      .channel(`tasks-page-${crypto.randomUUID()}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, payload => {
-        if (!active) return
-        // Never reuse a scope snapshot after any visible task mutation. The
-        // existing refresh keeps counts and server-rendered data authoritative.
-        scopeCache.current.clear()
-        if (refreshTimer) clearTimeout(refreshTimer)
-        refreshTimer = setTimeout(() => {
-          refreshTimer = null
-          if (active) router.refresh()
-        }, 100)
-
-        // Completing a grouped copy also activates the next copy in a
-        // database trigger. Realtime can deliver the completion event before
-        // that follow-up update is visible to the server-rendered list, so
-        // perform one bounded follow-up refresh only for this handoff.
-        const changedTask = (payload.new ?? {}) as { status?: string; task_group_id?: string | null }
-        if (changedTask.status === 'completed' && changedTask.task_group_id) {
-          if (workflowRefreshTimer) clearTimeout(workflowRefreshTimer)
-          workflowRefreshTimer = setTimeout(() => {
-            workflowRefreshTimer = null
-            if (active) router.refresh()
-          }, 650)
-        }
-      })
-
-    // Explicitly authenticate the Realtime socket before subscribing. This
-    // matters for RLS-protected task rows: without the current JWT, updates
-    // can be silently omitted even though the page itself can read them.
-    void (async () => {
-      const { data } = await supabase.auth.getSession()
-      if (!active) return
-      if (data.session?.access_token) await supabase.realtime.setAuth(data.session.access_token)
-      if (active) channel.subscribe()
-    })()
+    const onTaskChange = (event: Event) => {
+      scopeCache.current.clear()
+      const changedTask = (event as CustomEvent<{ nextStatus?: string | null; taskGroupId?: string | null }>).detail
+      // Completing a grouped copy also activates the next copy in a
+      // database trigger. Realtime can deliver the completion event before
+      // that follow-up update is visible to the server-rendered list, so
+      // perform one bounded follow-up refresh only for this handoff.
+      if (changedTask?.nextStatus === 'completed' && changedTask.taskGroupId) {
+        if (workflowRefreshTimer) clearTimeout(workflowRefreshTimer)
+        workflowRefreshTimer = setTimeout(() => {
+          workflowRefreshTimer = null
+          router.refresh()
+        }, 650)
+      }
+    }
+    window.addEventListener('gp:tasks-changed', onTaskChange)
     return () => {
-      active = false
-      if (refreshTimer) clearTimeout(refreshTimer)
+      window.removeEventListener('gp:tasks-changed', onTaskChange)
       if (workflowRefreshTimer) clearTimeout(workflowRefreshTimer)
-      void supabase.removeChannel(channel)
     }
   }, [router])
 
@@ -406,6 +380,51 @@ export function TaskSearchProvider({
     }
     setError('')
   }, [activeBoard, activeScope, board, scope, query, status, client, assignee, assignedBy, department, due, dateBy])
+  const prefetch = useCallback((nextScope: 'mine' | 'assigned' | 'all', filters: Omit<TaskSearchFilters, 'scope'>) => {
+    if (nextScope === activeScope && filters.board === activeBoard) return
+    const cacheKey = taskSearchCacheKey(query, nextScope, filters)
+    if (scopeCache.current.has(cacheKey) || scopeRequests.current.has(cacheKey)) return
+    const nextFilters = { ...filters, scope: nextScope }
+    const search = (filters.board
+      ? searchTaskBoardClient(query, nextFilters).catch(error => {
+          if (isMissingTaskRpc(error, 'staff_task_board_initial_pages_fast')) return searchTaskBoard(query, nextFilters)
+          throw error
+        })
+      : searchTasksClient(query, nextFilters).catch(error => {
+          if (isMissingTaskRpc(error, 'staff_task_list_page')) return searchTasks(query, nextFilters)
+          throw error
+        })) as Promise<TaskSearchResult>
+    scopeRequests.current.set(cacheKey, search)
+    void search.then(result => {
+      const snapshot: TaskSearchSnapshot = {
+        tasks: result.tasks,
+        names: { ...initialNames, ...result.names },
+        taskAssigners: { ...initialTaskAssigners, ...result.taskAssigners },
+        hasMoreTasks: false,
+        nextTaskCursor: null,
+        boardHasMoreByStatus: emptyBoardHasMore,
+        boardCursorsByStatus: {},
+        boardStatusCounts: emptyBoardStatusCounts,
+      }
+      if (filters.board) {
+        const boardResult = result as Awaited<ReturnType<typeof searchTaskBoard>>
+        snapshot.boardHasMoreByStatus = boardResult.hasMoreByStatus
+        snapshot.boardCursorsByStatus = boardResult.nextCursorsByStatus
+        snapshot.boardStatusCounts = boardResult.statusCounts
+        snapshot.hasMoreTasks = Object.values(boardResult.hasMoreByStatus).some(Boolean)
+      } else {
+        const listResult = result as Awaited<ReturnType<typeof searchTasks>>
+        snapshot.hasMoreTasks = listResult.hasMore
+        snapshot.nextTaskCursor = listResult.nextCursor
+      }
+      scopeCache.current.set(cacheKey, snapshot)
+    }).catch(() => {}).finally(() => {
+      if (scopeRequests.current.get(cacheKey) === search) scopeRequests.current.delete(cacheKey)
+    })
+  }, [activeBoard, activeScope, initialNames, initialTaskAssigners, query])
+  const prefetchScope = useCallback((nextScope: 'mine' | 'assigned' | 'all', filters: Omit<TaskSearchFilters, 'scope'>) => {
+    prefetch(nextScope, { ...filters, board: activeBoard })
+  }, [activeBoard, prefetch])
   const changeView = useCallback((nextBoard: boolean, filters: Omit<TaskSearchFilters, 'scope'>) => {
     if (nextBoard === activeBoard) return
     const nextFilters = nextBoard === board && activeScope === scope
@@ -437,6 +456,9 @@ export function TaskSearchProvider({
     }
     setError('')
   }, [activeBoard, activeScope, board, scope, query, status, client, assignee, assignedBy, department, due, dateBy])
+  const prefetchView = useCallback((nextBoard: boolean, filters: Omit<TaskSearchFilters, 'scope'>) => {
+    prefetch(activeScope, { ...filters, board: nextBoard })
+  }, [activeScope, prefetch])
   const adjustMyTaskCount = useCallback((delta: number) => {
     if (delta === 0) return
     setPendingMyTaskCountDelta(current => current + delta)
@@ -527,7 +549,7 @@ export function TaskSearchProvider({
   }
   const value: TaskSearchContextValue = {
     tasks, names, taskAssigners, scopeCounts, assignOptions, editableTaskActorId, editableTaskRole, query, scope: activeScope, scopeChanging,
-    status, board: activeBoard, searching, error, setQuery: handleSearch, changeScope, changeView, adjustMyTaskCount, loadMoreTasks,
+    status, board: activeBoard, searching, error, setQuery: handleSearch, changeScope, prefetchScope, changeView, prefetchView, adjustMyTaskCount, loadMoreTasks,
     hasMoreTasks, loadingMoreTasks, boardStatusCounts,
   }
 

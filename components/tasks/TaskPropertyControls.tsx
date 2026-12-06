@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Flame } from 'lucide-react'
+import { Flag } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { PRIORITY_OPTIONS } from '@/lib/constants'
 import { cn, errorMessage } from '@/lib/utils'
@@ -82,7 +82,7 @@ export function TaskUrgentToggle({ taskId, isUrgent }: {
             isUrgent ? 'translate-x-5' : 'translate-x-0',
           )}
         >
-          <Flame aria-hidden="true" className={cn('h-3 w-3', isUrgent ? 'text-red-600' : 'text-slate-400')} />
+          <Flag aria-hidden="true" className={cn('h-3 w-3', isUrgent ? 'text-red-600' : 'text-slate-400')} />
         </span>
       </button>
       {error && <p role="alert" className="field-error">{error}</p>}

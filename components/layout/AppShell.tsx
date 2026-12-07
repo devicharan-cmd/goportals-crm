@@ -68,7 +68,7 @@ const STAFF_NAV: NavGroup[] = [
   {
     items: [
       { href: '/dashboard',     label: 'Dashboard',   icon: LuLayoutDashboard },
-      { href: '/tickets',       label: 'Tickets',     icon: ClipboardList, roles: ['super_admin', 'manager', 'team_lead'] },
+      { href: '/tickets',       label: 'Tickets',     icon: ClipboardList },
       { href: '/tasks',         label: 'Tasks',       icon: ListTodo },
       { href: '/urgent',        label: 'Urgent pool', icon: Flag, badge: 'urgent' },
       { href: '/clients',       label: 'Clients',     icon: Building2, roles: ['super_admin', 'manager', 'team_lead'] },

@@ -29,7 +29,7 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
   const supabase = await createClient()
   const tab = TABS.find(t => t.key === searchParams.status)?.key ?? 'unassigned'
   type TicketPageBundle = {
-    actor_role: 'super_admin' | 'manager' | 'team_lead'
+    actor_role: 'super_admin' | 'manager' | 'team_lead' | 'employee'
     tickets: unknown
     unassigned_count: number | string
     assigned_count: number | string
@@ -45,9 +45,8 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
   const missingBundle = bundleResult.error?.code === 'PGRST202'
     || bundleResult.error?.code === '42883'
     || Boolean(bundleResult.error?.message?.includes('staff_ticket_page_bundle') && bundleResult.error.message.includes('schema cache'))
-  if (!bundleResult.error) {
-    const bundle = bundleResult.data?.[0] as TicketPageBundle | undefined
-    if (!bundle) throw new Error('Ticket page access was not available.')
+  const bundle = bundleResult.data?.[0] as TicketPageBundle | undefined
+  if (!bundleResult.error && bundle) {
     role = bundle.actor_role
     rows = (Array.isArray(bundle.tickets) ? bundle.tickets : []) as TicketListItem[]
     initialCounts = {
@@ -55,8 +54,8 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
       assigned: Number(bundle.assigned_count) || 0,
       closed: Number(bundle.closed_count) || 0,
     }
-  } else if (missingBundle) {
-    // Deployment-order fallback until migration 226 is applied manually.
+  } else if (missingBundle || (!bundleResult.error && !bundle)) {
+    // Deployment-order fallback until the employee-aware bundle is applied.
     const ticketQueryPromise = supabase.from('tickets')
       .select(STAFF_TICKET_LIST_SELECT)
       .eq('status', tab)
@@ -64,7 +63,7 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
       .order('id', { ascending: true })
       .range(0, TICKET_PAGE_SIZE)
     const [me, ticketResult] = await Promise.all([
-      requireRole(['super_admin', 'manager', 'team_lead']),
+      requireRole(['super_admin', 'manager', 'team_lead', 'employee']),
       ticketQueryPromise,
     ])
     if (ticketResult.error) throw ticketResult.error
@@ -103,7 +102,7 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
           <div className="w-full min-w-0 overflow-x-auto sm:contents"><StaffTicketTabs activeStatus={tab} initialCounts={initialCounts} /></div>
           <div className="flex w-full min-w-0 items-center gap-2 sm:ml-auto sm:w-auto">
             <TicketSearchField className="min-w-0 flex-1 sm:max-w-xs" />
-            {role !== 'team_lead' && (
+            {(role === 'super_admin' || role === 'manager') && (
               <ButtonLink href="/tickets/new" prefetch={false} size="sm" className="shrink-0 whitespace-nowrap"><Plus className="h-3.5 w-3.5" /> New ticket</ButtonLink>
             )}
           </div>

@@ -135,7 +135,7 @@ export function TaskFilterToolbar({
       const button = calendarRef.current?.querySelector('button')
       if (!button) return
       const rect = button.getBoundingClientRect()
-      const width = Math.min(320, window.innerWidth - 32)
+      const width = Math.min(360, window.innerWidth - 32)
       setCalendarPosition({
         top: rect.bottom + 8,
         left: Math.max(16, Math.min(rect.left, window.innerWidth - width - 16)),
@@ -196,10 +196,24 @@ export function TaskFilterToolbar({
   }, [scope, showAssignedScope, scopeCounts.mine, scopeCounts.assigned, scopeCounts.all])
 
   const toggle = 'task-filter-toggle inline-flex h-9 items-center rounded-lg bg-[var(--crm-app-bg)] p-1 sm:max-lg:h-8 sm:max-lg:p-0.5 max-sm:h-8 max-sm:p-0.5'
-  const scopeToggle = 'task-filter-scope-toggle relative inline-flex h-9 gap-px rounded-lg border border-slate-200 bg-white p-0.5 sm:max-lg:h-8 max-sm:h-8 max-sm:min-w-0 max-sm:flex-1 max-sm:rounded-lg'
-  const select = 'task-filter-select h-9 w-full !justify-start rounded-lg px-2.5 pr-2 py-1 !text-xs [&>span]:!flex-none sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-md max-sm:px-1.5 max-sm:!text-[10px]'
-  const staffOptions = (label: string, staff: Option[]) => [
-    { value: '', text: label, label, selectedLabel: label },
+  const scopeToggle = 'task-filter-scope-toggle relative inline-flex h-9 gap-px rounded-lg border border-slate-200 bg-white p-0 sm:max-lg:h-8 max-sm:h-8 max-sm:min-w-0 max-sm:flex-1 max-sm:rounded-lg'
+  const select = 'task-filter-select h-9 w-full !justify-start rounded-xl px-2.5 pr-2 py-1 !text-xs [&>span]:!flex-none sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-xl max-sm:px-1.5 max-sm:!text-[10px]'
+  const selectedOptionClassName = 'bg-[#E9ECE4] text-[var(--crm-ink)]'
+  const selectedCheckClassName = 'text-[var(--crm-review)]'
+  const staffOptions = (label: string, staff: Option[], showUsersIcon = false) => [
+    {
+      value: '',
+      text: label,
+      label: (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
+            {showUsersIcon ? <UsersRound className="h-4 w-4 text-slate-500" /> : null}
+          </span>
+          <span>{label}</span>
+        </span>
+      ),
+      selectedLabel: label,
+    },
     ...staff.map(person => ({
       value: person.value,
       text: `${person.label} ${person.role ? ROLE_LABELS[person.role] : ''}`,
@@ -292,16 +306,39 @@ export function TaskFilterToolbar({
       </div>
 
       <div className="task-filters-panel relative z-30 flex flex-nowrap items-center gap-2 overflow-x-auto sm:flex-wrap lg:flex-nowrap max-sm:overflow-visible max-sm:gap-1 max-sm:pb-1">
-        <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-wrap sm:items-center sm:gap-2 lg:flex-nowrap">
+        <div className="w-full shrink-0 max-sm:w-[min(28vw,124px)] max-sm:min-w-[104px] sm:w-60 sm:max-lg:w-44">
+          <DebouncedSearchInput
+            placeholder="Search title or GP-1024…"
+            className="w-full"
+            inputClassName="w-full !text-xs max-sm:h-8 max-sm:pl-7 max-sm:pr-1.5 max-sm:!text-[10px]"
+            ariaLabel="Search tasks"
+            value={searchInput}
+            onValueChange={onSearchInput}
+            onSearch={onSearch}
+          />
+        </div>
+        <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-wrap sm:items-center sm:justify-end sm:gap-2 lg:flex-nowrap">
+          {filtered && (
+            <button
+              type="button"
+              onClick={onClearFilters}
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 max-sm:h-8 max-sm:px-1.5 max-sm:text-[10px]"
+            >
+              <X className="h-4 w-4" /> Clear filters
+            </button>
+          )}
           {view === 'list' && (
             <div className="inline-block w-fit">
               <SearchableSelect
                 id="task-status-filter"
                 compactOptions
-                optionTextClassName="!text-xs"
+                optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
+                optionListClassName="w-[calc(100%+10px)]"
                 searchInputClassName="!h-8 !text-xs"
                 dropdownMinWidth={190}
                 className={`${select} !w-fit whitespace-nowrap`}
+                selectedOptionClassName={selectedOptionClassName}
+                selectedCheckClassName={selectedCheckClassName}
                 aria-label="Status"
                 value={status}
                 onChange={event => onStatusChange(event.target.value)}
@@ -316,7 +353,8 @@ export function TaskFilterToolbar({
             <div className="inline-block w-fit">
               <SearchableSelect
                 id="task-client-filter"
-                optionTextClassName="!text-xs"
+                optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
+                optionListClassName="w-[calc(100%+10px)]"
                 searchInputClassName="!h-8 !text-xs"
                 className={`${select} !w-fit whitespace-nowrap`}
                 aria-label="Client"
@@ -326,6 +364,8 @@ export function TaskFilterToolbar({
                 dropdownMinWidth={190}
                 dropdownMaxHeight={240}
                 value={client}
+                selectedOptionClassName={selectedOptionClassName}
+                selectedCheckClassName={selectedCheckClassName}
                 options={clientOptions}
                 onOpen={onClientFilterOpen}
                 onChange={event => onClientChange(event.target.value)}
@@ -336,7 +376,8 @@ export function TaskFilterToolbar({
             <div className="inline-block w-fit">
               <SearchableSelect
                 id="task-assignee-filter"
-                optionTextClassName="!text-xs"
+                optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
+                optionListClassName="w-[calc(100%+10px)]"
                 searchInputClassName="!h-8 !text-xs"
                 className={`${select} !w-fit whitespace-nowrap`}
                 aria-label="Assignee"
@@ -346,12 +387,15 @@ export function TaskFilterToolbar({
                 dropdownMinWidth={190}
                 dropdownMaxHeight={240}
                 dropdownHeading="Assigned to"
+                dropdownHeadingClassName="!px-0"
                 value={assignee}
+                selectedOptionClassName={selectedOptionClassName}
+                selectedCheckClassName={selectedCheckClassName}
                 options={staffOptions('Any assignee', people.filter(person =>
                   person.value !== 'none'
                   && person.value !== 'unassigned'
                   && person.label.trim().toLowerCase() !== 'unassigned',
-                ))}
+                ), true)}
                 onChange={event => onAssigneeChange(event.target.value)}
               />
             </div>
@@ -360,7 +404,8 @@ export function TaskFilterToolbar({
             <div className="inline-block w-fit">
               <SearchableSelect
                 id="task-assigner-filter"
-                optionTextClassName="!text-xs"
+                optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
+                optionListClassName="w-[calc(100%+10px)]"
                 searchInputClassName="!h-8 !text-xs"
                 className={`${select} !w-fit whitespace-nowrap`}
                 aria-label="Assigned by"
@@ -371,7 +416,9 @@ export function TaskFilterToolbar({
                 dropdownMaxHeight={240}
                 dropdownHeading="Assigned by"
                 value={assignedBy}
-                options={staffOptions('Any assigner', assigners)}
+                selectedOptionClassName={selectedOptionClassName}
+                selectedCheckClassName={selectedCheckClassName}
+                options={staffOptions('Any assigner', assigners, true)}
                 onChange={event => onAssignedByChange(event.target.value)}
               />
             </div>
@@ -380,10 +427,13 @@ export function TaskFilterToolbar({
             <SearchableSelect
               id="task-department-filter"
               compactOptions
-              optionTextClassName="!text-xs"
+              optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
+              optionListClassName="w-[calc(100%+10px)]"
               searchInputClassName="!h-8 !text-xs"
               dropdownMinWidth={190}
               className={`${select} !w-fit whitespace-nowrap`}
+              selectedOptionClassName={selectedOptionClassName}
+              selectedCheckClassName={selectedCheckClassName}
               aria-label="Department"
               searchable
               searchPlaceholder="Search departments..."
@@ -409,11 +459,11 @@ export function TaskFilterToolbar({
                     setCalendarOpen(true)
                   }
                 }}
-                className="form-field task-filter-select flex h-9 w-fit whitespace-nowrap !justify-start items-center gap-2 rounded-lg px-2.5 py-1 text-left !text-xs text-slate-700 [&>.task-filter-date-label]:!flex-none max-sm:h-8 max-sm:gap-1 max-sm:rounded-md max-sm:px-2 max-sm:!text-[10px]"
+                className="form-field task-filter-select flex h-9 w-fit whitespace-nowrap !justify-start items-center gap-2 rounded-xl px-2.5 py-1 text-left !text-xs text-slate-700 [&>.task-filter-date-label]:!flex-none max-sm:h-8 max-sm:gap-1 max-sm:rounded-xl max-sm:px-2 max-sm:!text-[10px]"
               >
                 <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-700" />
                  <span className="task-filter-date-label min-w-0 flex-1 truncate"><span className="max-sm:hidden">{due ? format(new Date(`${due}T00:00:00`), 'dd MMM yyyy') : 'Date'}</span><span className="hidden max-sm:inline">{due ? format(new Date(`${due}T00:00:00`), 'dd MMM') : 'Date'}</span></span>
-                <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-slate-700 max-sm:h-3 max-sm:w-3" />
+                <ChevronDown aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0 text-slate-700 transition-transform duration-200 ease-out motion-reduce:transition-none max-sm:h-3 max-sm:w-3', calendarOpen && !calendarClosing && 'rotate-180')} />
               </button>
               {(calendarOpen || calendarClosing) && calendarPosition && (
                 <div ref={datePanelRef} role="dialog" aria-label="Choose task date" popover="manual" style={{ position: 'fixed', top: calendarPosition.top, left: calendarPosition.left }} className="date-filter-dropdown-panel filter-dropdown-panel fixed z-[100] w-[360px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-4">
@@ -499,26 +549,6 @@ export function TaskFilterToolbar({
               )}
             </div>
           </div>
-          {filtered && (
-            <button
-              type="button"
-              onClick={onClearFilters}
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 max-sm:h-8 max-sm:px-1.5 max-sm:text-[10px]"
-            >
-              <X className="h-4 w-4" /> Clear filters
-            </button>
-          )}
-        </div>
-        <div className="w-full shrink-0 max-sm:w-[min(28vw,124px)] max-sm:min-w-[104px] sm:ml-auto sm:w-60 sm:max-lg:w-44">
-          <DebouncedSearchInput
-            placeholder="Search title or GP-1024…"
-            className="w-full"
-            inputClassName="w-full !text-xs max-sm:h-8 max-sm:pl-7 max-sm:pr-1.5 max-sm:!text-[10px]"
-            ariaLabel="Search tasks"
-            value={searchInput}
-            onValueChange={onSearchInput}
-            onSearch={onSearch}
-          />
         </div>
       </div>
     </div>

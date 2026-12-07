@@ -178,7 +178,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
       dateBy={taskFilters.dateBy}
       board={board}
     >
-      <div>
+      <div className="task-search-page task-page-entrance">
         <TaskFilters
           showScope
           showAssigneeFilter={canSeeMore}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { TaskFilterToolbar } from '@/components/tasks/TaskFilterToolbar'
+import { TaskFiltersSkeleton, TaskTabsSkeleton } from '@/components/tasks/TaskPageSkeleton'
 import { useTaskSearch } from '@/components/tasks/TaskSearch'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import type { AppRole } from '@/types/database'
@@ -25,7 +26,7 @@ export function TaskFilters({
   const pathname = usePathname()
   const params = useSearchParams()
   const taskSearch = useTaskSearch()
-  const { changeScope, prefetchScope, changeView, prefetchView, scope: activeScope } = taskSearch
+  const { changeScope, changeFilters, prefetchScope, changeView, prefetchView, scope: activeScope, filters } = taskSearch
   const [searchInput, setSearchInput] = useState('')
   const [clientImageUrls, setClientImageUrls] = useState<Record<string, string>>({})
   const clientOptions = clients.map(client => ({
@@ -57,46 +58,25 @@ export function TaskFilters({
     next.delete('q')
     if (value) next.set(key, value)
     else next.delete(key)
-    // Filter changes are replacements, not navigations. This avoids growing
-    // browser history and lets Next keep the current shell while the filtered
-    // RSC payload is fetched.
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false })
+    const nextFilters = {
+      ...filters,
+      status: key === 'status' ? value || 'all' : filters.status,
+      client: key === 'client' ? value : filters.client,
+      assignee: key === 'assignee' ? value : filters.assignee,
+      assignedBy: key === 'assigned_by' ? value : filters.assignedBy,
+      department: key === 'dept' ? value : filters.department,
+      due: key === 'due' ? value : filters.due,
+      dateBy: key === 'date_by' ? value as 'due' | 'assigned' | 'completed' : filters.dateBy,
+    }
+    changeFilters(nextFilters)
+    const url = next.toString()
+    window.history.replaceState(null, '', url ? `${pathname}?${url}` : pathname)
   }
 
   const view = taskSearch.board ? 'board' : 'list'
-  const status = params.get('status') ?? 'all'
-  const client = params.get('client') ?? ''
-  const assignee = params.get('assignee') ?? ''
-  const assignedBy = params.get('assigned_by') ?? ''
-  const department = params.get('dept') ?? ''
-  const due = params.get('due') ?? ''
-  const dateBy = params.get('date_by') === 'assigned' ? 'assigned' : params.get('date_by') === 'completed' ? 'completed' : 'due'
-  const filtered = Boolean(searchInput || taskSearch.query)
-    || Boolean(due)
-    || ['status', 'client', 'assignee', 'assigned_by', 'dept'].some(key => params.get(key))
-
-  useEffect(() => {
-    const restoreScopeFromHistory = () => {
-      const historyParams = new URLSearchParams(window.location.search)
-      const historyScope = historyParams.get('scope')
-      const nextScope = historyScope === 'assigned' ? 'assigned' : historyScope === 'all' ? 'all' : 'mine'
-      const nextBoard = historyParams.get('view') !== 'list'
-      const historyFilters = {
-        status: historyParams.get('status') ?? 'all',
-        client: historyParams.get('client') ?? '',
-        assignee: nextScope === 'all' ? historyParams.get('assignee') ?? '' : '',
-        assignedBy: nextScope === 'all' ? historyParams.get('assigned_by') ?? '' : '',
-        department: historyParams.get('dept') ?? '',
-        due: historyParams.get('due') ?? '',
-        dateBy: historyParams.get('date_by') === 'assigned' ? 'assigned' : historyParams.get('date_by') === 'completed' ? 'completed' : 'due',
-        board: nextBoard,
-      } as const
-      if (nextScope !== activeScope) changeScope(nextScope, historyFilters)
-      if (nextBoard !== taskSearch.board) changeView(nextBoard, historyFilters)
-    }
-    window.addEventListener('popstate', restoreScopeFromHistory)
-    return () => window.removeEventListener('popstate', restoreScopeFromHistory)
-  }, [activeScope, changeScope, changeView, taskSearch.board])
+  const { status, client, assignee, assignedBy, department, due, dateBy } = filters
+  const filtered = Boolean(due)
+    || status !== 'all' || Boolean(client || assignee || assignedBy || department)
 
   function setScope(value: 'mine' | 'assigned' | 'all') {
     if (value === activeScope) return
@@ -107,10 +87,9 @@ export function TaskFilters({
     if (value === defaultScope) next.delete('scope')
     else next.set('scope', value)
     const search = next.toString()
-    // Next patches history.pushState to start an RSC navigation. Scope data is
-    // already loaded by TaskSearchProvider, so use the native history method to
-    // keep a shareable/back-button URL without fetching the whole page again.
-    History.prototype.pushState.call(window.history, window.history.state, '', search ? `${pathname}?${search}` : pathname)
+    // A scope is a filter on this list, not a separate page in browser history.
+    // Next's patched replaceState keeps its router state and URL synchronized.
+    window.history.replaceState(window.history.state, '', search ? `${pathname}?${search}` : pathname)
     changeScope(value, {
       status,
       client,
@@ -131,7 +110,7 @@ export function TaskFilters({
     if (nextBoard) next.delete('view')
     else next.set('view', 'list')
     const search = next.toString()
-    History.prototype.pushState.call(window.history, window.history.state, '', search ? `${pathname}?${search}` : pathname)
+    window.history.replaceState(window.history.state, '', search ? `${pathname}?${search}` : pathname)
     changeView(nextBoard, {
       status,
       client,
@@ -151,7 +130,18 @@ export function TaskFilters({
     if (currentParams.get('view')) next.set('view', currentParams.get('view')!)
     taskSearch.setQuery('')
     setSearchInput('')
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false })
+    const url = next.toString()
+    window.history.replaceState(null, '', url ? `${pathname}?${url}` : pathname)
+    changeFilters({ status: 'all', client: '', assignee: '', assignedBy: '', department: '', due: '', dateBy: 'due' })
+  }
+
+  if (taskSearch.scopeChanging) {
+    return (
+      <div role="status" aria-label="Loading task controls" className="task-filters-toolbar sticky top-0 z-50 mb-4 space-y-3 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 max-sm:mb-2 max-sm:space-y-2 max-sm:rounded-lg max-sm:p-2">
+        <TaskTabsSkeleton />
+        <TaskFiltersSkeleton board={view === 'board'} scope={activeScope} filtered={filtered} />
+      </div>
+    )
   }
 
   return (
@@ -198,14 +188,18 @@ export function TaskFilters({
         next.set('due', nextDue)
         if (nextDateBy !== 'due') next.set('date_by', nextDateBy)
         else next.delete('date_by')
-        router.replace(`${pathname}?${next.toString()}`, { scroll: false })
+        const url = next.toString()
+        window.history.replaceState(null, '', url ? `${pathname}?${url}` : pathname)
+        changeFilters({ ...filters, due: nextDue, dateBy: nextDateBy })
       }}
       onDateFilterClear={() => {
         const next = new URLSearchParams(window.location.search)
         next.delete('q')
         next.delete('due')
         next.delete('date_by')
-        router.replace(`${pathname}?${next.toString()}`, { scroll: false })
+        const url = next.toString()
+        window.history.replaceState(null, '', url ? `${pathname}?${url}` : pathname)
+        changeFilters({ ...filters, due: '', dateBy: 'due' })
       }}
       onDueChange={value => {
         const next = new URLSearchParams(window.location.search)
@@ -215,7 +209,9 @@ export function TaskFilters({
           next.delete('due')
           next.delete('date_by')
         }
-        router.replace(`${pathname}?${next.toString()}`, { scroll: false })
+        const url = next.toString()
+        window.history.replaceState(null, '', url ? `${pathname}?${url}` : pathname)
+        changeFilters({ ...filters, due: value, dateBy: value ? filters.dateBy : 'due' })
       }}
       searchInput={searchInput}
       onSearchInput={setSearchInput}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -159,7 +159,7 @@ export function AppShell({
     return () => window.clearTimeout(timeout)
   }, [open])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const syncActivePill = () => {
       document.querySelectorAll<HTMLElement>('.sidebar-nav-scroll').forEach(nav => {
         const active = nav.querySelector<HTMLElement>('.sidebar-nav-item-active')
@@ -190,11 +190,10 @@ export function AppShell({
         }
       })
     }
-    const frame = requestAnimationFrame(syncActivePill)
+    syncActivePill()
     const scheduleActivePill = rafThrottle(syncActivePill)
     window.addEventListener('resize', scheduleActivePill)
     return () => {
-      cancelAnimationFrame(frame)
       scheduleActivePill.cancel()
       window.removeEventListener('resize', scheduleActivePill)
     }

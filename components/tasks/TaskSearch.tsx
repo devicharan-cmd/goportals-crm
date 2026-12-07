@@ -1,9 +1,8 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { FiLoader as NotificationLoader } from 'react-icons/fi'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { searchTaskBoard, searchTasks, type TaskBoardCursors, type TaskBoardStatusCounts } from '@/app/actions/search'
 import { searchTaskBoardClient, searchTasksClient } from '@/lib/task-search-client'
 import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
@@ -12,6 +11,7 @@ import { Alert, Card } from '@/components/ui/primitives'
 import { TASK_STATUS_OPTIONS } from '@/lib/constants'
 import { cn, errorMessage } from '@/lib/utils'
 import { TaskResultsSkeleton } from '@/components/tasks/TaskPageSkeleton'
+import { EmptyTaskColumnHint } from '@/components/tasks/EmptyTaskColumnHint'
 import { TaskTable } from '@/components/tasks/TaskTable'
 import type { AssigneeOption, TaskAssignerInfo, TaskPageCursor } from '@/lib/queries'
 import type { AppRole, TaskStatus, TaskSummary } from '@/types/database'
@@ -22,6 +22,7 @@ const TaskBoard = dynamic(() => import('@/components/tasks/TaskBoard').then(modu
   // The board is interactive drag-and-drop UI and cannot render meaningfully
   // on the server. Avoid creating/loading an SSR chunk for it.
   ssr: false,
+  loading: () => <TaskBoardLoadingFallback />,
 })
 
 type TaskSearchContextValue = {
@@ -36,10 +37,12 @@ type TaskSearchContextValue = {
   scope: 'mine' | 'assigned' | 'all'
   scopeChanging: boolean
   status: string
+  filters: Omit<TaskSearchFilters, 'board'>
   board: boolean
   searching: boolean
   error: string
   setQuery: (query: string) => void
+  changeFilters: (filters: Omit<TaskSearchFilters, 'scope' | 'board'>) => void
   changeScope: (
     scope: 'mine' | 'assigned' | 'all',
     filters: Omit<TaskSearchFilters, 'scope'>,
@@ -146,7 +149,10 @@ export function TaskSearchProvider({
   children: React.ReactNode
 }) {
   const router = useRouter()
+  const urlParams = useSearchParams()
+  const urlQuery = urlParams.toString()
   const [query, setQuery] = useState('')
+  const [currentFilters, setCurrentFilters] = useState<Omit<TaskSearchFilters, 'board'>>({ status, client, assignee, assignedBy, department, due, dateBy })
   const [tasks, setTasks] = useState(initialTasks)
   const [names, setNames] = useState(initialNames)
   const [taskAssigners, setTaskAssigners] = useState(initialTaskAssigners)
@@ -165,6 +171,7 @@ export function TaskSearchProvider({
   const [scopeChanging, setScopeChanging] = useState(false)
   const [error, setError] = useState('')
   const taskRequestId = useRef(0)
+  const keepResultsForScopeChange = useRef(false)
   const scopeCache = useRef(new Map<string, TaskSearchSnapshot>())
   const scopeRequests = useRef(new Map<string, Promise<TaskSearchResult>>())
   const previousServerMineCount = useRef(initialScopeCounts.mine)
@@ -214,9 +221,12 @@ export function TaskSearchProvider({
     const requestId = ++taskRequestId.current
     let active = true
     setLoadingMoreTasks(false)
-    const filters = scopeFilterOverrides ?? { status, client, assignee, assignedBy, department, due, dateBy, board: activeBoard }
+    const filters = { ...(scopeFilterOverrides ?? { ...currentFilters, board: activeBoard }) }
     const cacheKey = taskSearchCacheKey(query, activeScope, filters)
-    if (!query && activeScope === scope && activeBoard === board && !scopeFilterOverrides) {
+    const matchesInitialFilters = currentFilters.status === status && currentFilters.client === client
+      && currentFilters.assignee === assignee && currentFilters.assignedBy === assignedBy
+      && currentFilters.department === department && currentFilters.due === due && currentFilters.dateBy === dateBy
+    if (!query && activeScope === scope && activeBoard === board && matchesInitialFilters && !scopeFilterOverrides) {
       const snapshot: TaskSearchSnapshot = {
         tasks: initialTasks,
         names: initialNames,
@@ -265,13 +275,19 @@ export function TaskSearchProvider({
     }
 
     setSearching(true)
-    setScopeChanging(activeScope !== scope || scopeFilterOverrides !== null)
-    setTasks([])
-    setHasMoreTasks(false)
-    setNextTaskCursor(null)
-    setBoardHasMoreByStatus(emptyBoardHasMore)
-    setBoardCursorsByStatus({})
-    setBoardStatusCounts(emptyBoardStatusCounts)
+    const keepPreviousResults = keepResultsForScopeChange.current
+    keepResultsForScopeChange.current = false
+    // Keep the current board in place while a different scope is fetched.
+    // Other searches still clear the results and show their loading skeleton.
+    setScopeChanging(!keepPreviousResults)
+    if (!keepPreviousResults) {
+      setTasks([])
+      setHasMoreTasks(false)
+      setNextTaskCursor(null)
+      setBoardHasMoreByStatus(emptyBoardHasMore)
+      setBoardCursorsByStatus({})
+      setBoardStatusCounts(emptyBoardStatusCounts)
+    }
     setError('')
     let search = scopeRequests.current.get(cacheKey)
     if (!search) {
@@ -343,9 +359,13 @@ export function TaskSearchProvider({
       active = false
       if (taskRequestId.current === requestId) taskRequestId.current += 1
     }
-  }, [activeBoard, activeScope, assignee, assignedBy, board, client, dateBy, department, due, initialBoardState, initialHasMoreTasks, initialNames, initialTaskAssigners, initialTaskCursor, initialTasks, query, scope, scopeFilterOverrides, status])
+  }, [activeBoard, activeScope, assignee, assignedBy, board, client, currentFilters, dateBy, department, due, initialBoardState, initialHasMoreTasks, initialNames, initialTaskAssigners, initialTaskCursor, initialTasks, query, scope, scopeFilterOverrides, status])
 
   const handleSearch = useCallback((value: string) => setQuery(value), [])
+  const changeFilters = useCallback((nextFilters: Omit<TaskSearchFilters, 'scope' | 'board'>) => {
+    setCurrentFilters(nextFilters)
+    setScopeFilterOverrides(null)
+  }, [])
   const changeScope = useCallback((
     nextScope: 'mine' | 'assigned' | 'all',
     filters: Omit<TaskSearchFilters, 'scope'>,
@@ -354,13 +374,15 @@ export function TaskSearchProvider({
     const nextFilters = nextScope === scope && activeBoard === board
       ? null
       : { ...filters, board: activeBoard }
+    setCurrentFilters(filters)
     const nextCacheKey = taskSearchCacheKey(query, nextScope, nextFilters ?? {
       status, client, assignee, assignedBy, department, due, dateBy, board: activeBoard,
     })
     const cached = scopeCache.current.get(nextCacheKey)
     setActiveScope(nextScope)
     setScopeFilterOverrides(nextFilters)
-    setScopeChanging(!cached)
+    keepResultsForScopeChange.current = !cached
+    setScopeChanging(false)
     if (cached) {
       setTasks(cached.tasks)
       setNames(cached.names)
@@ -430,6 +452,7 @@ export function TaskSearchProvider({
     const nextFilters = nextBoard === board && activeScope === scope
       ? null
       : { ...filters, board: nextBoard }
+    setCurrentFilters(filters)
     const nextCacheKey = taskSearchCacheKey(query, activeScope, nextFilters ?? {
       status, client, assignee, assignedBy, department, due, dateBy, board: nextBoard,
     })
@@ -459,6 +482,29 @@ export function TaskSearchProvider({
   const prefetchView = useCallback((nextBoard: boolean, filters: Omit<TaskSearchFilters, 'scope'>) => {
     prefetch(activeScope, { ...filters, board: nextBoard })
   }, [activeScope, prefetch])
+  // App Router can restore this provider from its cache when leaving a task.
+  // Reconcile both the selected tab and its rows with the actual history URL.
+  useEffect(() => {
+    const params = new URLSearchParams(urlQuery)
+    const nextScope = params.get('scope') === 'assigned' ? 'assigned' : params.get('scope') === 'all' ? 'all' : 'mine'
+    const nextBoard = params.get('view') !== 'list'
+    if (nextScope === activeScope && nextBoard === activeBoard) return
+    const nextFilters = {
+      status: params.get('status') ?? 'all',
+      client: params.get('client') ?? '',
+      assignee: nextScope === 'all' ? params.get('assignee') ?? '' : '',
+      assignedBy: nextScope === 'all' ? params.get('assigned_by') ?? '' : '',
+      department: params.get('dept') ?? '',
+      due: params.get('due') ?? '',
+      dateBy: params.get('date_by') === 'assigned' ? 'assigned' as const : params.get('date_by') === 'completed' ? 'completed' as const : 'due' as const,
+    }
+    setActiveScope(nextScope)
+    setActiveBoard(nextBoard)
+    setCurrentFilters(nextFilters)
+    setScopeFilterOverrides(nextScope === scope && nextBoard === board ? null : { ...nextFilters, board: nextBoard })
+    setScopeChanging(true)
+    setTasks([])
+  }, [urlQuery, scope, board])
   const adjustMyTaskCount = useCallback((delta: number) => {
     if (delta === 0) return
     setPendingMyTaskCountDelta(current => current + delta)
@@ -468,7 +514,7 @@ export function TaskSearchProvider({
     const requestId = taskRequestId.current
     setLoadingMoreTasks(true)
     setError('')
-    const filters = scopeFilterOverrides ?? { status, client, assignee, assignedBy, department, due, dateBy, board: activeBoard }
+    const filters = scopeFilterOverrides ?? { ...currentFilters, board: activeBoard }
     const cacheKey = taskSearchCacheKey(query, activeScope, filters)
     const updateScopeCache = (patch: Partial<TaskSearchSnapshot>) => {
       const cached = scopeCache.current.get(cacheKey)
@@ -542,14 +588,22 @@ export function TaskSearchProvider({
       .finally(() => {
         if (taskRequestId.current === requestId) setLoadingMoreTasks(false)
       })
-  }, [activeBoard, activeScope, assignee, assignedBy, boardCursorsByStatus, boardHasMoreByStatus, client, dateBy, department, due, hasMoreTasks, loadingMoreTasks, nextTaskCursor, query, scopeFilterOverrides, searching, status])
+  }, [activeBoard, activeScope, boardCursorsByStatus, boardHasMoreByStatus, currentFilters, hasMoreTasks, loadingMoreTasks, nextTaskCursor, query, scopeFilterOverrides, searching])
+  const hasBoardFilters = Boolean(
+    query.trim() || currentFilters.client || currentFilters.assignee
+    || currentFilters.assignedBy || currentFilters.department || currentFilters.due,
+  )
+  const filteredBoardTaskCount = Object.values(boardStatusCounts).reduce((total, count) => total + count, 0)
   const scopeCounts = {
     ...serverScopeCounts,
+    all: activeScope === 'all' && activeBoard && hasBoardFilters
+      ? filteredBoardTaskCount
+      : serverScopeCounts.all,
     mine: Math.max(0, serverScopeCounts.mine + pendingMyTaskCountDelta),
   }
   const value: TaskSearchContextValue = {
     tasks, names, taskAssigners, scopeCounts, assignOptions, editableTaskActorId, editableTaskRole, query, scope: activeScope, scopeChanging,
-    status, board: activeBoard, searching, error, setQuery: handleSearch, changeScope, prefetchScope, changeView, prefetchView, adjustMyTaskCount, loadMoreTasks,
+    status: currentFilters.status, filters: currentFilters, board: activeBoard, searching, error, setQuery: handleSearch, changeFilters, changeScope, prefetchScope, changeView, prefetchView, adjustMyTaskCount, loadMoreTasks,
     hasMoreTasks, loadingMoreTasks, boardStatusCounts,
   }
 
@@ -577,6 +631,7 @@ export function TaskSearchField({
 }
 
 export function EmptyTaskBoard() {
+  const boardRef = useRef<HTMLDivElement>(null)
   const headerColors: Record<TaskStatus, string> = {
     todo: 'bg-slate-500',
     in_manual_process: 'bg-[#0A6F94]',
@@ -588,10 +643,36 @@ export function EmptyTaskBoard() {
     cancelled: 'bg-red-500',
   }
 
+  useLayoutEffect(() => {
+    const board = boardRef.current
+    const scrollRoot = board?.closest<HTMLElement>('.app-main')
+    const pageMain = board?.closest<HTMLElement>('.app-page-main')
+    const toolbar = scrollRoot?.querySelector<HTMLElement>('.task-filters-toolbar')
+    if (!board || !scrollRoot) return
+
+    const syncBoardHeight = () => {
+      const viewportBottom = Math.min(window.innerHeight, scrollRoot.getBoundingClientRect().bottom)
+      const bottomGutter = pageMain ? Number.parseFloat(getComputedStyle(pageMain).paddingBottom) || 0 : 0
+      board.style.height = `${Math.max(200, viewportBottom - board.getBoundingClientRect().top - bottomGutter)}px`
+    }
+
+    syncBoardHeight()
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncBoardHeight)
+    resizeObserver?.observe(scrollRoot)
+    if (toolbar) resizeObserver?.observe(toolbar)
+    window.addEventListener('resize', syncBoardHeight)
+
+    return () => {
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', syncBoardHeight)
+      board.style.removeProperty('height')
+    }
+  }, [])
+
   return (
-    <div className="-mx-4 grid min-h-[200px] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-4 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 max-sm:pb-3 sm:mx-0 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 sm:px-0 2xl:auto-cols-[minmax(240px,1fr)]">
+    <div ref={boardRef} className="task-board-entrance task-board-empty -mx-4 grid min-h-[200px] grid-rows-[minmax(0,1fr)] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto overflow-y-hidden px-4 pb-0 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 max-sm:pb-0 sm:mx-0 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 sm:px-0 2xl:auto-cols-[minmax(240px,1fr)]">
       {TASK_STATUS_OPTIONS.map(status => (
-        <section key={status.value} className="flex min-w-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white p-2.5 max-sm:rounded-lg max-sm:p-2 sm:max-lg:p-2">
+        <section key={status.value} className="task-board-column flex min-w-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white p-2.5 max-sm:rounded-lg max-sm:p-2 sm:max-lg:p-2">
           <div className={cn('flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-white max-sm:h-7 max-sm:gap-1.5 max-sm:px-2', headerColors[status.value])}>
             <h3 className="min-w-0 flex-1 truncate text-xs font-semibold !text-white">{status.label}</h3>
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
@@ -603,7 +684,12 @@ export function EmptyTaskBoard() {
               </button>
             </div>
           </div>
-          <div className="mt-2 min-h-28 flex-1 bg-white max-sm:mt-1.5" style={{ backgroundImage: 'radial-gradient(rgba(148,163,184,.24) 1px, transparent 1px)', backgroundSize: '14px 14px' }} />
+          <div
+            className="mt-2 min-h-28 flex-1 bg-white max-sm:mt-1.5"
+            style={{ backgroundImage: 'radial-gradient(rgba(148,163,184,.24) 1px, transparent 1px)', backgroundSize: '14px 14px' }}
+          >
+            <EmptyTaskColumnHint />
+          </div>
         </section>
       ))}
     </div>
@@ -628,13 +714,23 @@ export function TaskSearchResults() {
   }, [board, hasMoreTasks, loadingMoreTasks, searching, loadMoreTasks])
 
   return (
-    <div className="space-y-2">
+    <div className="task-search-results space-y-2">
       {search.error && <Alert>{search.error}</Alert>}
       {search.searching && <span className="sr-only" role="status">Searching tasks</span>}
       {search.scopeChanging ? (
         <div role="status" aria-label={`Loading ${search.scope === 'mine' ? 'your' : search.scope === 'assigned' ? 'assigned' : 'all'} tasks`}>
           <TaskResultsSkeleton board={search.board} />
         </div>
+      ) : search.board && search.tasks.length === 0 && search.scope === 'mine' ? (
+        <TaskBoard
+          tasks={[]}
+          names={search.names}
+          assignOptions={search.assignOptions}
+          scope={search.scope}
+          editableTaskActorId={search.editableTaskActorId}
+          onMyTasksCountChange={search.adjustMyTaskCount}
+          statusCounts={search.boardStatusCounts}
+        />
       ) : search.board && search.tasks.length === 0 ? (
         <EmptyTaskBoard />
       ) : search.board ? (
@@ -648,12 +744,14 @@ export function TaskSearchResults() {
           statusCounts={search.boardStatusCounts}
         />
       ) : (
-        <Card className="overflow-hidden">
+        <Card className={cn('overflow-hidden', search.tasks.length === 0 && 'task-search-empty-card')}>
           <TaskTable
             tasks={search.tasks}
             names={search.names}
             taskAssigners={search.taskAssigners}
             showAssignedBy
+            completedAtBottom
+            urgentInSubtitle
             assignOptions={search.assignOptions}
             editableTaskActorId={search.editableTaskActorId}
             editableTaskRole={search.editableTaskRole}
@@ -673,9 +771,7 @@ export function TaskSearchResults() {
         </Card>
       )}
       {search.board && search.hasMoreTasks && (
-        <div ref={boardLoadSentinelRef} className="flex h-10 items-center justify-center" aria-live="polite">
-          {search.loadingMoreTasks && <NotificationLoader className="h-[18px] w-[18px] animate-spin text-[var(--crm-text-muted)]" aria-label="Loading more tasks" />}
-        </div>
+        <div ref={boardLoadSentinelRef} className="h-px" aria-hidden="true" />
       )}
       {!search.board && search.hasMoreTasks && (
         <div className="flex justify-center pt-4">
@@ -686,6 +782,10 @@ export function TaskSearchResults() {
       )}
     </div>
   )
+}
+
+function TaskBoardLoadingFallback() {
+  return <TaskResultsSkeleton board />
 }
 
 export function useTaskSearch() {

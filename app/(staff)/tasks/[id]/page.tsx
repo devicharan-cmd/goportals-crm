@@ -3,9 +3,9 @@ import { notFound, redirect } from 'next/navigation'
 import { Clock3, Globe2, LockKeyhole } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth'
-import { assigneeOptionsFor, getClientProfileImageUrls, getStaffLookups, getTaskAssigneeHistory, nameMap, resolveTaskId, TASK_LIST_SELECT, taskAssigneeOptionsFor, taskPageTitle } from '@/lib/queries'
+import { assigneeOptionsFor, getTaskPageLookups, nameMap, resolveTaskId, TASK_LIST_SELECT, taskAssigneeOptionsFor } from '@/lib/queries'
 import { TaskCode } from '@/components/tasks/TaskCode'
-import { Card, CardHeader, CompanyAvatar } from '@/components/ui/primitives'
+import { Card, CardHeader } from '@/components/ui/primitives'
 import { Badge, PriorityBadge, StatusBadge, UrgentBadge, DueDatePill } from '@/components/ui/badges'
 import { TASK_STATUS_DOT, TASK_STATUS_LABELS, TASK_STATUS_STYLES, TASK_TERMINAL_STATUSES } from '@/lib/constants'
 import { TaskProperties } from '@/components/tasks/TaskProperties'
@@ -23,30 +23,43 @@ import { TaskEditModal } from '@/components/tasks/TaskEditModal'
 import { TaskScheduleControl } from '@/components/tasks/TaskScheduleControl'
 import { FileAttachmentDownload } from '@/components/shared/FileAttachmentDownload'
 import { TaskDetailBackLink } from '@/components/tasks/TaskDetailBackLink'
+import { SignedClientAvatar } from '@/components/shared/SignedClientAvatar'
 import { TYPE_LABELS } from '@/lib/constants'
 import { dueState, formatDate, formatDateTime, formatIndiaDateTime, formatRelative, formatTime, taskCode, ticketCode } from '@/lib/utils'
-import type { TaskActivity, TaskChecklistItem, TaskComment, TaskListItem, TaskStatus, TimeLog } from '@/types/database'
+import type { TaskActivity, TaskAssigneeHistoryItem, TaskChecklistItem, TaskComment, TaskListItem, TaskStatus, TimeLog } from '@/types/database'
 
-export async function generateMetadata(props: { params: Promise<{ id: string }> }) {
-  const params = await props.params
-  return { title: await taskPageTitle(params.id) }
+export function generateMetadata() {
+  return { title: 'Task' }
 }
 
-export default async function TaskDetailPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ scope?: string }> }) {
+export default async function TaskDetailPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ scope?: string; view?: string }> }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams])
   const [me, supabase] = await Promise.all([requireStaff(), createClient()])
   const taskId = await resolveTaskId(params.id)
   if (!taskId) notFound()
 
-  const [{ data }, { data: comments }, { data: activity }, { data: logs }, { data: checklist, error: checklistError }, lookups, { data: taskAttachments, error: attachmentsError }, { data: reassignmentNotes, error: reassignmentNotesError }] = await Promise.all([
+  const [
+    { data },
+    { data: comments },
+    { data: activity },
+    { data: logs },
+    { data: checklist, error: checklistError },
+    taskPageLookups,
+    { data: platforms, error: platformsError },
+    { data: services, error: servicesError },
+    { data: taskAttachments, error: attachmentsError },
+    { data: reassignmentNotes, error: reassignmentNotesError },
+  ] = await Promise.all([
     supabase.from('tasks').select(`${TASK_LIST_SELECT}, service:services(id, name), ticket:tickets(id, ticket_number, subject)`).eq('id', taskId).maybeSingle(),
     supabase.from('task_comments').select('*').eq('task_id', taskId).order('created_at'),
     supabase.from('task_activity').select('*').eq('task_id', taskId).order('created_at', { ascending: false }),
     supabase.from('time_logs').select('*').eq('task_id', taskId).order('logged_date', { ascending: false }),
     supabase.from('task_checklist_items').select('*').eq('task_id', taskId).order('sort_order'),
-    // The detail page does not render the public staff directory. Skipping
-    // that RPC removes an otherwise unrelated database round trip.
-    getStaffLookups({ includeDirectory: false }),
+    // Reuse the same lookup RPC as the task page instead of making separate
+    // requests for profiles, clients, departments, and department membership.
+    getTaskPageLookups({ includePeople: true, includeAssignments: true }),
+    supabase.from('platforms').select('id, name, category, is_active, sort_order').order('sort_order'),
+    supabase.from('services').select('id, name, description, is_active, sort_order').order('sort_order'),
     supabase.from('task_attachments')
       .select('id, comment_id, uploaded_by, storage_path, file_name, mime_type, size_bytes')
       .eq('task_id', taskId),
@@ -55,6 +68,9 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   if (checklistError) throw new Error(checklistError.message)
   if (attachmentsError) throw new Error(attachmentsError.message)
   if (reassignmentNotesError) throw new Error(reassignmentNotesError.message)
+  if (platformsError) throw new Error(platformsError.message)
+  if (servicesError) throw new Error(servicesError.message)
+  const lookups = { ...taskPageLookups, platforms: platforms ?? [], services: services ?? [] }
   if (!data) {
     const destination = searchParams.scope === 'mine' || searchParams.scope === 'assigned' || searchParams.scope === 'all'
       ? `/tasks?scope=${searchParams.scope}`
@@ -68,33 +84,27 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   const groupedTaskRowsPromise = task.task_group_id
     ? supabase.from('tasks').select('id, assignee_id, assignee_sequence, status').eq('task_group_id', task.task_group_id).order('assignee_sequence')
     : Promise.resolve({ data: [], error: null })
-  const scheduleLookup = task.schedule_id
-    ? supabase.from('task_schedules').select('id, created_by, enabled, repeat_type, interval_days, start_date, schedule_time, created_at, current_task_id').eq('id', task.schedule_id)
-    : supabase.from('task_schedules').select('id, created_by, enabled, repeat_type, interval_days, start_date, schedule_time, created_at, current_task_id').eq('task_id', task.id)
-  const taskHistoryPromise = getTaskAssigneeHistory(supabase, [task.id])
+  const scheduleResultPromise = task.schedule_id
+    ? supabase.from('task_schedules').select('id, created_by, enabled, repeat_type, interval_days, start_date, schedule_time, created_at, current_task_id').eq('id', task.schedule_id).maybeSingle()
+    : task.is_scheduled
+      ? supabase.from('task_schedules').select('id, created_by, enabled, repeat_type, interval_days, start_date, schedule_time, created_at, current_task_id').eq('task_id', task.id).maybeSingle()
+      : Promise.resolve({ data: null, error: null })
   const clientImagePath = task.client?.company_profile_image_path
   const editClients = lookups.clients
-  // Only the current task client is needed for the first paint. Signing every
-  // client image here made every task detail page wait on a large batch of
-  // storage requests, even when the task had no attachments. The edit form
-  // already signs any remaining client images on the client when it is used.
-  const clientsForImages = clientImagePath
-    ? [{ company_profile_image_path: clientImagePath }]
-    : []
+  // Client avatars are signed in the browser after the task detail has painted.
+  // Keep private image storage off the server-render critical path.
   const attachmentUrlsPromise = taskAttachments?.length
     ? Promise.all([
         supabase.storage.from('task-files').createSignedUrls(taskAttachments.map(file => file.storage_path), 3600),
         supabase.storage.from('task-files').createSignedUrls(taskAttachments.map(file => file.storage_path), 3600, { download: true }),
       ])
     : Promise.resolve(null)
-  const clientImageUrlsPromise = getClientProfileImageUrls(clientsForImages)
-  const [groupedTaskRowsResult, scheduleResult, taskHistory, attachmentUrlResults, editClientImageUrlByPath] = await Promise.all([
+  const [groupedTaskRowsResult, scheduleResult, attachmentUrlResults] = await Promise.all([
     groupedTaskRowsPromise,
-    scheduleLookup.maybeSingle(),
-    taskHistoryPromise,
+    scheduleResultPromise,
     attachmentUrlsPromise,
-    clientImageUrlsPromise,
   ])
+  const editClientImageUrlByPath: Record<string, string> = {}
   const { data: groupedTaskRows, error: groupedTaskRowsError } = groupedTaskRowsResult
   if (groupedTaskRowsError) throw new Error(groupedTaskRowsError.message)
   const { data: workflowActivity, error: workflowActivityError } = task.task_group_id && (groupedTaskRows ?? []).length > 1
@@ -109,7 +119,39 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   )
   const { data: taskSchedule, error: scheduleError } = scheduleResult
   if (scheduleError) throw new Error(scheduleError.message)
-  const assigneeHistory = taskHistory.get(task.id) ?? []
+  // Activity is already loaded for this page; derive assignment history from
+  // it instead of issuing a second RPC that scans the same task activity.
+  const peopleById = new Map(lookups.people.map(person => [person.id, person]))
+  const assigneeHistoryByProfile = new Map<string, TaskAssigneeHistoryItem>()
+  if (task.assignee_id) {
+    const currentAssignee = peopleById.get(task.assignee_id)
+    assigneeHistoryByProfile.set(task.assignee_id, {
+      task_id: task.id,
+      profile_id: task.assignee_id,
+      full_name: currentAssignee?.full_name || 'Former assignee',
+      avatar_url: currentAssignee?.avatar_url ?? null,
+      role: currentAssignee?.role ?? null,
+      assigned_at: task.assigned_at,
+      is_current: true,
+    })
+  }
+  for (const entry of (activity ?? []) as TaskActivity[]) {
+    const formerAssigneeId = entry.action === 'assignee_changed' ? entry.old_value : null
+    if (!formerAssigneeId || !/^[0-9a-f-]{36}$/i.test(formerAssigneeId) || formerAssigneeId === task.assignee_id) continue
+    const existing = assigneeHistoryByProfile.get(formerAssigneeId)
+    if (existing && existing.assigned_at && existing.assigned_at >= entry.created_at) continue
+    const formerAssignee = peopleById.get(formerAssigneeId)
+    assigneeHistoryByProfile.set(formerAssigneeId, {
+      task_id: task.id,
+      profile_id: formerAssigneeId,
+      full_name: formerAssignee?.full_name || 'Former assignee',
+      avatar_url: formerAssignee?.avatar_url ?? null,
+      role: formerAssignee?.role ?? null,
+      assigned_at: entry.created_at,
+      is_current: false,
+    })
+  }
+  const assigneeHistory = [...assigneeHistoryByProfile.values()]
   const currentlySelfAssigned = Boolean(task.assignee_id
     && task.created_by === task.assignee_id
     && task.assigned_by === task.assignee_id)
@@ -149,7 +191,6 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     return { ...file, signedUrl, downloadUrl }
   })
   const taskFileAttachments = commentAttachments.filter(file => file.comment_id === null)
-  const clientImageUrl = clientImagePath ? editClientImageUrlByPath[clientImagePath] : null
   const names = nameMap(lookups.people)
   const activityNames = Object.fromEntries(assigneeHistory.map(assignee => [assignee.profile_id, assignee.full_name]))
   const taskActivityNames = { ...names, ...activityNames }
@@ -204,7 +245,11 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   const canManageTask = !isFormerAssignee && canEditOrReassignRole && isCurrentAssigneeOrCreator
   const canReassignTask = !task.task_group_id && !isFormerAssignee && canManageTask
   const canEditChecklist = !isFormerAssignee && (canManageTask || task.assignee_id === me.id)
-  const tasksHref = scopedTasksContext ? `/tasks?scope=${searchParams.scope}` : '/tasks'
+  const taskListParams = new URLSearchParams()
+  if (scopedTasksContext) taskListParams.set('scope', searchParams.scope!)
+  if (searchParams.view === 'list') taskListParams.set('view', 'list')
+  const taskListQuery = taskListParams.toString()
+  const tasksHref = taskListQuery ? `/tasks?${taskListQuery}` : '/tasks'
   const isCurrentScheduleTask = Boolean(taskSchedule && taskSchedule.current_task_id === task.id)
   const scheduleCanManage = !isFormerAssignee && isCurrentScheduleTask && taskSchedule?.created_by === me.id
   const scheduleRepeatLabel = taskSchedule?.repeat_type === 'weekly'
@@ -223,7 +268,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
       : '—'],
     ['Client', !task.client ? '—' : (
       <span className="inline-flex items-center justify-end gap-2">
-        <CompanyAvatar name={task.client.company_name} src={clientImageUrl} size="xs" />
+          <SignedClientAvatar name={task.client.company_name} imagePath={clientImagePath ?? null} size="xs" company />
         {me.role === 'employee'
           ? <span>{task.client.company_name}</span>
           : <Link href={`/clients/${task.client.id}`} className="font-medium text-[#034C68] hover:underline">{task.client.company_name}</Link>}
@@ -238,7 +283,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <TaskDetailBackLink taskId={task.id} href={tasksHref} taskCode={taskCode(task.task_number)} />
+        <TaskDetailBackLink href={tasksHref} taskCode={taskCode(task.task_number)} />
         <div className="flex items-center gap-2">
           {canManageTask && <DeleteButton
             table="tasks"

@@ -14,6 +14,7 @@ import { RevealableValue } from '@/components/shared/RevealableValue'
 import { MarketplaceAccountLabel } from '@/components/shared/Marketplace'
 import { TicketProperties } from '@/components/tickets/TicketProperties'
 import { CloseTicketButton } from '@/components/tickets/CloseTicketButton'
+import { ReopenTicketButton } from '@/components/tickets/ReopenTicketButton'
 import { ActivityPanel } from '@/components/tasks/ActivityPanel'
 import { formatDate, formatDateTime, ticketCode } from '@/lib/utils'
 import type { AppRole, TaskListItem, Ticket, TicketActivity } from '@/types/database'
@@ -40,7 +41,7 @@ const loadStaffTicket = cache(async (ticketId: string) => {
 
 export default async function StaffTicketDetailPage(props: { params: Promise<{ id: string }> }) {
   const params = await props.params
-  const me = await requireRole(['super_admin', 'manager', 'team_lead'])
+  const me = await requireRole(['super_admin', 'manager', 'team_lead', 'employee'])
   const supabase = await createClient()
   const ticketId = await resolveStaffTicketId(params.id)
   if (!ticketId) notFound()
@@ -53,6 +54,7 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
     getTicketAttachments(ticketId),
     supabase.from('tasks').select(TASK_LIST_SELECT).eq('ticket_id', ticketId).order('created_at', { ascending: false }),
     supabase.rpc('ticket_task_assignees', { p_ticket_id: ticketId }),
+    supabase.rpc('can_manage_ticket', { p_ticket_id: ticketId }),
   ])
   const teamPromise: Promise<{ data: { profile_id: string }[] | null; error: { message: string } | null }> = ticketResultPromise.then(async ticketResult => {
     if (ticketResult.error) throw ticketResult.error
@@ -73,7 +75,7 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
     client: { id: string; company_name: string; contact_name: string | null; owner_id: string | null; company_profile_image_path: string | null } | null
     ecommerce_account: { account_name: string; platform: { name: string } | null } | null
   }
-  const [activityResult, lookups, attachments, taskResult, workerResult] = relatedData
+  const [activityResult, lookups, attachments, taskResult, workerResult, manageResult] = relatedData
   if (taskResult.error) throw taskResult.error
   const tasksFromTicket = (taskResult.data ?? []) as TaskListItem[]
   const activity = activityResult.data
@@ -142,6 +144,12 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
     ? ticket.client?.contact_name?.trim() || raisedByProfile?.full_name?.trim() || createdByName
     : raisedByProfile?.full_name?.trim() || createdByName
   const raisedByAvatar = raisedByProfile?.avatar_url
+  const { data: mayManageTicket, error: manageTicketError } = manageResult
+  const missingManageFunction = manageTicketError?.code === 'PGRST202' || manageTicketError?.code === '42883'
+  if (manageTicketError && !missingManageFunction) throw manageTicketError
+  const canManageTicket = missingManageFunction
+    ? ['super_admin', 'manager', 'team_lead'].includes(me.role)
+    : Boolean(mayManageTicket)
   const raisedByValue = (
     <span className="inline-flex min-w-0 items-center justify-end gap-2">
       {!raisedByIsClient && <Avatar name={raisedByName} src={raisedByAvatar} role={raisedByProfile?.role} size="xs" />}
@@ -155,7 +163,7 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
   )
   const assignees = assigneeOptionsFor(me, lookups)
   const canDelete = (
-    (me.role === 'super_admin' || me.role === 'manager')
+    ((me.role === 'super_admin' || me.role === 'manager') || (raisedByIsClient && canManageTicket))
     && tasksFromTicket.length === 0
     && (!raisedByIsClient || ticket.status === 'closed')
   )
@@ -218,7 +226,9 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
                 ['Client', ticket.client
                   ? <span className="inline-flex items-center justify-end gap-2">
                       <SignedClientAvatar name={ticket.client.company_name} imagePath={ticket.client.company_profile_image_path} size="xs" company />
-                      <Link href={`/clients/${ticket.client.id}`} className="font-medium text-[#034C68] hover:underline">{ticket.client.company_name}</Link>
+                      {me.role === 'employee'
+                        ? <span className="font-medium">{ticket.client.company_name}</span>
+                        : <Link href={`/clients/${ticket.client.id}`} className="font-medium text-[#034C68] hover:underline">{ticket.client.company_name}</Link>}
                     </span>
                   : '—'],
                 ['Account', ticket.ecommerce_account
@@ -230,12 +240,18 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
               ].map(([k, v]) => (
                 <div key={k as string} className="flex justify-between gap-3 px-5 py-2"><dt className="shrink-0 text-slate-500">{k}</dt><dd className="min-w-0 text-right text-slate-800">{v}</dd></div>
               ))}
-              {ticket.status !== 'closed' && ['super_admin', 'manager'].includes(me.role) && (
+              {ticket.status !== 'closed' && (['super_admin', 'manager'].includes(me.role) || (raisedByIsClient && canManageTicket)) && (
                 <div className="flex items-center justify-between gap-3 px-5 py-2">
                   <dt className="text-slate-500">Action</dt>
                   <dd className="text-right">
                     <CloseTicketButton ticketId={ticket.id} ticketCode={ticketCode(ticket.ticket_number)} />
                   </dd>
+                </div>
+              )}
+              {ticket.status === 'closed' && (['super_admin', 'manager'].includes(me.role) || (raisedByIsClient && canManageTicket)) && (
+                <div className="flex items-center justify-between gap-3 px-5 py-2">
+                  <dt className="shrink-0 text-slate-500">Action</dt>
+                  <dd><ReopenTicketButton ticketId={ticket.id} /></dd>
                 </div>
               )}
             </dl>

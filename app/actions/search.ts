@@ -448,7 +448,7 @@ export async function searchStaffTickets(value: string, status: TicketStatusFilt
 }> {
   if (!['unassigned', 'assigned', 'closed'].includes(status)) throw new Error('Invalid ticket status filter')
   if (cursor && !isValidTicketPageCursor(cursor)) throw new Error('Invalid ticket page cursor')
-  await requireRole(['super_admin', 'manager', 'team_lead'])
+  await requireRole(['super_admin', 'manager', 'team_lead', 'employee'])
   const supabase = await createClient()
   const queryText = safeSearchText(value)
   let query = supabase.from('tickets')

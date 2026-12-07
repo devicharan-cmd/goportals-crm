@@ -51,6 +51,7 @@ export function SearchableSelect({
   dropdownWidth,
   dropdownMaxHeight = 320,
   dropdownHeading,
+  dropdownHeadingClassName,
   dropdownHeadingDivider = false,
   dropdownFooter,
   keepOpenOnSelect,
@@ -60,7 +61,10 @@ export function SearchableSelect({
   compactOptions = false,
   denseOptions = false,
   optionTextClassName,
+  optionListClassName,
   searchInputClassName,
+  selectedOptionClassName,
+  selectedCheckClassName,
   'aria-label': ariaLabel,
   'aria-invalid': ariaInvalid,
   'aria-describedby': ariaDescribedBy,
@@ -84,6 +88,7 @@ export function SearchableSelect({
   dropdownWidth?: number
   dropdownMaxHeight?: number
   dropdownHeading?: string
+  dropdownHeadingClassName?: string
   dropdownHeadingDivider?: boolean
   dropdownFooter?: ReactNode
   keepOpenOnSelect?: (value: string) => boolean
@@ -93,7 +98,10 @@ export function SearchableSelect({
   compactOptions?: boolean
   denseOptions?: boolean
   optionTextClassName?: string
+  optionListClassName?: string
   searchInputClassName?: string
+  selectedOptionClassName?: string
+  selectedCheckClassName?: string
   'aria-label'?: string
   'aria-invalid'?: boolean
   'aria-describedby'?: string
@@ -278,7 +286,7 @@ export function SearchableSelect({
         }}
       >
         <span className="min-w-0 flex-1 truncate">{selected ? (selected.selectedContent ?? selected.content ?? selected.label) : placeholder || ''}</span>
-        {!hideChevron && <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-500" />}
+        {!hideChevron && <ChevronDown aria-hidden="true" className={cn('h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 ease-out motion-reduce:transition-none', open && !closing && 'rotate-180')} />}
       </button>
       {validationError && <span className="sr-only">Please select an option.</span>}
       {(open || closing) && position && typeof document !== 'undefined' && createPortal(
@@ -290,7 +298,7 @@ export function SearchableSelect({
           style={{ left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight }}
         >
           {dropdownHeading && (
-            <p className={cn('px-3 pb-2 pt-1 text-sm font-medium text-slate-600', dropdownHeadingDivider && 'mb-1 border-b border-slate-100 pb-2')}>{dropdownHeading}</p>
+            <p className={cn('px-3 pb-2 pt-1 text-sm font-medium text-slate-600', dropdownHeadingClassName, dropdownHeadingDivider && 'mb-1 border-b border-slate-100 pb-2')}>{dropdownHeading}</p>
           )}
           {searchable && (
             <div className="relative mb-2">
@@ -310,7 +318,7 @@ export function SearchableSelect({
             id={`${controlId}-options`}
             role="listbox"
             aria-label={ariaLabel}
-            className={cn(compactOptions ? 'space-y-2' : 'space-y-1', 'overflow-y-auto')}
+            className={cn(compactOptions ? 'space-y-2' : 'space-y-1', 'overflow-y-auto', optionListClassName)}
             style={{ maxHeight: Math.max(0, position.maxHeight - (searchable ? 60 : 8) - (dropdownHeading ? 28 : 0) - (dropdownFooter ? 72 : 0)) }}
           >
             {filteredOptions.map(option => {
@@ -325,11 +333,11 @@ export function SearchableSelect({
                   onClick={() => choose(option.value)}
                   className={cn(
                     cn('flex w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50', optionTextClassName, compactOptions || denseOptions ? 'py-1' : 'py-2'),
-                    active ? 'bg-[#EAF4F8] font-medium text-[#034C68]' : 'text-slate-700 hover:bg-slate-50',
+                    active ? cn('font-medium', selectedOptionClassName ?? 'bg-[#EAF4F8] text-[#034C68]') : 'text-slate-700 hover:bg-slate-50',
                   )}
                 >
                   <span className="min-w-0 flex-1 text-left whitespace-nowrap">{option.content ?? <span className="block whitespace-nowrap">{option.label}</span>}</span>
-                  {active && <Check className="h-4 w-4 shrink-0 text-[#045E80]" />}
+                  {active && <Check className={cn('h-4 w-4 shrink-0 text-[#045E80]', selectedCheckClassName)} />}
                 </button>
               )
             })}

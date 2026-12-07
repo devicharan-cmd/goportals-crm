@@ -1,10 +1,9 @@
-import Link from 'next/link'
 import { ClipboardList, LockKeyhole } from 'lucide-react'
 import { Avatar, EmptyState } from '@/components/ui/primitives'
 import { dueState, formatDate, taskCode } from '@/lib/utils'
 import { PriorityBadge, StatusBadge, UrgentBadge } from '@/components/ui/badges'
 import { AssignButton } from '@/components/tasks/AssignButton'
-import { rememberTaskListNavigation } from '@/components/tasks/TaskListNavigation'
+import { TaskPrefetchLink } from '@/components/tasks/TaskPrefetchLink'
 import { MarketplacePlatformLabel } from '@/components/shared/Marketplace'
 import { ROLE_LABELS, TASK_STATUS_DOT, TASK_STATUS_LABELS, TASK_STATUS_STYLES, TASK_TERMINAL_STATUSES } from '@/lib/constants'
 import type { AssigneeOption, TaskAssignerInfo } from '@/lib/queries'
@@ -29,8 +28,8 @@ function TaskDueDisplay({ task, className, rowAligned = false }: { task: TaskSum
 
 export function TaskTable({
   tasks, names, hrefBase = '/tasks', showClient = true, showAssignee = true, showAssignedBy = false,
-  taskAssigners = {}, empty, assignOptions, scope, editableTaskActorId, editableTaskRole,
-  assigneeAvatarUrls: suppliedAssigneeAvatarUrls = {},
+  taskAssigners = {}, empty, assignOptions, scope, completedAtBottom = false, editableTaskActorId, editableTaskRole,
+  urgentInSubtitle = false, assigneeAvatarUrls: suppliedAssigneeAvatarUrls = {},
 }: {
   tasks: TaskSummary[]
   names: Record<string, string>
@@ -38,7 +37,9 @@ export function TaskTable({
   showClient?: boolean
   showAssignee?: boolean
   showAssignedBy?: boolean
+  urgentInSubtitle?: boolean
   scope?: 'mine' | 'assigned' | 'all'
+  completedAtBottom?: boolean
   assigneeAvatarUrls?: Record<string, string | null | undefined>
   taskAssigners?: Record<string, TaskAssignerInfo>
   empty?: { title: string; description?: string; action?: React.ReactNode }
@@ -67,6 +68,9 @@ export function TaskTable({
     ...Object.fromEntries((assignOptions ?? []).map(option => [option.id, option.avatarUrl])),
     ...suppliedAssigneeAvatarUrls,
   }
+  const displayTasks = completedAtBottom
+    ? [...tasks].sort((a, b) => Number(a.status === 'completed') - Number(b.status === 'completed'))
+    : tasks
   const ticketLabel = (task: TaskSummary) => task.ticket_id
     ? task.ticket ? `${task.ticket.ticket_number} · ${task.ticket.subject}` : 'Under ticket'
     : task.ticket_id === null ? 'No ticket' : '—'
@@ -94,7 +98,7 @@ export function TaskTable({
   return (
     <>
       {/* Desktop table */}
-      <table className="hidden w-full table-fixed text-sm md:table">
+      <table className="task-list-entrance hidden w-full table-fixed text-sm md:table">
         <colgroup>
           {showAssignedBy ? (
             assignedByColumnWidths.map((width, index) => (
@@ -134,16 +138,20 @@ export function TaskTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {tasks.map(t => (
+          {displayTasks.map(t => {
+            const urgent = urgentInSubtitle && t.is_urgent && !TASK_TERMINAL_STATUSES.includes(t.status)
+            return (
             <tr key={t.id} className="group hover:bg-slate-50/80">
               <td className="whitespace-nowrap px-3 py-3 text-center font-mono text-xs font-semibold text-[#045E80]">
-                <Link href={taskHref(t.id)} prefetch={false} onClick={() => rememberTaskListNavigation(t.id)} className="text-[#045E80] hover:text-[#034C68]">{taskCode(t.task_number)}</Link>
+                <span className="relative mx-auto block h-14 w-full">
+                  <TaskPrefetchLink href={taskHref(t.id)} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[#045E80] hover:text-[#034C68]">{taskCode(t.task_number)}</TaskPrefetchLink>
+                  {urgent && <span className="absolute left-1/2 top-[calc(50%+12px)] -translate-x-1/2"><UrgentBadge /></span>}
+                </span>
               </td>
               <td className="px-3 py-3">
-                <Link href={taskHref(t.id)} prefetch={false} onClick={() => rememberTaskListNavigation(t.id)} className="relative block h-14">
+                <TaskPrefetchLink href={taskHref(t.id)} className="relative block h-14">
                   <span className="absolute inset-x-0 top-[calc(50%-10px)] grid grid-rows-[auto_auto] gap-y-1">
                     <span className="flex min-w-0 items-center gap-2">
-                      {t.is_urgent && !TASK_TERMINAL_STATUSES.includes(t.status) && <UrgentBadge />}
                       <span className="truncate font-medium text-slate-900">{t.title}</span>
                       {t.visibility === 'private' && (
                         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold leading-4 text-violet-700 ring-1 ring-inset ring-violet-200">
@@ -160,7 +168,7 @@ export function TaskTable({
                       {!t.department?.name && !t.platform?.name && t.source !== 'client' && '—'}
                     </span>
                   </span>
-                </Link>
+                </TaskPrefetchLink>
               </td>
               {showClient && <td className="px-3 py-3 text-center text-slate-600">{t.client?.company_name ?? '—'}</td>}
               <td className="px-3 py-3 text-center"><span className="flex justify-center"><StatusBadge label={TASK_STATUS_LABELS[t.status]} className={TASK_STATUS_STYLES[t.status]} dotClassName={TASK_STATUS_DOT[t.status]} /></span></td>
@@ -188,7 +196,7 @@ export function TaskTable({
               {showAssignee && (
                 <td className="px-3 py-3 text-center">
                   {showAssignedBy ? (
-                    <span className="mx-auto flex min-h-14 min-w-0 max-w-full translate-y-1.5 items-center justify-center gap-2 text-left text-slate-700">
+                    <span className="mx-auto flex min-h-14 w-40 min-w-0 max-w-full translate-y-1.5 items-center justify-center gap-2 text-left text-slate-700">
                       {t.assignee_id ? (
                         <span className="flex min-w-0 items-start gap-2">
                           <Avatar name={assigneeNames[t.assignee_id]} src={assigneeAvatarUrls[t.assignee_id]} role={assigneeAvatarRoles[t.assignee_id]} size="xs" className="self-start" />
@@ -221,21 +229,23 @@ export function TaskTable({
               )}
               <td className={showAssignedBy ? 'px-2 py-3 text-center' : 'px-3 py-3 text-center'}><TaskDueDisplay task={t} rowAligned /></td>
             </tr>
-          ))}
+          )})}
         </tbody>
       </table>
 
       {/* Mobile cards */}
-      <ul className="divide-y divide-slate-100 md:hidden">
-        {tasks.map(t => (
+      <ul className="task-list-entrance divide-y divide-slate-100 md:hidden">
+        {displayTasks.map(t => {
+          const urgent = urgentInSubtitle && t.is_urgent && !TASK_TERMINAL_STATUSES.includes(t.status)
+          return (
           <li key={t.id} className="grid grid-cols-1 min-[560px]:grid-cols-2">
-            <Link href={taskHref(t.id)} prefetch={false} onClick={() => rememberTaskListNavigation(t.id)} className="block px-4 py-3 active:bg-slate-50 min-[560px]:col-span-2">
+            <TaskPrefetchLink href={taskHref(t.id)} className="block px-4 py-3 active:bg-slate-50 min-[560px]:col-span-2">
               <div className="flex items-start justify-between gap-2">
                 <p className="font-medium text-slate-900"><span className="mr-1.5 font-mono text-xs font-semibold text-[#045E80]">{taskCode(t.task_number)}</span>{t.title}</p>
                 <PriorityBadge priority={t.priority} />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                {t.is_urgent && !TASK_TERMINAL_STATUSES.includes(t.status) && <UrgentBadge />}
+                {urgent && <UrgentBadge />}
                 <StatusBadge label={TASK_STATUS_LABELS[t.status]} className={TASK_STATUS_STYLES[t.status]} dotClassName={TASK_STATUS_DOT[t.status]} />
                 {t.visibility === 'private' && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold leading-4 text-violet-700 ring-1 ring-inset ring-violet-200">
@@ -245,7 +255,7 @@ export function TaskTable({
                 {showClient && t.client && <span className="text-xs text-slate-500">{t.client.company_name}</span>}
                 <TaskDueDisplay task={t} className="ml-auto" />
               </div>
-            </Link>
+            </TaskPrefetchLink>
             {showAssignee && (
               <div className="flex min-w-0 items-start justify-between gap-2 px-4 pb-3 text-xs min-[560px]:min-h-14 min-[560px]:items-center">
                 <span className="flex min-w-0 flex-col items-start gap-1.5 text-slate-600">
@@ -285,7 +295,7 @@ export function TaskTable({
               </div>
             )}
           </li>
-        ))}
+        )})}
       </ul>
     </>
   )

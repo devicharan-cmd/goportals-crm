@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import type { StaffRole } from '@/types/database'
@@ -199,5 +200,6 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
     return NextResponse.json({ error: 'Profile saved, but department leadership could not be synchronized. Retry the save.' }, { status: 500 })
   }
 
+  revalidatePath('/admin/users')
   return NextResponse.json({ ok: true })
 }

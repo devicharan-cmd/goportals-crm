@@ -273,10 +273,63 @@ h3 {
 .app-main {
   background-color: var(--crm-app-bg);
 }
-
 /* One shared page gutter for every staff tab, matching the Spring layout at each breakpoint. */
 .app-page-main {
   width: 100%;
+}
+
+/* Let short task results fill the staff workspace so the bottom page gutter
+   matches the top gutter instead of leaving a large empty strip below. */
+.app-page-main:has(.task-search-page),
+.app-page-main:has(.ticket-search-page) {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+}
+.app-page-main:has(.task-search-page) {
+  height: 100%;
+  min-height: 0;
+}
+.app-page-main:has(.ticket-route-loading) {
+  overflow-y: clip;
+}
+.task-search-page {
+  display: flex;
+  min-height: 100%;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.task-search-results {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.task-search-empty-card {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+.ticket-search-page {
+  display: flex;
+  min-height: 100%;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.ticket-search-results {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.ticket-search-empty-card {
+  display: flex;
+  flex: 1 0 auto;
+}
+.ticket-empty-state {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
 }
 
 .app-sidebar > div {
@@ -739,7 +792,7 @@ h3 {
   border-radius: 0 9999px 9999px 0;
   background: var(--crm-review);
 }
-.sidebar-nav-active-pill.is-ready { transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease; }
+.sidebar-nav-active-pill.is-ready { transition: transform 550ms cubic-bezier(.34, 1.56, .64, 1), opacity 200ms ease; }
 .sidebar-nav-scroll > *:not(.sidebar-nav-active-pill) { position: relative; z-index: 1; }
 
 .sidebar-nav-link.sidebar-nav-active:hover {
@@ -760,7 +813,7 @@ h3 {
   z-index: 0;
   top: 0;
   left: 0;
-  border-radius: 0.375rem;
+  border-radius: calc(0.5rem - 1px);
   background: #034C68;
   pointer-events: none;
   transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 360ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -866,6 +919,18 @@ h3 {
   color: #64748b;
   opacity: 1;
 }
+.crm-toolbar-search {
+  border-radius: 12px;
+  box-shadow: 0 1px 2px #15201c0d;
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+.task-filters-toolbar .crm-toolbar-search {
+  background-color: var(--crm-surface);
+}
+.crm-toolbar-search:focus {
+  border-color: #1d4b40;
+  box-shadow: 0 0 0 3px #1d4b4024;
+}
 .dropdown-search-input,
 .dropdown-search-input:focus {
   background-color: #F6F7F3 !important;
@@ -883,11 +948,18 @@ h3 {
 .form-field[role="combobox"]:focus {
   border-color: var(--crm-border) !important;
 }
+.task-filters-toolbar .task-filter-select {
+  border-radius: 12px;
+}
 .task-filters-toolbar .form-field:focus,
 .task-filters-toolbar .task-filter-select:focus {
   border-color: var(--crm-border) !important;
   outline: none !important;
   box-shadow: none !important;
+}
+.task-filters-toolbar .crm-toolbar-search:focus {
+  border-color: #1d4b40 !important;
+  box-shadow: 0 0 0 3px #1d4b4024 !important;
 }
 .form-field:disabled { background-color: #F6F7F3; border-color: var(--crm-border); color: var(--crm-muted); }
 .task-scheduler-control:disabled {
@@ -1048,4 +1120,91 @@ button[aria-haspopup="listbox"]:focus {
 }
 .assignee-options-scroll-area::-webkit-scrollbar-thumb:hover {
   background-color: #034C68;
+}
+
+/* Smooth task loading motion: reveal real columns/cards after the skeleton,
+   without hiding the entire results region while the request is in flight. */
+@keyframes dashboard-fade-rise {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes dashboard-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-page-entrance > :first-child {
+    animation: dashboard-fade-in 250ms ease-out backwards;
+  }
+  .task-page-entrance > :nth-child(2) {
+    animation: dashboard-fade-in 250ms ease-out backwards;
+  }
+  .task-route-skeleton-content > :first-child > :first-child > :first-child {
+    animation: dashboard-fade-in 250ms ease-out backwards;
+  }
+  .task-route-skeleton-content > :first-child > :first-child > :nth-child(2) {
+    animation: dashboard-fade-in 250ms ease-out backwards;
+  }
+  .task-route-skeleton-content > :first-child > :nth-child(2) {
+    animation: dashboard-fade-in 250ms ease-out backwards;
+  }
+
+  .task-board-entrance .task-board-card {
+    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
+  }
+  .task-board-entrance .task-board-column .task-board-card:nth-child(2) { animation-delay: 70ms; }
+  .task-board-entrance .task-board-column .task-board-card:nth-child(3) { animation-delay: 140ms; }
+  .task-board-entrance .task-board-column .task-board-card:nth-child(4) { animation-delay: 210ms; }
+  .task-board-entrance .task-board-column .task-board-card:nth-child(5) { animation-delay: 280ms; }
+
+  .task-list-entrance tbody > tr,
+  .task-list-entrance > ul > li {
+    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
+  }
+  .task-list-entrance tbody > tr:nth-child(2),
+  .task-list-entrance > ul > li:nth-child(2) { animation-delay: 70ms; }
+  .task-list-entrance tbody > tr:nth-child(3),
+  .task-list-entrance > ul > li:nth-child(3) { animation-delay: 140ms; }
+  .task-list-entrance tbody > tr:nth-child(4),
+  .task-list-entrance > ul > li:nth-child(4) { animation-delay: 210ms; }
+  .task-list-entrance tbody > tr:nth-child(5),
+  .task-list-entrance > ul > li:nth-child(5) { animation-delay: 280ms; }
+
+  .ticket-page-entrance > :first-child {
+    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
+  }
+  .ticket-page-entrance > :nth-child(2) {
+    animation: dashboard-fade-in 600ms cubic-bezier(0.33, 1, 0.68, 1) 70ms backwards;
+  }
+
+  .ticket-route-loading > :nth-child(2) {
+    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
+  }
+  .ticket-route-loading > :nth-child(3) {
+    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) 70ms backwards;
+  }
+
+  .dashboard-entrance > :nth-child(2) > * {
+    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
+  }
+  .dashboard-entrance > :nth-child(2) > :nth-child(2) { animation-delay: 70ms; }
+  .dashboard-entrance > :nth-child(2) > :nth-child(3) { animation-delay: 140ms; }
+  .dashboard-entrance > :nth-child(2) > :nth-child(4) { animation-delay: 210ms; }
+
+  .dashboard-entrance > :nth-child(3) > :first-child {
+    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) 280ms backwards;
+  }
+  .dashboard-entrance > :nth-child(3) > :nth-child(2) > .content-card {
+    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) 350ms backwards;
+  }
+  .dashboard-entrance > :nth-child(3) > :nth-child(2) > .content-card:nth-child(2) {
+    animation-delay: 420ms;
+  }
+
+  .dashboard-entrance > :nth-child(n + 4) .content-card {
+    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) 490ms backwards;
+  }
+  .dashboard-entrance > :nth-child(n + 4) .content-card:nth-child(2) { animation-delay: 560ms; }
+  .dashboard-entrance > :nth-child(n + 4) .content-card:nth-child(3) { animation-delay: 630ms; }
+  .dashboard-entrance > :nth-child(n + 4) .content-card:nth-child(4) { animation-delay: 700ms; }
 }

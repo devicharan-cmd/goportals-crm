@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CalendarClock, Globe2, LockKeyhole, X } from 'lucide-react'
 import {
@@ -16,7 +15,8 @@ import { PRIORITY_STYLES, TASK_STATUS_LABELS, TASK_STATUS_OPTIONS, TASK_TERMINAL
 import { cn, errorMessage, formatIndiaDateTime, taskCode } from '@/lib/utils'
 import type { TaskSummary, TaskStatus } from '@/types/database'
 import { useSingleFlight } from '@/components/shared/useSingleFlight'
-import { rememberTaskListNavigation } from '@/components/tasks/TaskListNavigation'
+import { TaskPrefetchLink } from '@/components/tasks/TaskPrefetchLink'
+import { EmptyTaskColumnHint } from '@/components/tasks/EmptyTaskColumnHint'
 
 type CardProps = {
   task: TaskSummary
@@ -27,7 +27,7 @@ type CardProps = {
 }
 
 function BoardDueDate({ date, dueAt, status, completedAt }: { date: TaskSummary['due_date']; dueAt?: TaskSummary['due_at']; status: TaskSummary['status']; completedAt?: string | null }) {
-  return <DueDate date={date} dueAt={dueAt} status={status} completedAt={completedAt} className="block text-[11px] font-medium" />
+  return <DueDate date={date} dueAt={dueAt} status={status} completedAt={completedAt} className="block whitespace-nowrap text-[11px] font-medium" />
 }
 
 function Card({ task, names, overlay, linked, assignOptions, hrefBase, scope }: CardProps & { overlay?: boolean; linked?: boolean }) {
@@ -84,7 +84,7 @@ function Card({ task, names, overlay, linked, assignOptions, hrefBase, scope }: 
       overlay ? 'rotate-1 border-[#2A87AA] [box-shadow:0_10px_30px_-10px_rgb(2_43_59_/_0.25)]' : 'border-slate-200 [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)] hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-[0_6px_14px_rgba(15,23,42,0.12)]',
       task.is_urgent && !TASK_TERMINAL_STATUSES.includes(task.status) && 'border-l-4 !border-l-red-600')}>
       {linked
-        ? <Link href={taskHref} prefetch={false} draggable={false} onClick={() => rememberTaskListNavigation(task.id)} className="block p-2.5 pb-1.5 hover:bg-slate-50/60">{body}</Link>
+        ? <TaskPrefetchLink href={taskHref} draggable={false} className="block p-2.5 pb-1.5 hover:bg-slate-50/60">{body}</TaskPrefetchLink>
         : <div className="p-2.5 pb-1.5">{body}</div>}
       <div className="flex min-w-0 flex-col items-start gap-1.5 border-t border-slate-100 px-2.5 py-1.5">
         {task.assignee_id
@@ -122,7 +122,7 @@ function DraggableCard({ task, names, assignOptions, hrefBase, scope, disabled }
         event.stopPropagation()
         suppressClickRef.current = false
       }}
-      className={cn(!disabled && 'touch-none', isDragging && 'opacity-30')}
+      className={cn('task-board-card', !disabled && 'touch-none', isDragging && 'opacity-30')}
     >
       <Card task={task} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} linked />
     </div>
@@ -168,10 +168,12 @@ function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop,
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status, disabled: !canDrop })
   return (
-    <div className="flex min-w-0 flex-1 flex-col px-[11px] pb-2.5 max-sm:px-[9px] max-sm:pb-2 sm:max-lg:px-[9px] sm:max-lg:pb-2">
+    <div className="task-board-column flex min-w-0 flex-1 flex-col px-[11px] pb-2.5 max-sm:px-[9px] max-sm:pb-2 sm:max-lg:px-[9px] sm:max-lg:pb-2">
       <div ref={setNodeRef}
            className={cn('box-border flex w-full flex-1 flex-col gap-2 pt-2 transition-colors max-sm:gap-1.5 max-sm:pt-1.5', isOver && 'bg-[#EAF5F9]')}>
-        {tasks.map(t => <DraggableCard key={t.id} task={t} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(t)} />)}
+        {tasks.length === 0
+          ? <EmptyTaskColumnHint />
+          : tasks.map(t => <DraggableCard key={t.id} task={t} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(t)} />)}
       </div>
     </div>
   )
@@ -242,8 +244,9 @@ export function TaskBoard({
     const syncStickyBoardSize = () => {
       const filterHeight = Number.parseFloat(scrollRoot.style.getPropertyValue('--task-board-sticky-top')) || toolbar?.offsetHeight || 0
       const headerHeight = header.offsetHeight
+      const bodyHeight = Math.max(200, scrollRoot.clientHeight - filterHeight - headerHeight)
       root.style.setProperty('--task-board-header-height', `${headerHeight}px`)
-      root.style.setProperty('--task-board-body-height', `${Math.max(200, scrollRoot.clientHeight - filterHeight - headerHeight)}px`)
+      root.style.setProperty('--task-board-body-height', `${bodyHeight}px`)
     }
     syncStickyBoardSize()
     const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncStickyBoardSize)
@@ -329,7 +332,7 @@ export function TaskBoard({
   const active = tasks.find(t => t.id === activeId)
 
   return (
-    <div ref={boardRootRef}>
+    <div ref={boardRootRef} className={cn('task-board-entrance mb-4', tasks.length === 0 && 'task-board-empty')}>
       {error && (
         <p role="alert" className="mb-3 flex items-center gap-1.5 rounded-lg border border-amber-100 bg-amber-50/70 px-3 py-1.5 text-xs text-amber-800">
           <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0 text-amber-600" />
@@ -349,21 +352,15 @@ export function TaskBoard({
           <div className="overflow-hidden bg-[var(--crm-app-bg)]">
             <div ref={stickyHeaderTrackRef} className="grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 will-change-transform max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 2xl:auto-cols-[minmax(240px,1fr)]">
               {TASK_STATUS_OPTIONS.map(status => (
-                <div key={status.value} className="min-w-0 overflow-hidden rounded-t-xl border border-b-0 border-slate-200 bg-white px-2.5 pt-2.5 max-sm:rounded-t-lg max-sm:px-2 max-sm:pt-2 sm:max-lg:px-2 sm:max-lg:pt-2">
+                <div key={status.value} className="task-board-column min-w-0 overflow-hidden rounded-t-xl border border-b-0 border-slate-200 bg-white px-2.5 pt-2.5 max-sm:rounded-t-lg max-sm:px-2 max-sm:pt-2 sm:max-lg:px-2 sm:max-lg:pt-2">
                   <ColumnHeader status={status.value} label={status.label} totalCount={columnCounts[status.value]} />
                 </div>
               ))}
             </div>
           </div>
         </div>
-        <div
-          className="pointer-events-none sticky z-0 overflow-hidden bg-[var(--crm-app-bg)]"
-          style={{
-            top: 'calc(var(--task-board-sticky-top, 0px) + var(--task-board-header-height, 0px))',
-            height: 'var(--task-board-body-height, 200px)',
-          }}
-        >
-          <div ref={stickyColumnTrackRef} className="grid h-full auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 will-change-transform max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 2xl:auto-cols-[minmax(240px,1fr)]">
+        <div className="pointer-events-none sticky z-0 overflow-hidden bg-[var(--crm-app-bg)]" style={{ top: 'calc(var(--task-board-sticky-top, 0px) + var(--task-board-header-height, 0px))', height: 'var(--task-board-body-height, 200px)' }}>
+          <div ref={stickyColumnTrackRef} className="grid h-full auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 2xl:auto-cols-[minmax(240px,1fr)]">
             {TASK_STATUS_OPTIONS.map(status => (
               <div
                 key={status.value}
@@ -375,20 +372,20 @@ export function TaskBoard({
         </div>
         <div
           ref={boardScrollRef}
-          className={cn('relative z-10 -mx-4 grid min-h-[var(--task-board-body-height,200px)] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-4 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 max-sm:pb-3 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 sm:mx-0 sm:px-0 2xl:auto-cols-[minmax(240px,1fr)]', tasks.length === 0 && 'min-h-[200px]')}
+          className="relative z-10 -mx-4 grid min-h-[var(--task-board-body-height,200px)] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-4 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 max-sm:pb-3 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 sm:mx-0 sm:px-0 2xl:auto-cols-[minmax(240px,1fr)]"
           style={{ marginTop: 'calc(-1 * var(--task-board-body-height, 200px))' }}
         >
-          {TASK_STATUS_OPTIONS.map(s => (
+          {TASK_STATUS_OPTIONS.map(status => (
             <Column
-              key={s.value}
-              status={s.value}
+              key={status.value}
+              status={status.value}
               names={names}
               assignOptions={assignOptions}
               hrefBase={hrefBase}
               scope={scope}
               canDrop={!readOnly}
               canEditTask={canEditTask}
-              tasks={tasks.filter(t => t.status === s.value)}
+              tasks={tasks.filter(task => task.status === status.value)}
             />
           ))}
         </div>

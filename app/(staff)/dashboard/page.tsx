@@ -243,7 +243,7 @@ export default async function DashboardPage() {
     : []
 
   return (
-    <>
+    <div className="dashboard-entrance">
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-medium text-[#789C20]">{todayInIndia()}</p>
@@ -406,6 +406,6 @@ export default async function DashboardPage() {
           />
         </div>
       )}
-    </>
+    </div>
   )
 }

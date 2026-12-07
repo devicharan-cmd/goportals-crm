@@ -176,9 +176,9 @@ export function TicketSearchField({ className }: { className?: string }) {
 export function TicketSearchResults() {
   const search = useTicketSearch()
   return (
-    <div className="space-y-2">
+    <div className="ticket-search-results space-y-2">
       {search.error && <Alert>{search.error}</Alert>}
-      <Card className="overflow-hidden">
+      <Card className={`overflow-hidden ${search.tickets.length === 0 ? 'ticket-search-empty-card' : ''}`}>
         <TicketTable
           tickets={search.tickets}
           hrefBase={search.audience === 'client' ? '/portal/tickets' : '/tickets'}

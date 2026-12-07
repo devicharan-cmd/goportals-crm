@@ -161,6 +161,7 @@ export function StaffProfileSettings({
 
   // Form state
   const [fullName, setFullName] = useState(profile.full_name || '')
+  const [fullNameError, setFullNameError] = useState('')
   const [email, setEmail] = useState(profile.email)
   const [phone, setPhone] = useState(profile.phone || '')
   const [timezone, setTimezone] = useState(profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata')
@@ -184,6 +185,7 @@ export function StaffProfileSettings({
   const [error, setError] = useState('')
   const [emailError, setEmailError] = useState('')
   const [phoneError, setPhoneError] = useState('')
+  const profileFieldsRef = useRef<HTMLDivElement>(null)
   const [timezoneError, setTimezoneError] = useState('')
   const [jobTitleError, setJobTitleError] = useState('')
   const [roleError, setRoleError] = useState('')
@@ -199,6 +201,16 @@ export function StaffProfileSettings({
   const [imageError, setImageError] = useState('')
   const [imageDialogOpen, setImageDialogOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+
+  function focusInvalidField(field: string) {
+    const container = profileFieldsRef.current?.querySelector<HTMLElement>(`[data-profile-field="${field}"]`)
+    if (!container) return
+    container.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const target = container.querySelector<HTMLElement>(
+      'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button[role="combobox"]:not(:disabled), button[aria-haspopup="listbox"]:not(:disabled)'
+    )
+    target?.focus({ preventScroll: true })
+  }
 
 
   useEffect(() => { setCurrentImage(profile.avatar_url) }, [profile.avatar_url])
@@ -375,6 +387,7 @@ export function StaffProfileSettings({
     setFullName(profile.full_name || '')
     setEmail(profile.email)
     setPhone(profile.phone || '')
+    setFullNameError('')
     setTimezone(profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata')
     setCurrentAddress(initialAddress.current_address || '')
     setPermanentAddress(initialAddress.permanent_address || '')
@@ -407,6 +420,7 @@ export function StaffProfileSettings({
   async function handleSave() {
     setSaving(true)
     setError('')
+    setFullNameError('')
     setEmailError('')
     setPhoneError('')
     setTimezoneError('')
@@ -416,42 +430,55 @@ export function StaffProfileSettings({
     setPromotionBlocked(false)
     setReportingToError('')
     setCapacityError('')
+    if (!fullName.trim()) {
+      setSaving(false)
+      setFullNameError('Full name is required.')
+      focusInvalidField('fullName')
+      return
+    }
     const normalizedEmail = email.trim().toLowerCase()
     if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
       setSaving(false)
       setEmailError('Enter a valid email address.')
+      focusInvalidField('email')
       return
     }
     if (!jobTitle.trim()) {
       setSaving(false)
       setJobTitleError('Job title is required.')
+      focusInvalidField('jobTitle')
       return
     }
     const phoneValidationError = validateMobilePhone(phone)
     if (phoneValidationError) {
       setSaving(false)
       setPhoneError(phoneValidationError)
+      focusInvalidField('phone')
       return
     }
     if (!isValidTimeZone(timezone)) {
       setSaving(false)
       setTimezoneError('Select a valid timezone.')
+      focusInvalidField('timezone')
       return
     }
     if (!role) {
       setSaving(false)
       setRoleError('Select a role.')
+      focusInvalidField('role')
       return
     }
     if (role !== 'super_admin' && !reportingTo) {
       setSaving(false)
       setReportingToError('Select a Reporting To person.')
+      focusInvalidField('reportingTo')
       return
     }
     const capacity = Number(weeklyCapacity)
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > 168) {
       setSaving(false)
       setCapacityError('Weekly capacity must be between 1 and 168 hours.')
+      focusInvalidField('capacity')
       return
     }
 
@@ -700,9 +727,9 @@ export function StaffProfileSettings({
               </div>
 
               {/* Form Fields Grid */}
-              <div className="staff-profile-fields grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 sm:gap-y-6">
+              <div ref={profileFieldsRef} className="staff-profile-fields grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 sm:gap-y-6">
                 {/* Full Name */}
-                <div>
+                <div data-profile-field="fullName">
                   <label className="mb-1.5 block text-sm font-semibold text-slate-700">
                     Full name <span className="text-red-500">*</span>
                   </label>
@@ -711,8 +738,13 @@ export function StaffProfileSettings({
                     required
                     value={fullName}
                     disabled={!isEditing || (!isOwnProfile && !isSuperAdmin)}
-                    onChange={e => setFullName(e.target.value)}
+                    onChange={e => {
+                      setFullName(e.target.value)
+                      if (fullNameError) setFullNameError('')
+                    }}
                     placeholder="Enter your full name"
+                    aria-invalid={!!fullNameError}
+                    aria-describedby={fullNameError ? 'profile-full-name-error' : undefined}
                     className={cn(
                       'w-full rounded-xl border px-3.5 py-2.5 text-sm transition shadow-sm',
                       isEditing && (isOwnProfile || isSuperAdmin)
@@ -720,9 +752,10 @@ export function StaffProfileSettings({
                         : 'border-slate-200 bg-slate-50 text-slate-700 cursor-default'
                     )}
                   />
+                  {fullNameError && <p id="profile-full-name-error" role="alert" className="field-error">{fullNameError}</p>}
                 </div>
 
-                <div>
+                <div data-profile-field="email">
                   <label className="mb-1.5 flex items-center justify-between text-sm font-semibold text-slate-700">
                     <span>Email <span className="text-red-500">*</span></span>
                     {(!isSuperAdmin || !isEditing) && !(isOwnProfile && isSuperAdmin) && (
@@ -755,7 +788,7 @@ export function StaffProfileSettings({
                 </div>
 
                 {/* Phone */}
-                <div>
+                <div data-profile-field="phone">
                   <label className="mb-1.5 block text-sm font-semibold text-slate-700">
                     Mobile number <span className="text-red-500">*</span>
                   </label>
@@ -767,6 +800,7 @@ export function StaffProfileSettings({
                         if (phoneError) setPhoneError('')
                       }}
                       invalid={!!phoneError}
+                      ariaDescribedBy={phoneError ? 'profile-phone-error' : undefined}
                     />
                   ) : (
                     <div className="flex h-[42px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-700">
@@ -774,12 +808,12 @@ export function StaffProfileSettings({
                     </div>
                   )}
                   {phoneError && (
-                    <p role="alert" className="field-error">{phoneError}</p>
+                    <p id="profile-phone-error" role="alert" className="field-error">{phoneError}</p>
                   )}
                 </div>
 
                 {/* Job Title */}
-                <div>
+                <div data-profile-field="jobTitle">
                   <label className="mb-1.5 flex items-center justify-between text-sm font-semibold text-slate-700">
                     <span>Job title <span className="text-red-500">*</span></span>
                     {!isOwnProfile && (!isSuperAdmin || !isEditing) && (
@@ -814,7 +848,7 @@ export function StaffProfileSettings({
                   )}
                 </div>
 
-                <div>
+                <div data-profile-field="role">
                   <label className="mb-1.5 flex items-center justify-between text-sm font-semibold text-slate-700">
                     <span>Role <span className="text-red-500">*</span></span>
                     {(!canChangeRole || !isEditing) && !(isOwnProfile && isSuperAdmin) && (
@@ -875,7 +909,7 @@ export function StaffProfileSettings({
                   )}
                 </div>
 
-                <div>
+                <div data-profile-field="reportingTo">
                   <label className="mb-1.5 flex items-center justify-between text-sm font-semibold text-slate-700">
                     <span>Reporting To (POC) {role !== 'super_admin' && <span className="text-red-500">*</span>}</span>
                     {(!canChangeRole || !isEditing) && !(isOwnProfile && isSuperAdmin) && (
@@ -916,7 +950,7 @@ export function StaffProfileSettings({
                   )}
                 </div>
 
-                <div>
+                <div data-profile-field="timezone">
                   <label className="mb-1.5 block text-sm font-semibold text-slate-700">
                     Timezone <span className="text-red-500">*</span>
                   </label>
@@ -992,7 +1026,7 @@ export function StaffProfileSettings({
                 </div>
 
                 {/* Weekly Capacity Hours */}
-                <div>
+                <div data-profile-field="capacity">
                   <label className="mb-1.5 flex items-center justify-between text-sm font-semibold text-slate-700">
                     <span>Weekly capacity</span>
                     {!isOwnProfile && (!isSuperAdmin || !isEditing) && (

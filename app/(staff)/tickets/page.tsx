@@ -7,6 +7,7 @@ import { TicketSearchField, TicketSearchProvider, TicketSearchResults } from '@/
 import type { TicketListItem } from '@/components/shared/TicketTable'
 import { STAFF_TICKET_LIST_SELECT } from '@/lib/queries'
 import { StaffTicketTabs } from '@/components/tickets/StaffTicketTabs'
+import { StaffTicketFilters, type StaffTicketFilterOption } from '@/components/tickets/StaffTicketFilters'
 
 export const metadata = { title: 'Tickets' }
 
@@ -24,10 +25,19 @@ function ticketClientSummary(ticket: { client?: unknown }): TicketClientSummary 
   return Array.isArray(embedded) ? embedded[0] ?? null : embedded ?? null
 }
 
-export default async function StaffTicketsPage(props: { searchParams: Promise<{ status?: string }> }) {
+export default async function StaffTicketsPage(props: { searchParams: Promise<{ status?: string; client?: string; poc?: string }> }) {
   const searchParams = await props.searchParams
   const supabase = await createClient()
   const tab = TABS.find(t => t.key === searchParams.status)?.key ?? 'unassigned'
+  const [filterResult, bundleResult] = await Promise.all([
+    supabase.rpc('staff_ticket_filter_options'),
+    supabase.rpc('staff_ticket_page_bundle', { p_status: tab, p_page_size: TICKET_PAGE_SIZE }),
+  ])
+  const { data: filterData, error: filterError } = filterResult
+  if (filterError) throw filterError
+  const options = (filterData ?? []) as StaffTicketFilterOption[]
+  const clientId = options.some(option => option.client_id === searchParams.client) ? searchParams.client! : ''
+  const pocId = options.some(option => option.poc_id === searchParams.poc) ? searchParams.poc! : ''
   type TicketPageBundle = {
     actor_role: 'super_admin' | 'manager' | 'team_lead' | 'employee'
     tickets: unknown
@@ -35,10 +45,6 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
     assigned_count: number | string
     closed_count: number | string
   }
-  const bundleResult = await supabase.rpc('staff_ticket_page_bundle', {
-    p_status: tab,
-    p_page_size: TICKET_PAGE_SIZE,
-  })
   let role: TicketPageBundle['actor_role']
   let rows: TicketListItem[]
   let initialCounts: { unassigned: number; assigned: number; closed: number } | undefined
@@ -72,6 +78,26 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
   } else {
     throw bundleResult.error
   }
+  if (clientId || pocId) {
+    const pocClientIds = pocId
+      ? [...new Set(options.filter(option => option.poc_id === pocId).map(option => option.client_id))]
+      : []
+    const matchingClients = pocId
+      ? clientId ? pocClientIds.includes(clientId) ? [clientId] : [] : pocClientIds
+      : clientId ? [clientId] : []
+    if (!matchingClients.length) rows = []
+    else {
+      const { data, error } = await supabase.from('tickets')
+        .select(STAFF_TICKET_LIST_SELECT)
+        .eq('status', tab)
+        .in('client_id', matchingClients)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(0, TICKET_PAGE_SIZE)
+      if (error) throw error
+      rows = (data ?? []) as unknown as TicketListItem[]
+    }
+  }
   const hasMoreTickets = rows.length > TICKET_PAGE_SIZE
   const pageTickets = rows.slice(0, TICKET_PAGE_SIZE)
   const lastTicket = pageTickets[pageTickets.length - 1]
@@ -96,15 +122,20 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
       initialTicketCursor={initialTicketCursor}
       audience="staff"
       status={tab}
+      clientId={clientId}
+      pocId={pocId}
     >
       <div className="ticket-search-page ticket-page-entrance">
-        <div className="ticket-filters-toolbar mb-3 flex min-w-0 flex-col gap-2 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-          <div className="w-full min-w-0 overflow-x-auto sm:contents"><StaffTicketTabs activeStatus={tab} initialCounts={initialCounts} /></div>
-          <div className="flex w-full min-w-0 items-center gap-2 sm:ml-auto sm:w-auto">
-            <TicketSearchField className="min-w-0 flex-1 sm:max-w-xs" />
+        <div className="ticket-filters-toolbar mb-3 flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 sm:mb-4">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <div className="min-w-0 overflow-x-auto"><StaffTicketTabs activeStatus={tab} initialCounts={initialCounts} clientId={clientId} pocId={pocId} /></div>
             {(role === 'super_admin' || role === 'manager') && (
               <ButtonLink href="/tickets/new" prefetch={false} size="sm" className="shrink-0 whitespace-nowrap"><Plus className="h-3.5 w-3.5" /> New ticket</ButtonLink>
             )}
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <TicketSearchField className="min-w-0 w-full sm:w-60" />
+            <StaffTicketFilters options={options} clientId={clientId} pocId={pocId} />
           </div>
         </div>
         <TicketSearchResults />

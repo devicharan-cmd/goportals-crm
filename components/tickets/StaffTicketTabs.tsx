@@ -25,7 +25,7 @@ function isTicketStatus(value: string | null | undefined): value is StaffTicketS
   return TABS.some(tab => tab.key === value)
 }
 
-export function StaffTicketTabs({ activeStatus, initialCounts }: { activeStatus: StaffTicketStatus; initialCounts?: Counts }) {
+export function StaffTicketTabs({ activeStatus, initialCounts, clientId = '', pocId = '' }: { activeStatus: StaffTicketStatus; initialCounts?: Counts; clientId?: string; pocId?: string }) {
   const [counts, setCounts] = useState<Counts | null>(initialCounts ?? null)
   const pendingDeltas = useRef<Partial<Counts>>({})
   const countsLoaded = useRef(Boolean(initialCounts))
@@ -135,7 +135,13 @@ export function StaffTicketTabs({ activeStatus, initialCounts }: { activeStatus:
   return (
     <div className="task-filter-scope-toggle relative inline-flex h-9 w-fit max-w-full min-w-0 gap-px rounded-lg border border-slate-200 bg-white p-0 sm:max-lg:h-8 max-sm:h-8 max-sm:rounded-lg">
       {TABS.map(tab => (
-        <Link key={tab.key} href={tab.key === 'unassigned' ? '/tickets' : `/tickets?status=${tab.key}`}
+        <Link key={tab.key} href={(() => {
+          const params = new URLSearchParams()
+          if (tab.key !== 'unassigned') params.set('status', tab.key)
+          if (clientId) params.set('client', clientId)
+          if (pocId) params.set('poc', pocId)
+          return `/tickets${params.size ? `?${params}` : ''}`
+        })()}
           prefetch={false}
           onClick={event => {
             if (activeStatus === tab.key || pendingTabRef.current === tab.key) {

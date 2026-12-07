@@ -406,9 +406,10 @@ export function ClientTeamEditor({
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{p.name}</span>
                 {p.jobTitle && <span className="max-w-[40%] truncate text-xs text-slate-500">{p.jobTitle}</span>}
                 {editableDepts.length > 0 && <button type="button" aria-label={`Remove ${p.name} as a point of contact`} disabled={pocBusy}
-                  onClick={() => {
-                    setDraftPocIds(pocs.map(poc => poc.profile_id).filter(id => id !== p.id))
-                    setPocPickerOpen(true)
+                  onClick={async () => {
+                    setPocPickerOpen(false)
+                    await runPoc(() => supabase.from('client_pocs').delete()
+                      .eq('client_id', clientId).eq('profile_id', p.id))
                   }} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"><X className="h-4 w-4" /></button>}
               </li>
             ))}

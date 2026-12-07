@@ -441,16 +441,28 @@ function isValidTicketPageCursor(cursor: StaffTicketCursor) {
     && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(cursor.created_at)
 }
 
-export async function searchStaffTickets(value: string, status: TicketStatusFilter, cursor: StaffTicketCursor | null = null): Promise<{
+export async function searchStaffTickets(value: string, status: TicketStatusFilter, cursor: StaffTicketCursor | null = null, filters: { clientId?: string; pocId?: string } = {}): Promise<{
   tickets: StaffTicketSearchRow[]
   hasMore: boolean
   nextCursor: StaffTicketCursor | null
 }> {
   if (!['unassigned', 'assigned', 'closed'].includes(status)) throw new Error('Invalid ticket status filter')
   if (cursor && !isValidTicketPageCursor(cursor)) throw new Error('Invalid ticket page cursor')
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (filters.clientId && !uuid.test(filters.clientId)) throw new Error('Invalid client filter')
+  if (filters.pocId && !uuid.test(filters.pocId)) throw new Error('Invalid POC filter')
   await requireRole(['super_admin', 'manager', 'team_lead', 'employee'])
   const supabase = await createClient()
   const queryText = safeSearchText(value)
+  let pocClientIds: string[] | null = null
+  if (filters.pocId) {
+    const { data: pocClients, error: pocError } = await supabase.rpc('staff_ticket_poc_client_ids', { p_poc_id: filters.pocId })
+    if (pocError) throw new Error(pocError.message)
+    pocClientIds = ((pocClients ?? []) as { client_id: string }[]).map(row => row.client_id)
+    if (pocClientIds.length === 0 || (filters.clientId && !pocClientIds.includes(filters.clientId))) {
+      return { tickets: [], hasMore: false, nextCursor: null }
+    }
+  }
   let query = supabase.from('tickets')
     .select(STAFF_TICKET_LIST_SELECT)
     .order('created_at', { ascending: false })
@@ -459,6 +471,8 @@ export async function searchStaffTickets(value: string, status: TicketStatusFilt
   if (cursor) {
     query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`)
   }
+  if (filters.clientId) query = query.eq('client_id', filters.clientId)
+  else if (pocClientIds) query = query.in('client_id', pocClientIds)
   const ticketNumber = parseTicketCode(queryText)
   if (ticketNumber) query = query.eq('ticket_number', ticketNumber)
   else if (queryText) query = query.ilike('subject', `%${queryText}%`)

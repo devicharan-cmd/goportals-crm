@@ -39,6 +39,8 @@ export function TicketSearchProvider({
   initialTicketCursor = null,
   audience,
   status,
+  clientId = '',
+  pocId = '',
   children,
 }: {
   initialTickets: TicketListItem[]
@@ -46,6 +48,8 @@ export function TicketSearchProvider({
   initialTicketCursor?: TicketPageCursor | null
   audience: SearchMode
   status: TicketStatusFilter
+  clientId?: string
+  pocId?: string
   children: React.ReactNode
 }) {
   const [query, setQuery] = useState('')
@@ -102,7 +106,7 @@ export function TicketSearchProvider({
       ? searchPortalTickets(query, status === 'done' ? 'done' : 'open')
           .then(result => ({ ...result, tickets: result.tickets as TicketListItem[] }))
       : isStaffTicketStatus(status)
-        ? searchStaffTickets(query, status)
+        ? searchStaffTickets(query, status, null, { clientId, pocId })
         : Promise.reject(new Error('A staff status filter is required'))
     void request
       .then(result => {
@@ -119,7 +123,7 @@ export function TicketSearchProvider({
       })
 
     return () => { active = false }
-  }, [audience, initialHasMoreTickets, initialTicketCursor, initialTickets, query, status])
+  }, [audience, clientId, pocId, initialHasMoreTickets, initialTicketCursor, initialTickets, query, status])
 
   const handleSearch = useCallback((value: string) => setQuery(value), [])
   const loadMoreTickets = useCallback(() => {
@@ -130,7 +134,7 @@ export function TicketSearchProvider({
     const request = audience === 'client'
       ? searchPortalTickets(query, status === 'done' ? 'done' : 'open', nextTicketCursor)
       : isStaffTicketStatus(status)
-        ? searchStaffTickets(query, status, nextTicketCursor)
+        ? searchStaffTickets(query, status, nextTicketCursor, { clientId, pocId })
         : Promise.reject(new Error('A staff status filter is required'))
     void request
       .then(result => {
@@ -148,7 +152,7 @@ export function TicketSearchProvider({
       .finally(() => {
         if (ticketRequestId.current === requestId) setLoadingMoreTickets(false)
       })
-  }, [audience, hasMoreTickets, loadingMoreTickets, nextTicketCursor, query, searching, status])
+  }, [audience, clientId, pocId, hasMoreTickets, loadingMoreTickets, nextTicketCursor, query, searching, status])
   const contextValue: SearchContextValue = {
     tickets, query, audience, status,
     searching, error, hasMoreTickets, loadingMoreTickets, setQuery: handleSearch, loadMoreTickets,

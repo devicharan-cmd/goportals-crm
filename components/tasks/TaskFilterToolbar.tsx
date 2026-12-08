@@ -21,7 +21,7 @@ function dateDigitsToDisplay(digits: string) {
 }
 
 export function TaskFilterToolbar({
-  scope, onScopeChange, onScopePrefetch, scopeCounts, scopeLoading = false, showScope = true, showAssignedScope = false, view, onViewChange, onViewPrefetch, status, onStatusChange,
+  scope, onScopeChange, scopeCounts, scopeLoading = false, showScope = true, showAssignedScope = false, view, onViewChange, status, onStatusChange,
   clients = [], client = '', onClientChange, showClientFilter = false,
   onClientFilterOpen,
   people = [], assignee = '', onAssigneeChange, showAssigneeFilter = false,
@@ -31,14 +31,12 @@ export function TaskFilterToolbar({
 }: {
   scope: 'mine' | 'assigned' | 'all'
   onScopeChange: (scope: 'mine' | 'assigned' | 'all') => void
-  onScopePrefetch?: (scope: 'mine' | 'assigned' | 'all') => void
   scopeCounts: { mine: number; assigned: number; all: number }
   scopeLoading?: boolean
   showScope?: boolean
   showAssignedScope?: boolean
   view: 'board' | 'list'
   onViewChange: (view: 'board' | 'list') => void
-  onViewPrefetch?: (view: 'board' | 'list') => void
   status: string
   onStatusChange: (status: string) => void
   clients?: Option[]
@@ -292,8 +290,6 @@ export function TaskFilterToolbar({
               key={option.value}
               type="button"
               aria-pressed={scope === option.value}
-              onPointerEnter={() => onScopePrefetch?.(option.value)}
-              onFocus={() => onScopePrefetch?.(option.value)}
               onClick={() => onScopeChange(option.value)}
               className={cn(
                 'relative z-[1] flex h-full min-w-max shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:max-lg:gap-1 sm:max-lg:px-2 sm:max-lg:text-[11px] max-sm:gap-1 max-sm:px-1.5 max-sm:text-[10px]',
@@ -321,8 +317,6 @@ export function TaskFilterToolbar({
             <button
               key={option.value}
               type="button"
-              onPointerEnter={() => onViewPrefetch?.(option.value)}
-              onFocus={() => onViewPrefetch?.(option.value)}
               onClick={() => onViewChange(option.value)}
               aria-label={option.label}
               title={option.label}

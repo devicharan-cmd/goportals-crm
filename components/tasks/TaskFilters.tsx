@@ -25,7 +25,7 @@ export function TaskFilters({
   const pathname = usePathname()
   const params = useSearchParams()
   const taskSearch = useTaskSearch()
-  const { changeScope, changeFilters, prefetchScope, changeView, prefetchView, scope: activeScope, filters } = taskSearch
+  const { changeScope, changeFilters, changeView, scope: activeScope, filters } = taskSearch
   const [searchInput, setSearchInput] = useState('')
   const [clientImageUrls, setClientImageUrls] = useState<Record<string, string>>({})
   const clientOptions = clients.map(client => ({
@@ -138,19 +138,12 @@ export function TaskFilters({
     <TaskFilterToolbar
       scope={activeScope}
       onScopeChange={setScope}
-      onScopePrefetch={value => prefetchScope(value, {
-        status, client, assignee, assignedBy, department, due, dateBy, board: view === 'board',
-      })}
       scopeCounts={taskSearch.scopeCounts}
       scopeLoading={taskSearch.scopeChanging}
       showScope={showScope}
       showAssignedScope
       view={view}
       onViewChange={setView}
-      onViewPrefetch={value => prefetchView(value === 'board', {
-        status, client, assignee: activeScope !== 'mine' ? assignee : '',
-        assignedBy: activeScope === 'all' ? assignedBy : '', department, due, dateBy, board: value === 'board',
-      })}
       status={status}
       onStatusChange={value => set('status', value === 'all' ? '' : value)}
       clients={clientOptions.map(({ imagePath: _imagePath, ...client }) => client)}

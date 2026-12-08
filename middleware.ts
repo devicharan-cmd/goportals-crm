@@ -128,5 +128,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
+  // Supabase SSR relies on Node APIs that the Edge runtime does not expose.
+  runtime: 'nodejs',
   matcher: ['/((?!_next/static|_next/image|favicon.ico|logo.png|.*\\.(?:css|js|map|txt|xml|ico|svg|png|jpg|jpeg|gif|webp|woff|woff2|ttf|otf)$).*)'],
 }

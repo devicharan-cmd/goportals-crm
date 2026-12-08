@@ -17,6 +17,7 @@ type AssignmentAlertItem = {
 type SuccessParam = 'scheduled' | 'created' | 'reassigned'
 
 const RECENT_ASSIGNMENT_WINDOW_MS = 5 * 60 * 1000
+const inFlightRefreshes = new Map<string, Promise<void>>()
 
 const NOTICE_TONES = {
   assigned: {
@@ -63,7 +64,11 @@ export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: s
   const taskNoticeIds = useRef(new Map<string, string[]>())
   const dismissedStorageKey = `gp:dismissed-task-alerts:${userId}`
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(() => {
+    const existingRefresh = inFlightRefreshes.get(userId)
+    if (existingRefresh) return existingRefresh
+
+    const nextRefresh = (async () => {
     try {
       const storedIds: unknown = JSON.parse(window.sessionStorage.getItem(dismissedStorageKey) ?? '[]')
       if (Array.isArray(storedIds)) storedIds.forEach(id => typeof id === 'string' && dismissedNoticeIds.current.add(id))
@@ -97,6 +102,14 @@ export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: s
     }
     taskNoticeIds.current = idsByTask
     setNotices(Array.from(latestByTask.values()))
+    })()
+    inFlightRefreshes.set(userId, nextRefresh)
+    void nextRefresh.then(() => {
+      if (inFlightRefreshes.get(userId) === nextRefresh) inFlightRefreshes.delete(userId)
+    }, () => {
+      if (inFlightRefreshes.get(userId) === nextRefresh) inFlightRefreshes.delete(userId)
+    })
+    return nextRefresh
   }, [dismissedStorageKey, userId])
 
   useEffect(() => {

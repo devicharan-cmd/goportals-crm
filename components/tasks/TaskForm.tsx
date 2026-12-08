@@ -397,7 +397,11 @@ export function TaskForm(p: TaskFormProps) {
   }
 
   const activePlatforms = useMemo(() => p.platforms.filter(x => x.is_active || form.platform_ids.includes(x.id)), [p.platforms, form.platform_ids])
-  const activeServices = useMemo(() => p.services.filter(x => x.is_active || x.id === form.service_id), [p.services, form.service_id])
+  const activeServices = useMemo(() => p.services
+    .filter(service => service.is_active || service.id === form.service_id)
+    .map(service => service.id === form.service_id && t?.service_name_snapshot
+      ? { ...service, name: t.service_name_snapshot }
+      : service), [p.services, form.service_id, t?.service_name_snapshot])
 
   // A client can have several tickets — load that client's tickets so a task
   // can be traced back to the specific one it's for, instead of only the client.

@@ -222,6 +222,7 @@ export interface Task {
   platform_id: string | null
   platform_ids: string[]
   service_id: string | null
+  service_name_snapshot: string | null
   due_date: string | null
   due_at: string | null
   deadline_type: DeadlineType | null

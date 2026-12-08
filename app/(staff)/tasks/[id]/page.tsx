@@ -50,7 +50,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     { data: taskAttachments, error: attachmentsError },
     { data: reassignmentNotes, error: reassignmentNotesError },
   ] = await Promise.all([
-    supabase.from('tasks').select(`${TASK_LIST_SELECT}, service:services(id, name), ticket:tickets(id, ticket_number, subject)`).eq('id', taskId).maybeSingle(),
+    supabase.from('tasks').select(`${TASK_LIST_SELECT}, ticket:tickets(id, ticket_number, subject)`).eq('id', taskId).maybeSingle(),
     supabase.from('task_comments').select('*').eq('task_id', taskId).order('created_at'),
     supabase.from('task_activity').select('*').eq('task_id', taskId).order('created_at', { ascending: false }),
     supabase.from('time_logs').select('*').eq('task_id', taskId).order('logged_date', { ascending: false }),
@@ -78,7 +78,6 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     redirect(destination)
   }
   const task = data as TaskListItem & {
-    service: { id: string; name: string } | null
     ticket: { id: string; ticket_number: number; subject: string } | null
   }
   const groupedTaskRowsPromise = task.task_group_id
@@ -112,11 +111,20 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     : { data: null, error: null }
   if (workflowActivityError) throw new Error(workflowActivityError.message)
   const activityForWorkflow = (workflowActivity ?? activity) as TaskActivity[]
-  const activityForPanel = ((activity ?? []) as TaskActivity[]).map(entry =>
-    entry.action === 'status_changed' && entry.old_value === 'waiting' && entry.new_value === 'todo' && task.assignee_id
-      ? { ...entry, actor_id: task.assignee_id }
-      : entry,
-  )
+  const currentTaskActivity = (activity ?? []) as TaskActivity[]
+  const activityForPanel = currentTaskActivity.filter(entry => {
+    if (task.task_group_id && entry.action === 'status_changed' && entry.old_value === 'waiting' && entry.new_value === 'todo') return false
+    if (task.task_group_id && entry.action === 'status_changed' && entry.new_value === 'todo'
+      && currentTaskActivity.some(handoff => handoff.action === 'workflow_activated' && handoff.created_at === entry.created_at)) return false
+    if (task.task_group_id && (task.assignee_sequence ?? 1) > 1 && entry.action === 'status_changed' && entry.old_value === null && entry.new_value === 'todo') return false
+    if (entry.action === 'status_changed' && entry.new_value === 'changes_requested') {
+      return !currentTaskActivity.some(request =>
+        request.action === 'internal_change_requested'
+        && request.actor_id === entry.actor_id
+        && request.created_at === entry.created_at)
+    }
+    return true
+  })
   const { data: taskSchedule, error: scheduleError } = scheduleResult
   if (scheduleError) throw new Error(scheduleError.message)
   // Activity is already loaded for this page; derive assignment history from
@@ -261,7 +269,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   const details: [string, React.ReactNode][] = [
     ['Task ID', <span key="id" className="font-mono font-semibold text-[#045E80]">{taskCode(task.task_number)}</span>],
     ['Type', TYPE_LABELS[task.type]],
-    ['Service', task.service?.name ?? '—'],
+    ['Service', task.service_name_snapshot ?? '—'],
     ['Department', task.department?.name ?? '—'],
     ['Platform', taskPlatforms.length
       ? <span className="flex flex-wrap justify-end gap-2">{taskPlatforms.map(platform => <MarketplacePlatformLabel key={platform.id} name={platform.name} />)}</span>

@@ -113,7 +113,7 @@ export function TaskProperties({
       </div>
 
       <div className={row}>
-        <span className={label}>Assignee</span>
+        <span className={label}>Current assignee</span>
         <div className="min-w-0">
           {task.assignee_id
             ? <StaffIdentity
@@ -127,8 +127,8 @@ export function TaskProperties({
       </div>
 
       {workflowAssignees && workflowAssignees.length > 1 && (
-        <div className={row}>
-          <span className={label}>Assignees</span>
+        <div className="grid grid-cols-[100px_1fr] items-start gap-3">
+          <span className={`${label} pt-0.5`}>Assignees</span>
           <ol className="min-w-0 space-y-1.5 text-sm text-slate-700">
             {workflowAssignees.map(assignee => (
               <li key={assignee.sequence} className={`flex min-w-0 items-center gap-2 ${assignee.isCurrent ? 'font-semibold text-[#045E80]' : ''}`}>

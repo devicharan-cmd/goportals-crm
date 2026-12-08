@@ -57,7 +57,7 @@ export function formatDateTime(date: string | null | undefined): string {
     minute: '2-digit',
     hour12: true,
     timeZone: IST,
-  }).format(value)
+  }).format(value).replace(/\b(am|pm)\b/i, period => period.toUpperCase())
   return `${formattedDate} · ${formattedTime}`
 }
 

@@ -130,7 +130,7 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
           <div className="flex min-w-0 items-center justify-between gap-2">
             <div className="min-w-0 overflow-x-auto"><StaffTicketTabs activeStatus={tab} initialCounts={initialCounts} clientId={clientId} pocId={pocId} /></div>
             {(role === 'super_admin' || role === 'manager') && (
-              <ButtonLink href="/tickets/new" size="sm" className="shrink-0 whitespace-nowrap"><Plus className="h-3.5 w-3.5" /> New ticket</ButtonLink>
+              <ButtonLink href="/tickets/new" prefetch={false} size="sm" className="shrink-0 whitespace-nowrap"><Plus className="h-3.5 w-3.5" /> New ticket</ButtonLink>
             )}
           </div>
           <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">

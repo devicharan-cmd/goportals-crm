@@ -334,15 +334,11 @@ export function AppShell({
       }
       if (change?.ticketId && isMatchingDetailRoute('/tickets/', change.ticketId)) schedulePageRefresh()
     }
-    const refreshForTaskActivityChange = () => {
-      // Activity rows are created by status/assignment triggers. Refresh the
-      // open task/detail/list immediately so the timeline and current status
-      // never wait for a manual browser reload.
-      // The Tasks board/list reads task rows, which already produce a task
-      // change event. Activity triggered by the same mutation must not start
-      // a second full page request there.
-      if (routeMatches(['/dashboard', '/urgent', '/portal/tasks'])
-        || routeMatches(['/tasks/', '/tickets/', '/portal/tickets/'])) {
+    const refreshForTaskActivityChange = (taskId?: string) => {
+      // Summary pages already refresh from task-row changes. Activity-only
+      // updates do not affect dashboard or board data, so refresh only a task
+      // detail currently showing that task's activity timeline.
+      if (taskId && isMatchingDetailRoute('/tasks/', taskId)) {
         schedulePageRefresh()
       }
     }
@@ -410,7 +406,7 @@ export function AppShell({
         return
       }
       if (kind === 'tasks') refreshForTaskChange(workChange)
-      else if (kind === 'task_activity') refreshForTaskActivityChange()
+      else if (kind === 'task_activity') refreshForTaskActivityChange(workChange?.id)
       else if (kind === 'task_schedules') refreshForTaskScheduleChange(workChange?.id)
       else if (kind === 'ticket_activity') refreshForTicketActivityChange()
       else if (kind === 'tickets') refreshForTicketChange(workChange)
@@ -451,8 +447,12 @@ export function AppShell({
               taskGroupId: typeof newTask.task_group_id === 'string' ? newTask.task_group_id : null,
             })
           })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'task_activity' }, () => {
-            handleRealtimeChange('task_activity')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'task_activity' }, payload => {
+            const next = payload.new as { task_id?: unknown }
+            const previous = payload.old as { task_id?: unknown }
+            const taskId = typeof next.task_id === 'string' ? next.task_id
+              : typeof previous.task_id === 'string' ? previous.task_id : undefined
+            handleRealtimeChange('task_activity', undefined, taskId ? { id: taskId } : undefined)
           })
           .on('postgres_changes', { event: '*', schema: 'public', table: 'task_schedules' }, payload => {
             const next = payload.new as { task_id?: unknown; current_task_id?: unknown }

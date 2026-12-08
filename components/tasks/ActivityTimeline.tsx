@@ -1,8 +1,9 @@
 import { ACTIVITY_LABELS, TASK_STATUS_LABELS, TICKET_STATUS_LABELS, TICKET_STATUS_LABELS_CLIENT } from '@/lib/constants'
 import { formatDate, formatIndiaDateTime, formatRelative } from '@/lib/utils'
 import type { ActivityEntry } from '@/types/database'
+import type { ReactNode } from 'react'
 
-function describe(a: ActivityEntry, names: Record<string, string>, kind: 'task' | 'ticket', audience: 'staff' | 'client'): string {
+function describe(a: ActivityEntry, names: Record<string, string>, kind: 'task' | 'ticket', audience: 'staff' | 'client'): ReactNode {
   const label = ACTIVITY_LABELS[a.action] ?? a.action.replace(/_/g, ' ')
   const statusLabels: Record<string, string> = kind === 'task'
     ? TASK_STATUS_LABELS
@@ -11,8 +12,11 @@ function describe(a: ActivityEntry, names: Record<string, string>, kind: 'task' 
     case 'created':
       return 'created it'
     case 'status_changed':
-      if (a.old_value === 'waiting' && a.new_value === 'todo') return 'is now visible in Todo after the previous assignee completed the task'
       return `moved it to ${statusLabels[a.new_value ?? ''] ?? a.new_value}`
+    case 'workflow_activated': {
+      const previousAssignee = a.old_value ? names[a.old_value] ?? 'the previous assignee' : 'the previous assignee'
+      return <>can now see the task in {statusLabels[a.new_value ?? 'todo'] ?? 'Todo'} (after the previous assignee <strong className="font-semibold text-slate-900">{previousAssignee}</strong> completed the task)</>
+    }
     case 'assignee_changed':
       return a.new_value ? `assigned it to ${names[a.new_value] ?? 'a team member'}` : 'unassigned it'
     case 'due_date_changed':
@@ -24,7 +28,8 @@ function describe(a: ActivityEntry, names: Record<string, string>, kind: 'task' 
     case 'internal_change_requested': {
       try {
         const metadata = a.new_value ? JSON.parse(a.new_value) as { previous_assignee_id?: string } : null
-        return `requested changes from ${metadata?.previous_assignee_id ? names[metadata.previous_assignee_id] ?? 'the previous assignee' : 'the previous assignee'}`
+        const previousAssignee = metadata?.previous_assignee_id ? names[metadata.previous_assignee_id] ?? 'the previous assignee' : 'the previous assignee'
+        return <>requested changes from <strong className="font-semibold text-slate-900">{previousAssignee}</strong></>
       } catch {
         return 'requested changes from the previous assignee'
       }

@@ -136,19 +136,19 @@ export function ChangePocTab({ rows, departments, people, initialSelectedIds = [
               placeholder="Search name, email or employee ID..." aria-label="Search staff by name, email or employee ID"
               className="form-field search-input-with-icon h-9 w-full min-w-0 rounded-lg border-slate-200 bg-white text-[13px] shadow-sm transition focus:border-[#045E80] focus:ring-2 focus:ring-[#045E80]/10 sm:rounded-xl sm:text-sm" />
           </label>
-          <SearchableSelect className="form-field h-9 w-full min-w-0 rounded-lg border-slate-200 bg-white px-3 py-1.5 text-[13px] shadow-sm transition focus:border-[#045E80] focus:ring-2 focus:ring-[#045E80]/10 sm:order-2 sm:rounded-xl sm:text-sm" aria-label="Filter by role"
+          <SearchableSelect filterDropdown className="form-field h-9 w-full min-w-0 rounded-lg border-slate-200 bg-white px-3 py-1.5 text-[13px] shadow-sm transition focus:border-[#045E80] focus:ring-2 focus:ring-[#045E80]/10 sm:order-2 sm:rounded-xl sm:text-sm" aria-label="Filter by role"
             value={role} onChange={event => { setRole(event.target.value); setPage(1) }}>
             <option value="">All roles</option>
             {(['super_admin', 'manager', 'team_lead', 'employee'] as StaffRole[]).map(value => <option key={value} value={value}>{ROLE_LABELS[value]}</option>)}
           </SearchableSelect>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:contents">
-          <SearchableSelect className="form-field h-9 w-full min-w-0 rounded-lg border-slate-200 bg-white px-3 py-1.5 text-[13px] shadow-sm transition focus:border-[#045E80] focus:ring-2 focus:ring-[#045E80]/10 sm:order-3 sm:rounded-xl sm:text-sm" aria-label="Filter by department" searchable
+          <SearchableSelect filterDropdown className="form-field h-9 w-full min-w-0 rounded-lg border-slate-200 bg-white px-3 py-1.5 text-[13px] shadow-sm transition focus:border-[#045E80] focus:ring-2 focus:ring-[#045E80]/10 sm:order-3 sm:rounded-xl sm:text-sm" aria-label="Filter by department" searchable
             searchPlaceholder="Search departments..." value={departmentId} onChange={event => { setDepartmentId(event.target.value); setPage(1) }}>
             <option value="">All departments</option>
             {departments.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </SearchableSelect>
-          <SearchableSelect className="form-field h-9 w-full min-w-0 rounded-lg border-slate-200 bg-white px-3 py-1.5 text-[13px] shadow-sm transition focus:border-[#045E80] focus:ring-2 focus:ring-[#045E80]/10 sm:order-4 sm:rounded-xl sm:text-sm" aria-label="Filter by current POC" searchable
+          <SearchableSelect filterDropdown className="form-field h-9 w-full min-w-0 rounded-lg border-slate-200 bg-white px-3 py-1.5 text-[13px] shadow-sm transition focus:border-[#045E80] focus:ring-2 focus:ring-[#045E80]/10 sm:order-4 sm:rounded-xl sm:text-sm" aria-label="Filter by current POC" searchable
             searchPlaceholder="Search POCs..." value={pocId} onChange={event => { setPocId(event.target.value); setPage(1) }}
             options={[
               { value: '', label: 'All POCs', text: 'All POCs' },

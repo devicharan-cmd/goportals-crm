@@ -21,7 +21,7 @@ function dateDigitsToDisplay(digits: string) {
 }
 
 export function TaskFilterToolbar({
-  scope, onScopeChange, onScopePrefetch, scopeCounts, scopeLoading = false, showScope = true, showAssignedScope = false, view, onViewChange, onViewPrefetch, status, onStatusChange,
+  scope, onScopeChange, scopeCounts, scopeLoading = false, showScope = true, showAssignedScope = false, view, onViewChange, status, onStatusChange,
   clients = [], client = '', onClientChange, showClientFilter = false,
   onClientFilterOpen,
   people = [], assignee = '', onAssigneeChange, showAssigneeFilter = false,
@@ -31,14 +31,12 @@ export function TaskFilterToolbar({
 }: {
   scope: 'mine' | 'assigned' | 'all'
   onScopeChange: (scope: 'mine' | 'assigned' | 'all') => void
-  onScopePrefetch?: (scope: 'mine' | 'assigned' | 'all') => void
   scopeCounts: { mine: number; assigned: number; all: number }
   scopeLoading?: boolean
   showScope?: boolean
   showAssignedScope?: boolean
   view: 'board' | 'list'
   onViewChange: (view: 'board' | 'list') => void
-  onViewPrefetch?: (view: 'board' | 'list') => void
   status: string
   onStatusChange: (status: string) => void
   clients?: Option[]
@@ -195,7 +193,7 @@ export function TaskFilterToolbar({
     }
   }, [scope, showAssignedScope, scopeCounts.mine, scopeCounts.assigned, scopeCounts.all])
 
-  const toggle = 'task-filter-toggle inline-flex h-9 items-center rounded-lg bg-[var(--crm-app-bg)] p-1 sm:max-lg:h-8 sm:max-lg:p-0.5 max-sm:h-8 max-sm:p-0.5'
+  const toggle = 'task-filter-toggle inline-flex h-9 items-center rounded-lg bg-[var(--crm-panel)] p-1 ring-1 ring-inset ring-[var(--crm-border-soft)] sm:max-lg:h-8 sm:max-lg:p-0.5 max-sm:h-8 max-sm:p-0.5'
   const scopeToggle = 'task-filter-scope-toggle relative inline-flex h-9 gap-px rounded-lg border border-slate-200 bg-white p-0 sm:max-lg:h-8 max-sm:h-8 max-sm:min-w-0 max-sm:flex-1 max-sm:rounded-lg'
   const select = 'task-filter-select h-9 w-full !justify-start rounded-xl px-2.5 pr-2 py-1 !text-xs [&>span]:!flex-none sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-xl max-sm:px-1.5 max-sm:!text-[10px]'
   const selectedOptionClassName = 'bg-[#E9ECE4] text-[var(--crm-ink)]'
@@ -224,13 +222,26 @@ export function TaskFilterToolbar({
           avatarRole={person.role}
           roleLabel={person.role ? ROLE_LABELS[person.role] : undefined}
           compact
+          filterOption
         />
       ),
       selectedLabel: person.label,
     })),
   ]
   const clientOptions = [
-    { value: '', text: 'All clients', label: 'All clients' },
+    {
+      value: '',
+      text: 'All clients',
+      label: (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
+            <UsersRound className="h-4 w-4 text-slate-500" />
+          </span>
+          <span>All clients</span>
+        </span>
+      ),
+      selectedLabel: 'All clients',
+    },
     ...clients.map(option => ({
       value: option.value,
       text: option.label,
@@ -243,11 +254,32 @@ export function TaskFilterToolbar({
       selectedLabel: option.label,
     })),
   ]
+  const departmentOptions = [
+    {
+      value: '',
+      text: 'All departments',
+      label: (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
+            <UsersRound className="h-4 w-4 text-slate-500" />
+          </span>
+          <span>All departments</span>
+        </span>
+      ),
+      selectedLabel: 'All departments',
+    },
+    ...departments.map(option => ({
+      value: option.value,
+      text: option.label,
+      label: option.label,
+      selectedLabel: option.label,
+    })),
+  ]
 
   return (
     <div ref={toolbarRef} className="task-filters-toolbar sticky top-0 z-50 mb-4 space-y-3 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 max-sm:mb-2 max-sm:space-y-2 max-sm:rounded-lg max-sm:p-2">
       <div className="flex flex-wrap items-center gap-2 max-sm:gap-1.5">
-        {showScope && <div ref={scopeTabsRef} className={scopeToggle}>
+        {showScope && <div ref={scopeTabsRef} aria-busy={scopeLoading || undefined} className={scopeToggle}>
           {scopePill && <span aria-hidden="true" className="task-scope-active-pill" style={{ transform: `translate(${scopePill.x}px, ${scopePill.y}px)`, width: scopePill.width, height: scopePill.height }} />}
           {([
             { value: 'mine', label: 'My tasks', icon: UserRound },
@@ -257,13 +289,10 @@ export function TaskFilterToolbar({
             <button
               key={option.value}
               type="button"
-              disabled={scopeLoading}
               aria-pressed={scope === option.value}
-              onPointerEnter={() => onScopePrefetch?.(option.value)}
-              onFocus={() => onScopePrefetch?.(option.value)}
               onClick={() => onScopeChange(option.value)}
               className={cn(
-                'relative z-[1] flex h-full min-w-max shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none disabled:cursor-wait disabled:opacity-70 sm:max-lg:gap-1 sm:max-lg:px-2 sm:max-lg:text-[11px] max-sm:gap-1 max-sm:px-1.5 max-sm:text-[10px]',
+                'relative z-[1] flex h-full min-w-max shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:max-lg:gap-1 sm:max-lg:px-2 sm:max-lg:text-[11px] max-sm:gap-1 max-sm:px-1.5 max-sm:text-[10px]',
                 scope === option.value
                   ? 'font-semibold text-white'
                   : 'bg-white font-medium text-slate-800',
@@ -288,14 +317,14 @@ export function TaskFilterToolbar({
             <button
               key={option.value}
               type="button"
-              onPointerEnter={() => onViewPrefetch?.(option.value)}
-              onFocus={() => onViewPrefetch?.(option.value)}
               onClick={() => onViewChange(option.value)}
               aria-label={option.label}
               title={option.label}
               className={cn(
-                'flex h-7 w-8 items-center justify-center rounded-md transition sm:max-lg:h-7 sm:max-lg:w-7 max-sm:h-7 max-sm:w-7',
-                view === option.value ? 'bg-white text-[#034C68] shadow-sm' : 'text-slate-500 hover:text-slate-800',
+                'flex h-7 w-8 items-center justify-center rounded-md border border-transparent transition sm:max-lg:h-7 sm:max-lg:w-7 max-sm:h-7 max-sm:w-7',
+                view === option.value
+                  ? 'border-[var(--crm-border)] bg-[var(--crm-surface)] text-[var(--crm-ink)] shadow-sm'
+                  : 'text-[var(--crm-muted)] hover:bg-[var(--crm-ink-09)] hover:text-[var(--crm-ink)]',
               )}
             >
                 <option.icon className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" />
@@ -331,6 +360,7 @@ export function TaskFilterToolbar({
             <div className="inline-block w-fit">
               <SearchableSelect
                 id="task-status-filter"
+                filterDropdown
                 compactOptions
                 optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
                 optionListClassName="w-[calc(100%+10px)]"
@@ -353,6 +383,7 @@ export function TaskFilterToolbar({
             <div className="inline-block w-fit">
               <SearchableSelect
                 id="task-client-filter"
+                filterDropdown
                 optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
                 optionListClassName="w-[calc(100%+10px)]"
                 searchInputClassName="!h-8 !text-xs"
@@ -372,10 +403,11 @@ export function TaskFilterToolbar({
               />
             </div>
           )}
-          {showAssigneeFilter && scope === 'all' && onAssigneeChange && (
+          {showAssigneeFilter && scope !== 'mine' && onAssigneeChange && (
             <div className="inline-block w-fit">
               <SearchableSelect
                 id="task-assignee-filter"
+                filterDropdown
                 optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
                 optionListClassName="w-[calc(100%+10px)]"
                 searchInputClassName="!h-8 !text-xs"
@@ -404,6 +436,7 @@ export function TaskFilterToolbar({
             <div className="inline-block w-fit">
               <SearchableSelect
                 id="task-assigner-filter"
+                filterDropdown
                 optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
                 optionListClassName="w-[calc(100%+10px)]"
                 searchInputClassName="!h-8 !text-xs"
@@ -426,6 +459,7 @@ export function TaskFilterToolbar({
           {showDepartmentFilter && <div className="inline-block w-fit">
             <SearchableSelect
               id="task-department-filter"
+              filterDropdown
               compactOptions
               optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
               optionListClassName="w-[calc(100%+10px)]"
@@ -438,11 +472,9 @@ export function TaskFilterToolbar({
               searchable
               searchPlaceholder="Search departments..."
               value={department}
+              options={departmentOptions}
               onChange={event => onDepartmentChange(event.target.value)}
-            >
-              <option value="">All departments</option>
-              {departments.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </SearchableSelect>
+            />
           </div>}
           <div className="inline-block w-fit">
             <div className="relative z-40" ref={calendarRef}>
@@ -466,7 +498,7 @@ export function TaskFilterToolbar({
                 <ChevronDown aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0 text-slate-700 transition-transform duration-200 ease-out motion-reduce:transition-none max-sm:h-3 max-sm:w-3', calendarOpen && !calendarClosing && 'rotate-180')} />
               </button>
               {(calendarOpen || calendarClosing) && calendarPosition && (
-                <div ref={datePanelRef} role="dialog" aria-label="Choose task date" popover="manual" style={{ position: 'fixed', top: calendarPosition.top, left: calendarPosition.left }} className="date-filter-dropdown-panel filter-dropdown-panel fixed z-[100] w-[360px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-4">
+                <div ref={datePanelRef} role="dialog" aria-label="Choose task date" popover="manual" style={{ position: 'fixed', top: calendarPosition.top, left: calendarPosition.left }} className="date-filter-dropdown-panel filter-dropdown-panel fixed z-[100] w-[360px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-[var(--crm-surface)] p-4">
                   <div className="mb-4 flex items-center justify-between">
                     <div>
                       <p className="text-sm font-semibold text-[#0F172A]">Date filter</p>
@@ -483,14 +515,14 @@ export function TaskFilterToolbar({
                           <ChevronDown aria-hidden="true" className="h-4 w-4 text-slate-500" />
                         </button>
                         {dateTypeOpen && (
-                          <div role="listbox" aria-label="Date type" className="filter-dropdown-panel absolute left-0 right-0 top-10 z-20 overflow-hidden rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+                          <div role="listbox" aria-label="Date type" className="filter-dropdown-panel absolute left-0 right-0 top-10 z-20 overflow-hidden rounded-lg border border-slate-200 bg-[var(--crm-surface)] p-1 shadow-lg">
                             {[
                               { value: '', label: 'Select type' },
                               { value: 'due', label: 'Due date' },
                               { value: 'assigned', label: 'Assigned date' },
                               { value: 'completed', label: 'Completion date' },
                             ].map(option => (
-                              <button key={option.value || 'empty'} type="button" role="option" aria-selected={draftDateBy === option.value} onClick={() => { setDraftDateBy(option.value as '' | 'due' | 'assigned' | 'completed'); setDateTypeOpen(false) }} className={cn('flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors', draftDateBy === option.value ? 'bg-[#EAF4F8] font-medium text-[#034C68]' : 'text-slate-700 hover:bg-slate-50')}>
+                              <button key={option.value || 'empty'} type="button" role="option" aria-selected={draftDateBy === option.value} onClick={() => { setDraftDateBy(option.value as '' | 'due' | 'assigned' | 'completed'); setDateTypeOpen(false) }} className={cn('flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors', draftDateBy === option.value ? 'bg-[#EAF4F8] font-normal text-[#034C68]' : 'bg-[var(--crm-surface)] text-[var(--crm-ink)] hover:bg-[var(--crm-panel)]')}>
                                 <span>{option.label}</span>
                                 {draftDateBy === option.value && <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[#045E80]" />}
                               </button>

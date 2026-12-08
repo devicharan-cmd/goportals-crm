@@ -28,17 +28,28 @@ export function StaffTicketFilters({ options, clientId, pocId }: {
     router.push(`${pathname}${params.size ? `?${params}` : ''}`, { scroll: false })
   }
 
-  const selectClass = 'form-field h-9 w-auto min-w-[128px] rounded-xl px-3 py-1 text-xs'
+  const selectClass = 'task-filter-select h-9 !w-fit !justify-start whitespace-nowrap rounded-xl px-2.5 pr-2 py-1 !text-xs [&>span]:!flex-none sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-xl max-sm:px-1.5 max-sm:!text-[10px]'
+  const optionStyles = {
+    optionTextClassName: '!w-[calc(100%-10px)] !text-xs !pl-2',
+    optionListClassName: 'w-[calc(100%+10px)]',
+    searchInputClassName: '!h-8 !text-xs',
+    selectedOptionClassName: 'bg-[#E9ECE4] text-[var(--crm-ink)]',
+    selectedCheckClassName: 'text-[var(--crm-review)]',
+  }
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-      <SearchableSelect id="ticket-client-filter" className={selectClass} aria-label="Client" searchable searchPlaceholder="Search clients..." dropdownMinWidth={190} value={clientId} onChange={event => setFilter('client', event.target.value)}>
-        <option value="">All clients</option>
-        {clients.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </SearchableSelect>
-      <SearchableSelect id="ticket-poc-filter" className={selectClass} aria-label="Point of contact" searchable searchPlaceholder="Search POCs..." dropdownMinWidth={190} value={pocId} onChange={event => setFilter('poc', event.target.value)}>
-        <option value="">All POCs</option>
-        {pocs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </SearchableSelect>
+    <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
+      <div className="inline-block w-fit shrink-0">
+        <SearchableSelect id="ticket-client-filter" filterDropdown className={selectClass} aria-label="Client" searchable compactOptions searchPlaceholder="Search clients..." dropdownMinWidth={190} dropdownMaxHeight={240} value={clientId} onChange={event => setFilter('client', event.target.value)} {...optionStyles}>
+          <option value="">All clients</option>
+          {clients.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </SearchableSelect>
+      </div>
+      <div className="inline-block w-fit shrink-0">
+        <SearchableSelect id="ticket-poc-filter" filterDropdown className={selectClass} aria-label="Point of contact" searchable compactOptions searchPlaceholder="Search POCs..." dropdownMinWidth={190} dropdownMaxHeight={240} dropdownAlign="right" value={pocId} onChange={event => setFilter('poc', event.target.value)} {...optionStyles}>
+          <option value="">All POCs</option>
+          {pocs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </SearchableSelect>
+      </div>
     </div>
   )
 }

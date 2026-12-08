@@ -788,7 +788,7 @@ export function AppShell({
   )
 
   return (
-    <div className="app-shell fixed inset-0 overflow-hidden">
+    <div className="app-shell fixed inset-0 overflow-hidden" data-role={user.role}>
       {/* Desktop sidebar */}
       <aside className={cn('app-sidebar app-sidebar-width-transition fixed inset-y-0 left-0 z-50 hidden print:hidden min-[961px]:block',
         collapsed ? 'w-16' : 'w-64')}>

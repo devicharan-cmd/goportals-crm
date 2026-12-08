@@ -77,6 +77,7 @@ export async function searchTasksClient(
   value: string,
   filters: TaskSearchFilters,
   cursor: TaskPageCursor | null = null,
+  actorId?: string,
 ): Promise<TaskListSearchResult> {
   const queryText = safeSearchText(value)
   const taskNumber = parseTaskCode(queryText)
@@ -85,13 +86,15 @@ export async function searchTasksClient(
   if (!['active', 'all'].includes(filters.status) && !statusValues.has(filters.status as TaskStatus)) {
     throw new Error('Invalid task status filter')
   }
+  const assignedAssignee = filters.scope === 'assigned' && !!filters.assignee
+  if (assignedAssignee && !actorId) throw new Error('Current staff member is required for assignee filtering')
 
   const supabase = createClient()
   const { data, error } = await supabase.rpc('staff_task_list_page', {
-    p_scope: filters.scope,
+    p_scope: assignedAssignee ? 'all' : filters.scope,
     p_status: filters.status,
     p_assignee_id: filters.assignee || null,
-    p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+    p_assigned_by: assignedAssignee ? actorId : filters.scope === 'all' ? filters.assignedBy || null : null,
     p_client_id: filters.client || null,
     p_department_id: filters.department || null,
     p_due_date: filters.due || null,
@@ -122,16 +125,19 @@ export async function searchTasksClient(
 export async function searchTaskBoardClient(
   value: string,
   filters: TaskSearchFilters,
+  actorId?: string,
 ): Promise<TaskBoardSearchResult> {
   const queryText = safeSearchText(value)
   const taskNumber = parseTaskCode(queryText)
   if (!['mine', 'assigned', 'all'].includes(filters.scope)) throw new Error('Invalid task scope filter')
+  const assignedAssignee = filters.scope === 'assigned' && !!filters.assignee
+  if (assignedAssignee && !actorId) throw new Error('Current staff member is required for assignee filtering')
 
   const supabase = createClient()
   const { data, error } = await supabase.rpc('staff_task_board_initial_pages_fast', {
-    p_scope: filters.scope,
+    p_scope: assignedAssignee ? 'all' : filters.scope,
     p_assignee_id: filters.assignee || null,
-    p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+    p_assigned_by: assignedAssignee ? actorId : filters.scope === 'all' ? filters.assignedBy || null : null,
     p_client_id: filters.client || null,
     p_department_id: filters.department || null,
     p_due_date: filters.due || null,

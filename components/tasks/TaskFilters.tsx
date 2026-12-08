@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { TaskFilterToolbar } from '@/components/tasks/TaskFilterToolbar'
-import { TaskFiltersSkeleton, TaskTabsSkeleton } from '@/components/tasks/TaskPageSkeleton'
 import { useTaskSearch } from '@/components/tasks/TaskSearch'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import type { AppRole } from '@/types/database'
@@ -26,7 +25,7 @@ export function TaskFilters({
   const pathname = usePathname()
   const params = useSearchParams()
   const taskSearch = useTaskSearch()
-  const { changeScope, changeFilters, prefetchScope, changeView, prefetchView, scope: activeScope, filters } = taskSearch
+  const { changeScope, changeFilters, changeView, scope: activeScope, filters } = taskSearch
   const [searchInput, setSearchInput] = useState('')
   const [clientImageUrls, setClientImageUrls] = useState<Record<string, string>>({})
   const clientOptions = clients.map(client => ({
@@ -82,24 +81,23 @@ export function TaskFilters({
     if (value === activeScope) return
     const next = new URLSearchParams(window.location.search)
     next.delete('q')
-    if (value !== 'all') next.delete('assignee')
+    if (value === 'mine') next.delete('assignee')
     if (value !== 'all') next.delete('assigned_by')
     if (value === defaultScope) next.delete('scope')
     else next.set('scope', value)
     const search = next.toString()
-    // A scope is a filter on this list, not a separate page in browser history.
-    // Next's patched replaceState keeps its router state and URL synchronized.
-    window.history.replaceState(window.history.state, '', search ? `${pathname}?${search}` : pathname)
     changeScope(value, {
       status,
       client,
-      assignee: value === 'all' ? assignee : '',
+      assignee: value !== 'mine' ? assignee : '',
       assignedBy: value === 'all' ? assignedBy : '',
       department,
       due,
       dateBy,
       board: view === 'board',
     })
+    // Update the local scope before notifying the App Router of the URL change.
+    window.history.replaceState(null, '', search ? `${pathname}?${search}` : pathname)
   }
 
   function setView(value: 'board' | 'list') {
@@ -110,17 +108,18 @@ export function TaskFilters({
     if (nextBoard) next.delete('view')
     else next.set('view', 'list')
     const search = next.toString()
-    window.history.replaceState(window.history.state, '', search ? `${pathname}?${search}` : pathname)
     changeView(nextBoard, {
       status,
       client,
-      assignee: activeScope === 'all' ? assignee : '',
+      assignee: activeScope !== 'mine' ? assignee : '',
       assignedBy: activeScope === 'all' ? assignedBy : '',
       department,
       due,
       dateBy,
       board: nextBoard,
     })
+    // Keep the URL and App Router search params in sync with the local view.
+    window.history.replaceState(null, '', search ? `${pathname}?${search}` : pathname)
   }
 
   function clearFilters() {
@@ -135,32 +134,16 @@ export function TaskFilters({
     changeFilters({ status: 'all', client: '', assignee: '', assignedBy: '', department: '', due: '', dateBy: 'due' })
   }
 
-  if (taskSearch.scopeChanging) {
-    return (
-      <div role="status" aria-label="Loading task controls" className="task-filters-toolbar sticky top-0 z-50 mb-4 space-y-3 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 max-sm:mb-2 max-sm:space-y-2 max-sm:rounded-lg max-sm:p-2">
-        <TaskTabsSkeleton />
-        <TaskFiltersSkeleton board={view === 'board'} scope={activeScope} filtered={filtered} />
-      </div>
-    )
-  }
-
   return (
     <TaskFilterToolbar
       scope={activeScope}
       onScopeChange={setScope}
-      onScopePrefetch={value => prefetchScope(value, {
-        status, client, assignee, assignedBy, department, due, dateBy, board: view === 'board',
-      })}
       scopeCounts={taskSearch.scopeCounts}
       scopeLoading={taskSearch.scopeChanging}
       showScope={showScope}
       showAssignedScope
       view={view}
       onViewChange={setView}
-      onViewPrefetch={value => prefetchView(value === 'board', {
-        status, client, assignee: activeScope === 'all' ? assignee : '',
-        assignedBy: activeScope === 'all' ? assignedBy : '', department, due, dateBy, board: value === 'board',
-      })}
       status={status}
       onStatusChange={value => set('status', value === 'all' ? '' : value)}
       clients={clientOptions.map(({ imagePath: _imagePath, ...client }) => client)}

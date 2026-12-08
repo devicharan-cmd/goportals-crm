@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CalendarClock, Globe2, LockKeyhole, X } from 'lucide-react'
 import {
   DndContext, DragOverlay, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors,
-  type DragEndEvent, type DragStartEvent,
+  type DragEndEvent, type DragMoveEvent, type DragStartEvent,
 } from '@dnd-kit/core'
 import { createClient } from '@/lib/supabase/client'
 import { Avatar } from '@/components/ui/primitives'
@@ -24,13 +24,14 @@ type CardProps = {
   assignOptions?: AssigneeOption[]
   hrefBase: string
   scope?: 'mine' | 'assigned' | 'all'
+  dragCursor?: boolean
 }
 
 function BoardDueDate({ date, dueAt, status, completedAt }: { date: TaskSummary['due_date']; dueAt?: TaskSummary['due_at']; status: TaskSummary['status']; completedAt?: string | null }) {
   return <DueDate date={date} dueAt={dueAt} status={status} completedAt={completedAt} className="block whitespace-nowrap text-[11px] font-medium" />
 }
 
-function Card({ task, names, overlay, linked, assignOptions, hrefBase, scope }: CardProps & { overlay?: boolean; linked?: boolean }) {
+function Card({ task, names, overlay, linked, dragCursor, assignOptions, hrefBase, scope }: CardProps & { overlay?: boolean; linked?: boolean }) {
   const assignee = task.assignee_id ? assignOptions?.find(option => option.id === task.assignee_id) : undefined
   const isScheduled = task.is_scheduled || Boolean(task.schedule_id)
   const assigneeName = task.assignee_id ? assignee?.name ?? names[task.assignee_id] ?? '—' : '—'
@@ -81,10 +82,10 @@ function Card({ task, names, overlay, linked, assignOptions, hrefBase, scope }: 
   )
   return (
     <div className={cn('overflow-hidden rounded-lg border bg-white text-left transition-[border-color,box-shadow,transform] duration-200 ease-out',
-      overlay ? 'rotate-1 border-[#2A87AA] [box-shadow:0_10px_30px_-10px_rgb(2_43_59_/_0.25)]' : 'border-slate-200 [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)] hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-[0_6px_14px_rgba(15,23,42,0.12)]',
+      overlay ? 'task-board-card-lift rotate-0 scale-[1.045] cursor-grabbing border-[#D6DAD0] [box-shadow:0_10px_30px_-10px_rgb(2_43_59_/_0.25)]' : 'border-slate-200 [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)] hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-[0_6px_14px_rgba(15,23,42,0.12)]',
       task.is_urgent && !TASK_TERMINAL_STATUSES.includes(task.status) && 'border-l-4 !border-l-red-600')}>
       {linked
-        ? <TaskPrefetchLink href={taskHref} draggable={false} className="block p-2.5 pb-1.5 hover:bg-slate-50/60">{body}</TaskPrefetchLink>
+        ? <TaskPrefetchLink href={taskHref} draggable={false} className={cn('block p-2.5 pb-1.5 hover:bg-slate-50/60', dragCursor && 'cursor-grab active:cursor-grabbing')}>{body}</TaskPrefetchLink>
         : <div className="p-2.5 pb-1.5">{body}</div>}
       <div className="flex min-w-0 flex-col items-start gap-1.5 border-t border-slate-100 px-2.5 py-1.5">
         {task.assignee_id
@@ -114,19 +115,26 @@ function DraggableCard({ task, names, assignOptions, hrefBase, scope, disabled }
   return (
     <div
       ref={setNodeRef}
-      {...attributes}
-      {...listeners}
+      {...(!disabled ? attributes : {})}
+      {...(!disabled ? listeners : {})}
       onClick={event => {
         if (!suppressClickRef.current) return
         event.preventDefault()
         event.stopPropagation()
         suppressClickRef.current = false
       }}
-      className={cn('task-board-card', !disabled && 'touch-none', isDragging && 'opacity-30')}
+      data-task-card-id={task.id}
+      className={cn('task-board-card', !disabled && 'touch-none cursor-grab active:cursor-grabbing', isDragging && 'task-board-card-source-hidden')}
     >
-      <Card task={task} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} linked />
+      <Card task={task} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} linked dragCursor={!disabled} />
     </div>
   )
+}
+
+type TaskDropPreview = { status: TaskStatus; index: number; height: number }
+
+function TaskDropPlaceholder({ height }: { height: number }) {
+  return <div aria-hidden="true" className="task-board-card-placeholder w-full shrink-0" style={{ height }} />
 }
 
 const BOARD_STYLE: Record<TaskStatus, string> = {
@@ -156,7 +164,7 @@ function ColumnHeader({ status, label, totalCount }: { status: TaskStatus; label
   )
 }
 
-function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop, canEditTask }: {
+function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop, canEditTask, activeTaskId, dropPreview }: {
   status: TaskStatus
   tasks: TaskSummary[]
   names: Record<string, string>
@@ -165,15 +173,33 @@ function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop,
   scope?: 'mine' | 'assigned' | 'all'
   canDrop: boolean
   canEditTask: (task: TaskSummary) => boolean
+  activeTaskId: string | null
+  dropPreview: TaskDropPreview | null
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: status, disabled: !canDrop })
+  const { setNodeRef } = useDroppable({ id: status, disabled: !canDrop })
+  const visibleTasks = tasks.filter(task => task.id !== activeTaskId)
+  const previewIndex = dropPreview?.status === status
+    ? Math.min(dropPreview.index, visibleTasks.length)
+    : -1
   return (
     <div className="task-board-column flex min-w-0 flex-1 flex-col px-[11px] pb-2.5 max-sm:px-[9px] max-sm:pb-2 sm:max-lg:px-[9px] sm:max-lg:pb-2">
       <div ref={setNodeRef}
-           className={cn('box-border flex w-full flex-1 flex-col gap-2 pt-2 transition-colors max-sm:gap-1.5 max-sm:pt-1.5', isOver && 'bg-[#EAF5F9]')}>
-        {tasks.length === 0
-          ? <EmptyTaskColumnHint />
-          : tasks.map(t => <DraggableCard key={t.id} task={t} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(t)} />)}
+           data-task-status={status}
+           className="box-border flex w-full flex-1 flex-col gap-2 pt-2 max-sm:gap-1.5 max-sm:pt-1.5">
+        <div className="relative z-10 flex flex-col gap-2 max-sm:gap-1.5">
+          {visibleTasks.length === 0 && previewIndex < 0 && <EmptyTaskColumnHint />}
+          {Array.from({ length: visibleTasks.length + 1 }, (_, index) => (
+            <Fragment key={`task-board-slot-${status}-${index}`}>
+              {index === previewIndex && dropPreview && <TaskDropPlaceholder height={dropPreview.height} />}
+              {index < visibleTasks.length && (
+                <DraggableCard key={visibleTasks[index].id} task={visibleTasks[index]} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(visibleTasks[index])} />
+              )}
+            </Fragment>
+          ))}
+          {activeTaskId && tasks.filter(task => task.id === activeTaskId).map(task => (
+            <DraggableCard key={task.id} task={task} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(task)} />
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -202,6 +228,8 @@ export function TaskBoard({
     statusCounts ?? Object.fromEntries(TASK_STATUS_OPTIONS.map(status => [status.value, initial.filter(task => task.status === status.value).length])) as Record<TaskStatus, number>,
   )
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [dropPreview, setDropPreview] = useState<TaskDropPreview | null>(null)
+  const dragPointerOffsetYRef = useRef(0)
   const [error, setError] = useState('')
   const boardRootRef = useRef<HTMLDivElement | null>(null)
   const boardScrollRef = useRef<HTMLDivElement | null>(null)
@@ -269,6 +297,7 @@ export function TaskBoard({
 
   async function onDragEnd(e: DragEndEvent) {
     setActiveId(null)
+    setDropPreview(null)
     const id = String(e.active.id)
     const to = e.over?.id as TaskStatus | undefined
     const task = tasks.find(t => t.id === id)
@@ -331,6 +360,43 @@ export function TaskBoard({
 
   const active = tasks.find(t => t.id === activeId)
 
+  function onDragStart(event: DragStartEvent) {
+    const task = tasks.find(item => item.id === String(event.active.id))
+    if (!task) return
+    const sourceTasks = tasks.filter(item => item.status === task.status)
+    const index = sourceTasks.findIndex(item => item.id === task.id)
+    const initialRect = event.active.rect.current.initial
+    const height = initialRect?.height ?? 0
+    const activator = event.activatorEvent as MouseEvent | TouchEvent
+    const pointerY = 'touches' in activator ? activator.touches[0]?.clientY : activator.clientY
+    dragPointerOffsetYRef.current = initialRect && typeof pointerY === 'number'
+      ? pointerY - initialRect.top
+      : height / 2
+    setActiveId(task.id)
+    setDropPreview({ status: task.status, index: Math.max(0, index), height })
+  }
+
+  function onDragMove(event: DragMoveEvent) {
+    const status = event.over?.id
+    if (!status || !TASK_STATUS_OPTIONS.some(option => option.value === status)) return
+    const target = boardRootRef.current?.querySelector<HTMLElement>(`[data-task-status="${status}"]`)
+    const activeRect = event.active.rect.current.translated
+    if (!target || !activeRect) return
+
+    const activeTaskId = String(event.active.id)
+    const pointerY = activeRect.top + dragPointerOffsetYRef.current
+    const cards = Array.from(target.querySelectorAll<HTMLElement>('[data-task-card-id]'))
+      .filter(card => card.dataset.taskCardId !== activeTaskId)
+    const index = cards.findIndex(card => pointerY < card.getBoundingClientRect().top + card.getBoundingClientRect().height / 2)
+    const height = event.active.rect.current.initial?.height ?? dropPreview?.height ?? activeRect.height
+    const nextPreview = { status: status as TaskStatus, index: index < 0 ? cards.length : index, height }
+    setDropPreview(previous => previous?.status === nextPreview.status
+      && previous.index === nextPreview.index
+      && previous.height === nextPreview.height
+      ? previous
+      : nextPreview)
+  }
+
   return (
     <div ref={boardRootRef} className={cn('task-board-entrance mb-4', tasks.length === 0 && 'task-board-empty')}>
       {error && (
@@ -347,7 +413,17 @@ export function TaskBoard({
           </button>
         </p>
       )}
-      <DndContext id="task-board" sensors={sensors} onDragStart={(e: DragStartEvent) => setActiveId(String(e.active.id))} onDragEnd={event => void runOnce('drag-update', () => onDragEnd(event))} onDragCancel={() => setActiveId(null)}>
+      <DndContext
+        id="task-board"
+        sensors={sensors}
+        onDragStart={onDragStart}
+        onDragMove={onDragMove}
+        onDragEnd={event => void runOnce('drag-update', () => onDragEnd(event))}
+        onDragCancel={() => {
+          setActiveId(null)
+          setDropPreview(null)
+        }}
+      >
         <div ref={stickyHeaderRef} className="sticky z-40" style={{ top: 'var(--task-board-sticky-top, 0px)' }}>
           <div className="overflow-hidden bg-[var(--crm-app-bg)]">
             <div ref={stickyHeaderTrackRef} className="grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 will-change-transform max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 2xl:auto-cols-[minmax(240px,1fr)]">
@@ -385,11 +461,15 @@ export function TaskBoard({
               scope={scope}
               canDrop={!readOnly}
               canEditTask={canEditTask}
+              activeTaskId={activeId}
+              dropPreview={dropPreview}
               tasks={tasks.filter(task => task.status === status.value)}
             />
           ))}
         </div>
-        <DragOverlay>{active && <Card task={active} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} overlay />}</DragOverlay>
+        <DragOverlay dropAnimation={{ duration: 550, easing: 'cubic-bezier(.34,1.56,.64,1)' }}>
+          {active && <Card task={active} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} overlay />}
+        </DragOverlay>
       </DndContext>
     </div>
   )

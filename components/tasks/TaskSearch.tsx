@@ -174,6 +174,10 @@ export function TaskSearchProvider({
   const keepResultsForScopeChange = useRef(false)
   const scopeCache = useRef(new Map<string, TaskSearchSnapshot>())
   const scopeRequests = useRef(new Map<string, Promise<TaskSearchResult>>())
+  const activeScopeRef = useRef(activeScope)
+  const activeBoardRef = useRef(activeBoard)
+  const currentFiltersRef = useRef(currentFilters)
+  const lastReconciledUrlQuery = useRef(urlQuery)
   const previousServerMineCount = useRef(initialScopeCounts.mine)
   const { all: initialAllCount, assigned: initialAssignedCount, mine: initialMineCount } = initialScopeCounts
 
@@ -277,9 +281,10 @@ export function TaskSearchProvider({
     setSearching(true)
     const keepPreviousResults = keepResultsForScopeChange.current
     keepResultsForScopeChange.current = false
-    // Keep the current board in place while a different scope is fetched.
-    // Other searches still clear the results and show their loading skeleton.
-    setScopeChanging(!keepPreviousResults)
+    // Show the shared loading state for the full request. Uncached tab changes
+    // clear their old rows in changeScope, so hiding the skeleton here made
+    // that cleared board look like a real empty result until the RPC returned.
+    setScopeChanging(true)
     if (!keepPreviousResults) {
       setTasks([])
       setHasMoreTasks(false)
@@ -292,13 +297,13 @@ export function TaskSearchProvider({
     let search = scopeRequests.current.get(cacheKey)
     if (!search) {
       search = (activeBoard
-        ? searchTaskBoardClient(query, { ...filters, scope: activeScope }).catch(error => {
+        ? searchTaskBoardClient(query, { ...filters, scope: activeScope }, editableTaskActorId).catch(error => {
             if (isMissingTaskRpc(error, 'staff_task_board_initial_pages_fast')) {
               return searchTaskBoard(query, { ...filters, scope: activeScope })
             }
             throw error
           })
-        : searchTasksClient(query, { ...filters, scope: activeScope }).catch(error => {
+        : searchTasksClient(query, { ...filters, scope: activeScope }, null, editableTaskActorId).catch(error => {
             if (isMissingTaskRpc(error, 'staff_task_list_page')) {
               return searchTasks(query, { ...filters, scope: activeScope })
             }
@@ -359,7 +364,7 @@ export function TaskSearchProvider({
       active = false
       if (taskRequestId.current === requestId) taskRequestId.current += 1
     }
-  }, [activeBoard, activeScope, assignee, assignedBy, board, client, currentFilters, dateBy, department, due, initialBoardState, initialHasMoreTasks, initialNames, initialTaskAssigners, initialTaskCursor, initialTasks, query, scope, scopeFilterOverrides, status])
+  }, [activeBoard, activeScope, assignee, assignedBy, board, client, currentFilters, dateBy, department, due, editableTaskActorId, initialBoardState, initialHasMoreTasks, initialNames, initialTaskAssigners, initialTaskCursor, initialTasks, query, scope, scopeFilterOverrides, status])
 
   const handleSearch = useCallback((value: string) => setQuery(value), [])
   const changeFilters = useCallback((nextFilters: Omit<TaskSearchFilters, 'scope' | 'board'>) => {
@@ -382,7 +387,7 @@ export function TaskSearchProvider({
     setActiveScope(nextScope)
     setScopeFilterOverrides(nextFilters)
     keepResultsForScopeChange.current = !cached
-    setScopeChanging(false)
+    setScopeChanging(!cached)
     if (cached) {
       setTasks(cached.tasks)
       setNames(cached.names)
@@ -408,11 +413,11 @@ export function TaskSearchProvider({
     if (scopeCache.current.has(cacheKey) || scopeRequests.current.has(cacheKey)) return
     const nextFilters = { ...filters, scope: nextScope }
     const search = (filters.board
-      ? searchTaskBoardClient(query, nextFilters).catch(error => {
+      ? searchTaskBoardClient(query, nextFilters, editableTaskActorId).catch(error => {
           if (isMissingTaskRpc(error, 'staff_task_board_initial_pages_fast')) return searchTaskBoard(query, nextFilters)
           throw error
         })
-      : searchTasksClient(query, nextFilters).catch(error => {
+      : searchTasksClient(query, nextFilters, null, editableTaskActorId).catch(error => {
           if (isMissingTaskRpc(error, 'staff_task_list_page')) return searchTasks(query, nextFilters)
           throw error
         })) as Promise<TaskSearchResult>
@@ -443,7 +448,7 @@ export function TaskSearchProvider({
     }).catch(() => {}).finally(() => {
       if (scopeRequests.current.get(cacheKey) === search) scopeRequests.current.delete(cacheKey)
     })
-  }, [activeBoard, activeScope, initialNames, initialTaskAssigners, query])
+  }, [activeBoard, activeScope, editableTaskActorId, initialNames, initialTaskAssigners, query])
   const prefetchScope = useCallback((nextScope: 'mine' | 'assigned' | 'all', filters: Omit<TaskSearchFilters, 'scope'>) => {
     prefetch(nextScope, { ...filters, board: activeBoard })
   }, [activeBoard, prefetch])
@@ -485,19 +490,38 @@ export function TaskSearchProvider({
   // App Router can restore this provider from its cache when leaving a task.
   // Reconcile both the selected tab and its rows with the actual history URL.
   useEffect(() => {
+    activeScopeRef.current = activeScope
+    activeBoardRef.current = activeBoard
+    currentFiltersRef.current = currentFilters
+  }, [activeScope, activeBoard, currentFilters])
+
+  useEffect(() => {
+    if (lastReconciledUrlQuery.current === urlQuery) return
+    lastReconciledUrlQuery.current = urlQuery
     const params = new URLSearchParams(urlQuery)
     const nextScope = params.get('scope') === 'assigned' ? 'assigned' : params.get('scope') === 'all' ? 'all' : 'mine'
     const nextBoard = params.get('view') !== 'list'
-    if (nextScope === activeScope && nextBoard === activeBoard) return
     const nextFilters = {
       status: params.get('status') ?? 'all',
       client: params.get('client') ?? '',
-      assignee: nextScope === 'all' ? params.get('assignee') ?? '' : '',
+      assignee: nextScope !== 'mine' ? params.get('assignee') ?? '' : '',
       assignedBy: nextScope === 'all' ? params.get('assigned_by') ?? '' : '',
       department: params.get('dept') ?? '',
       due: params.get('due') ?? '',
       dateBy: params.get('date_by') === 'assigned' ? 'assigned' as const : params.get('date_by') === 'completed' ? 'completed' as const : 'due' as const,
     }
+    const current = currentFiltersRef.current
+    if (
+      nextScope === activeScopeRef.current
+      && nextBoard === activeBoardRef.current
+      && nextFilters.status === current.status
+      && nextFilters.client === current.client
+      && nextFilters.assignee === current.assignee
+      && nextFilters.assignedBy === current.assignedBy
+      && nextFilters.department === current.department
+      && nextFilters.due === current.due
+      && nextFilters.dateBy === current.dateBy
+    ) return
     setActiveScope(nextScope)
     setActiveBoard(nextBoard)
     setCurrentFilters(nextFilters)

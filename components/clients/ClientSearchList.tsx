@@ -202,6 +202,7 @@ export function ClientStatusFilter({ status }: { status: ClientStatus }) {
   return (
     <form onSubmit={applyFilter} className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
       <SearchableSelect
+        filterDropdown
         value={selectedStatus}
         onChange={event => setSelectedStatus(event.target.value as ClientStatus)}
         className="form-field h-9 w-auto min-w-0 flex-1 py-1.5 sm:w-56 sm:flex-none"

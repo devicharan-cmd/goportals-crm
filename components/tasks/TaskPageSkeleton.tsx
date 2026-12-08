@@ -42,9 +42,9 @@ function TaskSearchSkeleton() {
   )
 }
 
-function TaskFilterControlSkeleton({ width }: { width: string }) {
+function TaskFilterControlSkeleton({ width, className = '' }: { width: string; className?: string }) {
   return (
-    <div aria-hidden="true" className={`flex h-9 shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 max-sm:h-8 ${width}`}>
+    <div aria-hidden="true" className={`flex h-9 shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 max-sm:h-8 ${width} ${className}`}>
       <Placeholder className="h-3 w-16 max-w-[calc(100%-1.5rem)]" />
       <Placeholder className="ml-auto h-3 w-3 shrink-0 rounded-sm" />
     </div>
@@ -72,7 +72,7 @@ export function TaskFiltersSkeleton({
         )}
         {!board && <TaskFilterControlSkeleton width="w-28" />}
         <TaskFilterControlSkeleton width="w-28" />
-        {scope === 'all' && <TaskFilterControlSkeleton width="w-32" />}
+        {scope !== 'mine' && <TaskFilterControlSkeleton className="task-assignee-filter-skeleton" width="w-32" />}
         {scope === 'all' && <TaskFilterControlSkeleton width="w-32" />}
         <TaskFilterControlSkeleton width="w-32" />
         <TaskFilterControlSkeleton width="w-24" />

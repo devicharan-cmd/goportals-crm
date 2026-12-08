@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { CircleCheck, Layers3, UsersRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
@@ -26,6 +27,7 @@ function isTicketStatus(value: string | null | undefined): value is StaffTicketS
 }
 
 export function StaffTicketTabs({ activeStatus, initialCounts, clientId = '', pocId = '' }: { activeStatus: StaffTicketStatus; initialCounts?: Counts; clientId?: string; pocId?: string }) {
+  const router = useRouter()
   const [counts, setCounts] = useState<Counts | null>(initialCounts ?? null)
   const pendingDeltas = useRef<Partial<Counts>>({})
   const countsLoaded = useRef(Boolean(initialCounts))
@@ -143,6 +145,18 @@ export function StaffTicketTabs({ activeStatus, initialCounts, clientId = '', po
           return `/tickets${params.size ? `?${params}` : ''}`
         })()}
           prefetch={false}
+          onMouseEnter={event => {
+            if (event.buttons === 0 && activeStatus !== tab.key) {
+              const target = event.currentTarget.href
+              router.prefetch(`${new URL(target).pathname}${new URL(target).search}`)
+            }
+          }}
+          onFocus={event => {
+            if (activeStatus !== tab.key) {
+              const target = new URL(event.currentTarget.href)
+              router.prefetch(`${target.pathname}${target.search}`)
+            }
+          }}
           onClick={event => {
             if (activeStatus === tab.key || pendingTabRef.current === tab.key) {
               event.preventDefault()

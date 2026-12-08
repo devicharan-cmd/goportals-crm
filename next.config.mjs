@@ -1,20 +1,19 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Keep `next build` from deleting files used by a running dev server.
+  distDir: process.env.GP_NEXT_DIST_DIR || (process.env.NODE_ENV === 'development' ? '.next-dev' : '.next'),
   devIndicators: false,
   experimental: {
     // Keep large icon/date packages out of route bundles when only a few
     // exports are used. This changes bundling only, not runtime behavior.
     optimizePackageImports: ['lucide-react', 'react-icons', 'date-fns'],
   },
-  webpack(config, { dev }) {
-    if (dev) {
-      // Avoid serializing large generated module strings into Webpack's
-      // filesystem cache. Memory caching keeps fast incremental rebuilds
-      // without the PackFileCacheStrategy warnings.
-      config.cache = {
-        type: 'memory',
-        maxGenerations: 10,
-      }
+  webpack(config) {
+    // Generated CSS and framework modules contain large strings. Keep their
+    // cache in memory instead of serializing those strings into pack files.
+    config.cache = {
+      type: 'memory',
+      maxGenerations: 10,
     }
     return config
   },

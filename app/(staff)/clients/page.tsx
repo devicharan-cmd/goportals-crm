@@ -21,7 +21,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
   // Start the role guard and the RLS-protected client read together. The
   // database still enforces access; this removes the avoidable auth->data
   // round-trip from the initial page request.
-  const mePromise = requireRole(['super_admin', 'manager', 'team_lead'])
+  const mePromise = requireRole(['super_admin', 'manager', 'team_lead', 'employee'])
   const supabase = await createClient()
 
   const status = searchParams.status === 'active' || searchParams.status === 'pending'

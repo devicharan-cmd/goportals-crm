@@ -53,14 +53,16 @@ The current role union is `super_admin`, `manager`, `team_lead`, `employee`, and
 ### Team Lead
 
 - Accesses Dashboard, Tickets, Tasks, Urgent pool, Clients, Team, Settings, Notifications, and the Users & invites navigation entry.
+- In Clients, has the same read-only access as Employees: only clients linked to their handling/POC reporting scope or visible tasks. Cannot create, edit, approve, change status, invite, manage client teams/POCs, or delete clients.
 - Team views use the direct/nested `profiles.reporting_to` hierarchy. Department membership is used for department/client relationships, not as a replacement for reporting hierarchy in team views.
 - Can review and manage work within the database-defined visibility and assignment scope.
 - The current middleware blocks `/admin/*` for non-Super Admin/non-Manager roles; therefore the Users & invites entry and the page-level Team Lead guard are currently inconsistent and must be reconciled before relying on that route.
 
 ### Employee
 
-- Accesses Dashboard, Tasks, Urgent pool, Settings, Notifications, and profile/account surfaces.
-- Does not access Team, Clients, Reports, or administrative modules through the current navigation/guards.
+- Accesses Dashboard, Tasks, Urgent pool, Clients, Settings, Notifications, and profile/account surfaces.
+- In Clients, has the same read-only access as Team Leads: only clients linked to their handling/POC reporting scope or visible tasks. Cannot create, edit, approve, change status, invite, manage client teams/POCs, or delete clients.
+- Does not access Team, Reports, or administrative modules through the current navigation/guards.
 - Sees work allowed by RLS, primarily assigned work and permitted urgent work.
 - Has the staff Tickets tab and can open ticket details allowed by ticket RLS. For client-raised tickets, current handling-team members and client POCs can see the ticket, as can each member's reporting ancestors. Other employees in those reporting branches do not inherit access. Task assignment alone does not grant access to the linked ticket.
 - The task form includes Client and Ticket selectors for staff. The client selector contains only client rows returned by RLS; the ticket selector loads only ticket rows the signed-in employee is allowed to read, and shows the ticket code, subject, category, description, and entered non-password request details for those returned rows. This selector is not a general ticket list.
@@ -102,7 +104,7 @@ Staff navigation is defined in `components/layout/AppShell.tsx`; page guards and
 | Tickets | yes | yes | yes | no staff ticket tab | portal tickets |
 | Tasks | yes | yes | yes | yes | portal tasks |
 | Urgent pool | yes | yes | yes | yes | no |
-| Clients | yes | yes | yes | no | own company only |
+| Clients | yes | yes | scoped read-only | scoped read-only | own company only |
 | Team | yes | yes | yes | no | no |
 | Reports | yes | yes | no | no | no |
 | Settings | yes | yes | yes | yes | portal profile |

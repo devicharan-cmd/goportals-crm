@@ -69,7 +69,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
           <ClientSearchField />
           <ClientStatusFilter status={status} />
           {/* Outside the search form: the modal has its own form inside. */}
-          {me.role === 'super_admin' && <ClientFormModal canEditInternal />}
+          {['super_admin', 'manager'].includes(me.role) && <ClientFormModal canEditInternal />}
         </div>
 
         <Card className="client-empty-card overflow-hidden">

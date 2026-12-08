@@ -28,7 +28,7 @@ GoPortals is an internal CRM for an e-commerce agency plus a client portal. Clie
 3. `profiles.role` and `profiles.status` determine application access; user metadata is never an authorization source.
 4. Staff pages require an active staff profile. Clients are routed to `/portal` or the onboarding/pending/blocked gates.
 5. Invited staff remain unavailable until invite setup/password completion is recorded by the database workflow.
-6. Client onboarding saves the client company and agreement acceptance. Client approval is a Super Admin action.
+6. Client onboarding saves the client company and agreement acceptance. Client approval is a Super Admin or Manager action.
 7. Suspended or rejected accounts are routed to `/blocked`.
 
 ## Roles and effective module access
@@ -46,6 +46,7 @@ The current role union is `super_admin`, `manager`, `team_lead`, `employee`, and
 
 - Accesses Dashboard, Tickets, Tasks, Urgent pool, Clients, Team, Reports, Settings, Notifications, and Users & invites.
 - Does not access Super Admin-only Approvals, Platforms & services, or Agreement administration.
+- Has the same operational access as a Super Admin inside the Clients module: create, view, edit client records and commercial details, manage handling teams and POCs, invite portal users, approve/reject, change client status, and delete clients without an attached portal owner. This does not grant Super Admin access to other modules.
 - Has broad company task/ticket/client visibility as defined by the current RLS policies, plus reporting-hierarchy rules where specifically applied.
 - Can manage work and assign within the database-defined staff scope; database guards remain authoritative.
 

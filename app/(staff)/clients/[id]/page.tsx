@@ -22,7 +22,7 @@ import type { Client, ClientInternal, TaskSummary } from '@/types/database'
 
 export default async function ClientDetailPage(props: { params: Promise<{ id: string }> }) {
   const params = await props.params
-  const me = await requireRole(['super_admin', 'manager', 'team_lead'])
+  const me = await requireRole(['super_admin', 'manager', 'team_lead', 'employee'])
   const supabase = await createClient()
   const id = params.id
 

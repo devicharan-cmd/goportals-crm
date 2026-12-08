@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Keep `next build` from deleting files used by a running dev server.
+  distDir: process.env.GP_NEXT_DIST_DIR || (process.env.NODE_ENV === 'development' ? '.next-dev' : '.next'),
   devIndicators: false,
   experimental: {
     // Keep large icon/date packages out of route bundles when only a few

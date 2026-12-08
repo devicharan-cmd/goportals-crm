@@ -49,6 +49,7 @@ export function SearchableSelect({
   options: richOptions,
   dropdownMinWidth,
   dropdownWidth,
+  dropdownAlign = 'left',
   dropdownMaxHeight = 320,
   dropdownHeading,
   dropdownHeadingClassName,
@@ -60,6 +61,7 @@ export function SearchableSelect({
   onOpen,
   compactOptions = false,
   denseOptions = false,
+  filterDropdown = false,
   optionTextClassName,
   optionListClassName,
   searchInputClassName,
@@ -86,6 +88,8 @@ export function SearchableSelect({
   dropdownMinWidth?: number
   /** Optional fixed menu width; useful when the control itself is wider than its options. */
   dropdownWidth?: number
+  /** Align the opened menu with the left or right edge of its control. */
+  dropdownAlign?: 'left' | 'right'
   dropdownMaxHeight?: number
   dropdownHeading?: string
   dropdownHeadingClassName?: string
@@ -97,6 +101,8 @@ export function SearchableSelect({
   onOpen?: () => void
   compactOptions?: boolean
   denseOptions?: boolean
+  /** Match the shared filter-menu surface without changing selected option styling. */
+  filterDropdown?: boolean
   optionTextClassName?: string
   optionListClassName?: string
   searchInputClassName?: string
@@ -168,7 +174,8 @@ export function SearchableSelect({
       const boundsBottom = Math.min(window.innerHeight - 8, dialogRect?.bottom ?? window.innerHeight) - 8
       const preferredWidth = dropdownWidth ?? Math.max(buttonRect.width, dropdownMinWidth ?? 0)
       const width = Math.min(preferredWidth, window.innerWidth - 16)
-      const left = Math.min(Math.max(buttonRect.left, 8), window.innerWidth - width - 8)
+      const preferredLeft = dropdownAlign === 'right' ? buttonRect.right - width : buttonRect.left
+      const left = Math.min(Math.max(preferredLeft, 8), window.innerWidth - width - 8)
       const availableBelow = Math.max(0, boundsBottom - buttonRect.bottom - 8)
       const availableAbove = Math.max(0, buttonRect.top - boundsTop - 8)
       const openBelow = availableBelow >= availableAbove
@@ -187,7 +194,7 @@ export function SearchableSelect({
       window.removeEventListener('resize', schedulePosition)
       window.removeEventListener('scroll', schedulePosition, true)
     }
-  }, [dropdownMaxHeight, dropdownMinWidth, dropdownWidth, open, searchable])
+  }, [dropdownAlign, dropdownMaxHeight, dropdownMinWidth, dropdownWidth, open, searchable])
 
   useLayoutEffect(() => {
     if (!open || !position || position.openBelow) return
@@ -294,7 +301,7 @@ export function SearchableSelect({
           ref={dropdownRef}
           popover="manual"
           data-closing={closing || undefined}
-          className="filter-dropdown-panel fixed z-[1200] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-xl"
+          className={cn('filter-dropdown-panel fixed z-[1200] flex flex-col overflow-hidden rounded-xl border border-slate-200 p-2 shadow-xl', filterDropdown ? 'bg-[var(--crm-surface)]' : 'bg-white')}
           style={{ left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight }}
         >
           {dropdownHeading && (
@@ -332,8 +339,12 @@ export function SearchableSelect({
                   disabled={option.disabled}
                   onClick={() => choose(option.value)}
                   className={cn(
-                    cn('flex w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50', optionTextClassName, compactOptions || denseOptions ? 'py-1' : 'py-2'),
-                    active ? cn('font-medium', selectedOptionClassName ?? 'bg-[#EAF4F8] text-[#034C68]') : 'text-slate-700 hover:bg-slate-50',
+                    cn('flex w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50', filterDropdown && 'cursor-pointer disabled:cursor-not-allowed', optionTextClassName, compactOptions || denseOptions ? 'py-1' : 'py-2'),
+                    active
+                      ? cn(filterDropdown ? 'font-normal' : 'font-medium', selectedOptionClassName ?? 'bg-[#EAF4F8] text-[#034C68]')
+                      : filterDropdown
+                        ? 'bg-[var(--crm-surface)] text-[var(--crm-ink)] hover:bg-[var(--crm-panel)]'
+                        : 'text-slate-700 hover:bg-slate-50',
                   )}
                 >
                   <span className="min-w-0 flex-1 text-left whitespace-nowrap">{option.content ?? <span className="block whitespace-nowrap">{option.label}</span>}</span>

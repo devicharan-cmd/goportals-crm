@@ -5,6 +5,8 @@ node_modules/
 
 # Next.js build output
 .next/
+.next-dev/
+.next-playwright-*/
 out/
 
 # environment files — NEVER commit these

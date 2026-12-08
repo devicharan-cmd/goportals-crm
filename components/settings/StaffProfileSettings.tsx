@@ -18,6 +18,7 @@ import { ProfileImageControl } from '@/components/shared/ProfileImageControl'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { TimezoneSelect } from '@/components/shared/TimezoneSelect'
 import { validateMobilePhone, isValidTimeZone } from '@/lib/contact'
+import { formatMobilePhoneForDisplay } from '@/lib/phone-display'
 import { showSuccessToast } from '@/lib/ui-toast'
 import type { AccountStatus, AppRole, Department, Profile, StaffRole } from '@/types/database'
 import { useSingleFlight } from '@/components/shared/useSingleFlight'
@@ -706,7 +707,7 @@ export function StaffProfileSettings({
                       </a>
                       {phone.trim() ? (
                         <a href={`tel:${phone.trim().replace(/[^+\d]/g, '')}`} className="inline-flex max-w-full items-center gap-1.5 break-all rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-600 transition-colors hover:border-[#63A9C4] hover:text-[#034C68]">
-                          <Phone className="h-3.5 w-3.5 flex-shrink-0" /> {phone}
+                          <Phone className="h-3.5 w-3.5 flex-shrink-0" /> {formatMobilePhoneForDisplay(phone)}
                         </a>
                       ) : (
                         <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-600">
@@ -804,7 +805,7 @@ export function StaffProfileSettings({
                     />
                   ) : (
                     <div className="flex h-[42px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-700">
-                      {phone || '—'}
+                      {formatMobilePhoneForDisplay(phone)}
                     </div>
                   )}
                   {phoneError && (

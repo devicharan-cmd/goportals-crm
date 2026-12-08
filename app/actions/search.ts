@@ -90,12 +90,14 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
   const taskStatus = TASK_STATUS_OPTIONS.find(option => option.value === filters.status)?.value
   if (!['mine', 'assigned', 'all'].includes(filters.scope)) throw new Error('Invalid task scope filter')
   if (!['active', 'all'].includes(filters.status) && !taskStatus) throw new Error('Invalid task status filter')
+  const assignedAssignee = filters.scope === 'assigned' && !!filters.assignee
+  const assigningActorId = assignedAssignee ? (await requireStaff()).id : null
 
   const fastPageResult = await supabase.rpc('staff_task_list_page', {
-    p_scope: filters.scope,
+    p_scope: assignedAssignee ? 'all' : filters.scope,
     p_status: filters.status,
     p_assignee_id: filters.assignee || null,
-    p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+    p_assigned_by: assigningActorId ?? (filters.scope === 'all' ? filters.assignedBy || null : null),
     p_client_id: filters.client || null,
     p_department_id: filters.department || null,
     p_due_date: filters.due || null,
@@ -146,6 +148,7 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
   if (filters.scope === 'mine' && !isExactTaskSearch) query = query.eq('assignee_id', me.id)
   else if (filters.scope === 'assigned') {
     query = query.eq('assigned_by', me.id)
+    if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
   } else if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
 
   if (!filters.board && !isExactTaskSearch) {
@@ -237,11 +240,12 @@ export async function searchTaskBoard(
     && Object.keys(cursors).length === 0
     && statuses.length === TASK_STATUS_OPTIONS.length
     && TASK_STATUS_OPTIONS.every(option => statuses.includes(option.value))
-  const me = useCombinedInitialPages ? null : await requireStaff()
+  const assignedAssignee = filters.scope === 'assigned' && !!filters.assignee
+  const me = useCombinedInitialPages && !assignedAssignee ? null : await requireStaff()
   const initialPageArgs = {
-    p_scope: filters.scope,
+    p_scope: assignedAssignee ? 'all' : filters.scope,
     p_assignee_id: filters.assignee || null,
-    p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+    p_assigned_by: assignedAssignee ? me!.id : filters.scope === 'all' ? filters.assignedBy || null : null,
     p_client_id: filters.client || null,
     p_department_id: filters.department || null,
     p_due_date: filters.due || null,
@@ -301,8 +305,10 @@ export async function searchTaskBoard(
       if (cursor) query = query.or(taskCursorFilter(cursor))
 
       if (filters.scope === 'mine' && !isExactTaskSearch) query = query.eq('assignee_id', me!.id)
-      else if (filters.scope === 'assigned') query = query.eq('assigned_by', me!.id)
-      else if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
+      else if (filters.scope === 'assigned') {
+        query = query.eq('assigned_by', me!.id)
+        if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
+      } else if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
 
       if (filters.client) query = query.eq('client_id', filters.client)
       if (filters.scope === 'all' && filters.assignedBy) query = query.eq('assigned_by', filters.assignedBy)
@@ -341,9 +347,9 @@ export async function searchTaskBoard(
     }))
   const statusCountsPromise = includeCounts && !useCombinedInitialPages
     ? supabase.rpc('staff_task_board_status_counts', {
-      p_scope: filters.scope,
+      p_scope: initialPageArgs.p_scope,
       p_assignee_id: filters.assignee || null,
-      p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+      p_assigned_by: initialPageArgs.p_assigned_by,
       p_client_id: filters.client || null,
       p_department_id: filters.department || null,
       p_due_date: filters.due || null,
@@ -358,9 +364,9 @@ export async function searchTaskBoard(
   const combinedPagesIncludeCounts = useCombinedInitialPages && pages.every(page => page.taskCount !== undefined)
   const statusCountsResult = includeCounts && useCombinedInitialPages && !combinedPagesIncludeCounts
     ? await supabase.rpc('staff_task_board_status_counts', {
-      p_scope: filters.scope,
+      p_scope: initialPageArgs.p_scope,
       p_assignee_id: filters.assignee || null,
-      p_assigned_by: filters.scope === 'all' ? filters.assignedBy || null : null,
+      p_assigned_by: initialPageArgs.p_assigned_by,
       p_client_id: filters.client || null,
       p_department_id: filters.department || null,
       p_due_date: filters.due || null,

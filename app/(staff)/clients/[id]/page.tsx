@@ -58,14 +58,12 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
   const internal = internalData as ClientInternal | null
   const names = nameMap(lookups.people)
 
-  // Only Super Admins and Managers reach this page (requireRole above). Both get full
-  // edit rights; deleting a client, approving one and changing an account's
-  // status are super-admin-only — everything else uses isManager.
-  const isManager = ['super_admin', 'manager'].includes(me.role)
-  const isSuperAdmin = me.role === 'super_admin'
+  // Only Super Admins and Managers reach this page. Both manage client records;
+  // the database keeps account status and approval changes behind dedicated RPCs.
+  const canManageClient = ['super_admin', 'manager'].includes(me.role)
   const teamRows = (team ?? []) as ClientTeamRow[]
   const pocRows = (pocs ?? []) as ClientPocRow[]
-  const canEdit = isSuperAdmin
+  const canEdit = canManageClient
   const openTasks = allTasks.filter(t => !TASK_TERMINAL_STATUSES.includes(t.status))
   const doneTasks = allTasks.filter(t => TASK_TERMINAL_STATUSES.includes(t.status))
   const accepted = (acceptances ?? []) as unknown as { accepted_at: string; agreement: { version: string } | null }[]
@@ -109,11 +107,11 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {isSuperAdmin && client.status === 'pending' && (
+            {canManageClient && client.status === 'pending' && (
               <ApprovalActions clientId={client.id} hasAgreement={accepted.length > 0} />
             )}
-            {isSuperAdmin && client.status !== 'pending' && <ClientStatusSelect clientId={client.id} status={client.status} />}
-            {isManager && !client.owner_id && <InviteLoginButton clientId={client.id} email={client.contact_email} name={client.contact_name} />}
+            {canManageClient && client.status !== 'pending' && <ClientStatusSelect clientId={client.id} status={client.status} />}
+            {canManageClient && !client.owner_id && <InviteLoginButton clientId={client.id} email={client.contact_email} name={client.contact_name} />}
             {canEdit && <ClientFormModal client={client} internal={internal} canEditInternal={!!internal} />}
             <ButtonLink href={`/tasks/new?client_id=${client.id}`} prefetch={false} size="sm"><Plus className="h-3.5 w-3.5" /> Task</ButtonLink>
           </div>
@@ -171,7 +169,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
               pocs={pocRows}
               people={staffWithDepts}
               departments={lookups.departments}
-              editableDepartmentIds={isManager ? lookups.departments.map(d => d.id) : []}
+              editableDepartmentIds={canManageClient ? lookups.departments.map(d => d.id) : []}
             />
           </Card>
 
@@ -193,7 +191,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
                 <dd className="text-right">{accepted.length ? accepted.map(a => `${a.agreement?.version ?? '?'} · ${formatDate(a.accepted_at)}`).join(', ') : <span className="text-amber-700">Not accepted</span>}</dd>
               </div>
             </dl>
-            {isSuperAdmin && (
+            {canManageClient && (
               <div className="border-t border-slate-100 px-5 py-3">
                 <DeleteButton
                   table="clients"

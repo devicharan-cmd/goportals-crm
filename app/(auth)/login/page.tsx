@@ -1,8 +1,8 @@
 'use client'
 
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Alert, Field } from '@/components/ui/primitives'
@@ -12,16 +12,24 @@ import { useSingleFlight } from '@/components/shared/useSingleFlight'
 function LoginForm() {
   const router = useRouter()
   const runOnce = useSingleFlight()
-  const params = useSearchParams()
-  const passwordUpdated = params.get('password-updated') === '1'   // after a reset
-  const passwordSet = params.get('password-set') === '1'            // after accepting an invite
+  const [passwordUpdated, setPasswordUpdated] = useState(false)
+  const [passwordSet, setPasswordSet] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(
-    params.get('error') === 'no_profile' ? 'Your account is not set up yet. Please contact GoPortals.' : '',
-  )
+  const [error, setError] = useState('')
+
+  // Read redirect flags after hydration instead of useSearchParams(), which
+  // would move this page's content behind a client-rendered Suspense boundary.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    setPasswordUpdated(params.get('password-updated') === '1')
+    setPasswordSet(params.get('password-set') === '1')
+    if (params.get('error') === 'no_profile') {
+      setError('Your account is not set up yet. Please contact GoPortals.')
+    }
+  }, [])
 
   // Arriving straight from choosing a password, the browser offers to fill the
   // one just set. Start from an empty box so nobody signs in on a value they
@@ -114,5 +122,5 @@ function LoginForm() {
 }
 
 export default function LoginPage() {
-  return <Suspense><LoginForm /></Suspense>
+  return <LoginForm />
 }

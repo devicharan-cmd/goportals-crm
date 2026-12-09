@@ -76,11 +76,17 @@ export type ClientDirectoryPerson = {
   email: string | null
   avatar_url: string | null
 }
+export type ClientDirectoryPoc = {
+  profile_id: string
+  full_name: string | null
+  avatar_url: string | null
+  job_title: string | null
+}
 export type ClientDirectoryRow = Pick<Client,
   'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
   | 'company_profile_image_path' | 'owner_id' | 'status' | 'signup_source' | 'approved_by'
   | 'approved_at' | 'created_at' | 'updated_at' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
-> & { client_handling_team: ClientDirectoryPerson[] }
+> & { client_handling_team: ClientDirectoryPerson[]; client_pocs: ClientDirectoryPoc[] }
 export type ClientDirectoryPocOption = { id: string; name: string }
 export type ClientDirectoryPageData = {
   clients: ClientDirectoryRow[]

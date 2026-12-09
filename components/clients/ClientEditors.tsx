@@ -341,7 +341,7 @@ export function ClientTeamEditor({
       ) : <p className="mx-5 mb-3 mt-2 flex min-h-12 items-center rounded-lg border border-slate-100 px-3 text-sm text-slate-400">No one assigned yet.</p>}
       <section className="border-t border-slate-100 px-5 py-4">
         <div className="mb-3">
-          <h3 className="text-sm font-semibold text-slate-900">Client points of contact</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Client&apos;s point of contact</h3>
           <p className="mt-0.5 text-xs text-slate-500">Select the GoPortals contacts who will be shown to this client.</p>
         </div>
         <div ref={pocPickerRef} className="relative w-full max-w-md sm:w-[65%]">

@@ -96,10 +96,15 @@ export function OnboardingWizard(props: Props) {
     const key = steps[step].key
     if (key === 'company') {
       if (!company.company_name.trim()) return 'Please enter your company name.'
+      if (!company.contact_name.trim()) return 'Please enter the contact name.'
       const phoneError = validateMobilePhone(company.contact_phone)
       if (phoneError) return phoneError
       if (!isValidTimeZone(company.timezone)) return 'Select a valid timezone.'
       if (!address.address_line.trim()) return 'Please add your business address.'
+      if (!address.city.trim()) return 'Please enter the city.'
+      if (!address.state.trim()) return 'Please enter the state.'
+      if (!address.postal_code.trim()) return 'Please enter the postal code.'
+      if (!address.country.trim()) return 'Please enter the country.'
     }
     if (key === 'platforms' && platformIds.length === 0) return 'Select at least one platform.'
     if (key === 'services' && serviceIds.length + custom.length === 0) return 'Select at least one service, or type one.'
@@ -219,8 +224,8 @@ export function OnboardingWizard(props: Props) {
                   <TimezoneSelect value={company.timezone}
                     onChange={value => setCompany({ ...company, timezone: value })} />
                 </Field>
-                <Field label="Contact person">
-                  <input className="form-field" value={company.contact_name}
+                <Field label="Contact name" required>
+                  <input className="form-field" required value={company.contact_name}
                          onChange={e => setCompany({ ...company, contact_name: e.target.value })} />
                 </Field>
                 <Field label="Contact email">
@@ -230,7 +235,7 @@ export function OnboardingWizard(props: Props) {
               </div>
               <div className="border-t border-slate-100 pt-5">
                 <p className="mb-3 text-sm font-semibold text-slate-800">Business address</p>
-                <AddressPicker value={address} onChange={setAddress} />
+                <AddressPicker value={address} onChange={setAddress} requiredFields />
               </div>
             </div>
           )}

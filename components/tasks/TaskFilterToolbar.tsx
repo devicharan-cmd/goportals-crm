@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { addDays, format, parse, isValid } from 'date-fns'
 import { CalendarDays, Check, ChevronDown, KanbanSquare, List, Send, UserRound, UsersRound, X } from 'lucide-react'
+import { LuBuilding2 as ClientIcon } from 'react-icons/lu'
 import { AssigneeOptionContent } from '@/components/tasks/AssigneeOptionContent'
 import { TaskDateField } from '@/components/tasks/TaskDateField'
 import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
@@ -193,7 +194,7 @@ export function TaskFilterToolbar({
     }
   }, [scope, showAssignedScope, scopeCounts.mine, scopeCounts.assigned, scopeCounts.all])
 
-  const toggle = 'task-filter-toggle inline-flex h-9 items-center rounded-[12px] bg-[var(--crm-panel)] p-1 ring-1 ring-inset ring-[var(--crm-border-soft)] sm:max-lg:h-8 sm:max-lg:p-0.5 max-sm:h-8 max-sm:p-0.5'
+  const toggle = 'task-filter-toggle inline-flex h-9 items-center gap-0.5 rounded-[12px] border border-[#e5e8e0] bg-[var(--crm-panel)] p-[3px]'
   const scopeToggle = 'task-filter-scope-toggle relative inline-flex h-9 gap-px rounded-lg border border-slate-200 bg-white p-0 sm:max-lg:h-8 max-sm:h-8 max-sm:min-w-0 max-sm:flex-1 max-sm:rounded-lg'
   const select = 'task-filter-select h-9 w-full !justify-start rounded-xl px-2.5 pr-2 py-1 !text-xs [&>span]:!flex-none sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-xl max-sm:px-1.5 max-sm:!text-[10px]'
   const selectedOptionClassName = 'bg-[#E9ECE4] text-[var(--crm-ink)]'
@@ -235,7 +236,7 @@ export function TaskFilterToolbar({
       label: (
         <span className="flex min-w-0 items-center gap-1.5">
           <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
-            <UsersRound className="h-4 w-4 text-slate-500" />
+            <ClientIcon className="h-4 w-4 text-slate-500" />
           </span>
           <span>All clients</span>
         </span>
@@ -311,23 +312,24 @@ export function TaskFilterToolbar({
         </div>}
         <div className={toggle}>
           {([
-            { value: 'board', icon: KanbanSquare, label: 'Board view' },
-            { value: 'list', icon: List, label: 'List view' },
+            { value: 'board', icon: KanbanSquare, label: 'Kanban' },
+            { value: 'list', icon: List, label: 'List' },
           ] as const).map(option => (
             <button
               key={option.value}
               type="button"
               onClick={() => onViewChange(option.value)}
-              aria-label={option.label}
-              title={option.label}
+              aria-label={`${option.label} view`}
+              title={`${option.label} view`}
               className={cn(
-                'flex h-7 w-8 items-center justify-center rounded-[9px] border border-transparent transition sm:max-lg:h-7 sm:max-lg:w-7 max-sm:h-7 max-sm:w-7',
+                'flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px]',
                 view === option.value
-                  ? 'border-[var(--crm-border)] bg-[var(--crm-surface)] text-[var(--crm-ink)] shadow-[0_1px_2px_#15201c1a]'
-                  : 'text-[var(--crm-muted)] hover:bg-[var(--crm-ink-09)] hover:text-[var(--crm-ink)]',
+                  ? 'bg-[#fdfdfa] text-[#15201c] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]'
+                  : 'bg-transparent text-[#66726c]',
               )}
             >
-                <option.icon className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" />
+              <option.icon className="h-4 w-4 shrink-0 max-sm:h-3.5 max-sm:w-3.5" />
+              <span className="shrink-0">{option.label}</span>
             </button>
           ))}
         </div>
@@ -373,7 +375,7 @@ export function TaskFilterToolbar({
                 value={status}
                 onChange={event => onStatusChange(event.target.value)}
               >
-                <option value="active">Not done</option>
+                <option value="active">Not completed</option>
                 <option value="all">All statuses</option>
                 {TASK_STATUS_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
               </SearchableSelect>

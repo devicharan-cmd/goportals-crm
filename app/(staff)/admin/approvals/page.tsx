@@ -6,6 +6,7 @@ import { Card, EmptyState } from '@/components/ui/primitives'
 import { Badge } from '@/components/ui/badges'
 import { ApprovalActions } from '@/components/clients/ClientEditors'
 import { formatRelative } from '@/lib/utils'
+import { formatMobilePhoneForDisplay } from '@/lib/phone-display'
 import { MarketplaceAccountLabel } from '@/components/shared/Marketplace'
 import type { Client } from '@/types/database'
 
@@ -43,7 +44,7 @@ export default async function ApprovalsPage() {
         <div className="space-y-5">
           {rows.map(c => {
             const accepted = c.agreement_acceptances.length > 0
-            const contact = [c.contact_name, c.contact_email, c.contact_phone].filter(Boolean)
+            const contact = [c.contact_name, c.contact_email, c.contact_phone ? formatMobilePhoneForDisplay(c.contact_phone) : null].filter(Boolean)
             return (
               <Card key={c.id} className="overflow-hidden p-6 sm:p-7">
                 {/* Header: who is waiting, and the decision — never crowded together */}

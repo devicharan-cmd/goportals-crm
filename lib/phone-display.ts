@@ -1,10 +1,10 @@
-import { parsePhoneNumber } from 'react-phone-number-input'
+import { parsePhoneNumberFromString } from 'libphonenumber-js'
 
 export function getMobilePhoneDisplayParts(value: string | null | undefined): { countryCallingCode: string; nationalNumber: string } | null {
   const phone = value?.trim()
   if (!phone) return null
 
-  const parsed = parsePhoneNumber(phone)
+  const parsed = parsePhoneNumberFromString(phone)
   return parsed ? { countryCallingCode: parsed.countryCallingCode, nationalNumber: parsed.nationalNumber } : null
 }
 

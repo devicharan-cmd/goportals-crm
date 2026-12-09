@@ -18,6 +18,7 @@ import { DeleteButton } from '@/components/shared/DeleteButton'
 import { CompanyAvatar } from '@/components/ui/primitives'
 import { TASK_TERMINAL_STATUSES } from '@/lib/constants'
 import { formatDate, formatINR } from '@/lib/utils'
+import { formatMobilePhoneForDisplay } from '@/lib/phone-display'
 import type { Client, ClientInternal, TaskSummary } from '@/types/database'
 
 export default async function ClientDetailPage(props: { params: Promise<{ id: string }> }) {
@@ -97,7 +98,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-500">
               {client.contact_name && <span>{client.contact_name}</span>}
               {client.contact_email && <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(client.contact_email.trim())}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-[#034C68]"><Mail className="h-3.5 w-3.5" />{client.contact_email}</a>}
-              {client.contact_phone && <a href={`tel:${client.contact_phone}`} className="inline-flex items-center gap-1 hover:text-[#034C68]"><Phone className="h-3.5 w-3.5" />{client.contact_phone}</a>}
+              {client.contact_phone && <a href={`tel:${client.contact_phone}`} title={formatMobilePhoneForDisplay(client.contact_phone)} className="inline-flex items-center gap-1 hover:text-[#034C68]"><Phone className="h-3.5 w-3.5" />{formatMobilePhoneForDisplay(client.contact_phone)}</a>}
               {client.whatsapp_group_link && <a href={client.whatsapp_group_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#5B771A] hover:text-[#465B17]"><MessageCircle className="h-3.5 w-3.5" />WhatsApp group</a>}
               {client.gstin && <span>GSTIN {client.gstin}</span>}
             </div>

@@ -89,6 +89,71 @@
 .filter-dropdown-panel[data-closing='true'] {
   animation: filter-dropdown-exit 200ms ease both;
 }
+
+@keyframes client-star-pop-add {
+  0% { transform: scale(0.4) rotate(-45deg); }
+  72% { transform: scale(1.18) rotate(7deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes client-star-pop-remove {
+  from { transform: scale(0.8); }
+  to { transform: scale(1); }
+}
+@keyframes client-star-ring-expand {
+  from { transform: scale(0.4); opacity: 0.9; }
+  to { transform: scale(1.7); opacity: 0; }
+}
+@keyframes client-star-toast-enter {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes client-star-toast-exit {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(10px); opacity: 0; }
+}
+.client-star-icon { position: relative; z-index: 1; transform-origin: center; }
+.client-star-icon--add { animation: client-star-pop-add 600ms cubic-bezier(.34, 1.56, .64, 1) both; }
+.client-star-icon--remove { animation: client-star-pop-remove 600ms cubic-bezier(.22, 1, .36, 1) both; }
+.client-star-ring {
+  position: absolute;
+  inset: 4px;
+  border: 2px solid #f2b33d;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: client-star-ring-expand 550ms cubic-bezier(.33, 1, .68, 1) both;
+}
+.client-star-toast {
+  position: fixed;
+  z-index: 1400;
+  inset: auto 0 24px;
+  display: flex;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  align-items: center;
+  gap: 14px;
+  margin: 0 auto;
+  border: 0;
+  border-radius: 14px;
+  background: #15201c;
+  padding: 12px 14px 12px 18px;
+  color: #eef3ea;
+  box-shadow: 0 24px 60px -20px #15201c52;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  pointer-events: none;
+}
+.client-star-toast--enter { animation: client-star-toast-enter 360ms cubic-bezier(.22, 1, .36, 1) both; }
+.client-star-toast--exit { animation: client-star-toast-exit 300ms cubic-bezier(.55, .06, .68, .19) both; }
+@media (prefers-reduced-motion: reduce) {
+  .client-star-icon--add,
+  .client-star-icon--remove,
+  .client-star-ring,
+  .client-star-toast--enter,
+  .client-star-toast--exit { animation: none; }
+  .client-star-ring { display: none; }
+}
 .date-filter-dropdown-panel {
   appearance: none;
   outline: none !important;
@@ -1181,6 +1246,19 @@ button[aria-haspopup="listbox"]:focus {
   opacity: 0;
   pointer-events: none;
 }
+.client-route-loading[data-view="cards"] .client-loading-table,
+.client-route-loading[data-view="table"] .client-loading-cards {
+  display: none;
+}
+.app-shell[data-role="team_lead"] .client-route-loading .client-loading-table,
+.app-shell[data-role="employee"] .client-route-loading .client-loading-table {
+  display: none;
+}
+.app-shell[data-role="team_lead"] .client-route-loading .client-loading-cards,
+.app-shell[data-role="employee"] .client-route-loading .client-loading-cards {
+  display: grid;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .task-page-entrance > :first-child {
     animation: dashboard-fade-in 250ms ease-out backwards;
@@ -1221,6 +1299,14 @@ button[aria-haspopup="listbox"]:focus {
   .task-list-entrance > ul > li:nth-child(4) { animation-delay: 210ms; }
   .task-list-entrance tbody > tr:nth-child(5),
   .task-list-entrance > ul > li:nth-child(5) { animation-delay: 280ms; }
+
+  .client-table-entrance tbody > tr {
+    animation: dashboard-fade-rise 450ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .client-table-entrance tbody > tr:nth-child(2) { animation-delay: 45ms; }
+  .client-table-entrance tbody > tr:nth-child(3) { animation-delay: 90ms; }
+  .client-table-entrance tbody > tr:nth-child(4) { animation-delay: 135ms; }
+  .client-table-entrance tbody > tr:nth-child(5) { animation-delay: 180ms; }
 
   .ticket-page-entrance > :first-child {
     animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) backwards;

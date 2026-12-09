@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -14,8 +14,9 @@ import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { errorMessage } from '@/lib/utils'
 import type { BillingType, Client, ClientInternal, Platform, Service } from '@/types/database'
 import { InternationalPhoneField } from '@/components/shared/InternationalPhoneField'
+import { isValidPhoneNumber } from 'react-phone-number-input'
 import { TimezoneSelect } from '@/components/shared/TimezoneSelect'
-import { validateMobilePhone, isValidTimeZone } from '@/lib/contact'
+import { isValidTimeZone } from '@/lib/contact'
 import { useSingleFlight } from '@/components/shared/useSingleFlight'
 
 let draftKeySeq = 0
@@ -23,6 +24,70 @@ const newDraftKey = () => `d${++draftKeySeq}`
 
 type AccountDraft = { key: string; platform_id: string; account_name: string; seller_id: string }
 type ServiceDraft = { key: string; service_id: string; custom_name: string; account_key: string; price: string; billing_type: BillingType }
+type ClientField = 'company_name' | 'contact_name' | 'contact_email' | 'contact_phone' | 'timezone' | 'gstin' | 'whatsapp_group_link' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
+type ClientFieldErrors = Partial<Record<ClientField, string>>
+
+const EMAIL_PATTERN = /^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i
+const PERSON_NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M} .’'-]*$/u
+const COMPANY_NAME_PATTERN = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} &+.,'’()/#-]*$/u
+const LOCATION_PATTERN = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .,'’()/-]*$/u
+const POSTAL_CODE_PATTERN = /^[A-Z0-9](?:[A-Z0-9 -]{0,10}[A-Z0-9])?$/i
+const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i
+
+function validateClientForm(form: {
+  company_name: string; contact_name: string; contact_email: string; contact_phone: string
+  timezone: string; gstin: string; whatsapp_group_link: string; send_invite: boolean
+}, address: AddressValue, isEdit: boolean): ClientFieldErrors {
+  const errors: ClientFieldErrors = {}
+  const companyName = form.company_name.trim()
+  const contactName = form.contact_name.trim()
+  const email = form.contact_email.trim()
+  const phone = form.contact_phone.trim()
+  const addressLine = address.address_line.trim()
+  const city = address.city.trim()
+  const state = address.state.trim()
+  const postalCode = address.postal_code.trim()
+  const country = address.country.trim()
+
+  if (!companyName) errors.company_name = 'Enter the company or brand name.'
+  else if (companyName.length > 160 || !COMPANY_NAME_PATTERN.test(companyName)) errors.company_name = 'Enter a valid company or brand name.'
+
+  if (!contactName) errors.contact_name = 'Enter the contact name.'
+  else if (contactName.length > 100 || !PERSON_NAME_PATTERN.test(contactName)) errors.contact_name = 'Use letters, spaces, apostrophes, periods, or hyphens for the contact name.'
+
+  if (!email && !isEdit && form.send_invite) errors.contact_email = 'Enter an email address to send the portal invite.'
+  else if (email && (email.length > 254 || !EMAIL_PATTERN.test(email))) errors.contact_email = 'Enter a valid email address.'
+
+  if (!phone) errors.contact_phone = 'Enter the mobile number and select its country calling code.'
+  else if (!phone.startsWith('+')) errors.contact_phone = 'Select a country calling code, then enter the mobile number.'
+  else if (!isValidPhoneNumber(phone)) errors.contact_phone = 'Enter a valid mobile number for the selected country code.'
+
+  if (!form.timezone.trim() || !isValidTimeZone(form.timezone)) errors.timezone = 'Select a valid timezone.'
+
+  const gstin = form.gstin.trim()
+  if (gstin && !GSTIN_PATTERN.test(gstin)) errors.gstin = 'Enter a valid 15-character GSTIN.'
+  const whatsappLink = form.whatsapp_group_link.trim()
+  if (whatsappLink) {
+    try {
+      const parsed = new URL(whatsappLink)
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Invalid protocol')
+    } catch {
+      errors.whatsapp_group_link = 'Enter a valid WhatsApp group URL starting with https://.'
+    }
+  }
+
+  if (!addressLine) errors.address_line = 'Enter the company address.'
+  else if (addressLine.length > 200 || !/[\p{L}\p{M}\p{N}]/u.test(addressLine) || !/^[\p{L}\p{M}\p{N} .,#'’()/-]+$/u.test(addressLine)) errors.address_line = 'Enter a valid address line.'
+  if (!city) errors.city = 'Enter the city.'
+  else if (city.length > 80 || !LOCATION_PATTERN.test(city)) errors.city = 'Enter a valid city.'
+  if (!state) errors.state = 'Enter the state or region.'
+  else if (state.length > 80 || !LOCATION_PATTERN.test(state)) errors.state = 'Enter a valid state or region.'
+  if (!postalCode) errors.postal_code = 'Enter the postal code.'
+  else if (postalCode.length > 12 || !POSTAL_CODE_PATTERN.test(postalCode)) errors.postal_code = 'Enter a valid postal code (up to 12 letters, numbers, spaces, or hyphens).'
+  if (!country) errors.country = 'Enter the country.'
+  else if (country.length > 80 || !LOCATION_PATTERN.test(country)) errors.country = 'Enter a valid country.'
+  return errors
+}
 
 /**
  * Create or edit a client as a Super Admin or Manager. Creating also lets the manager decide the
@@ -34,6 +99,7 @@ export function ClientFormModal({
   client, internal, canEditInternal, platforms: initialPlatforms, services: initialServices,
 }: { client?: Client; internal?: ClientInternal | null; canEditInternal: boolean; platforms?: Platform[]; services?: Service[] }) {
   const router = useRouter()
+  const formRef = useRef<HTMLFormElement>(null)
   const runOnce = useSingleFlight()
   const isEdit = !!client
   const [open, setOpen] = useState(false)
@@ -42,8 +108,7 @@ export function ClientFormModal({
   const [loadingOptions, setLoadingOptions] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [phoneError, setPhoneError] = useState('')
-  const [timezoneError, setTimezoneError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<ClientFieldErrors>({})
   const [serviceError, setServiceError] = useState('')
   const [form, setForm] = useState({
     company_name:        client?.company_name ?? '',
@@ -75,8 +140,11 @@ export function ClientFormModal({
   })
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => {
     setForm(f => ({ ...f, [k]: v }))
-    if (k === 'contact_phone') setPhoneError('')
-    if (k === 'timezone') setTimezoneError('')
+    setFieldErrors(current => {
+      const next = { ...current }
+      delete next[k as ClientField]
+      return next
+    })
   }
 
   const addAccount = () => setAccountDrafts(d => [...d, { key: newDraftKey(), platform_id: '', account_name: '', seller_id: '' }])
@@ -128,12 +196,22 @@ export function ClientFormModal({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
-    const nextPhoneError = validateMobilePhone(form.contact_phone) ?? ''
-    const nextTimezoneError = !isValidTimeZone(form.timezone) ? 'Select a valid timezone.' : ''
-    setPhoneError(nextPhoneError)
-    setTimezoneError(nextTimezoneError)
+    const nextFieldErrors = validateClientForm(form, address, isEdit)
+    setFieldErrors(nextFieldErrors)
     setServiceError('')
-    if (nextPhoneError || nextTimezoneError) return
+    const firstInvalid = (['company_name', 'contact_name', 'contact_email', 'contact_phone', 'timezone', 'gstin', 'whatsapp_group_link', 'address_line', 'city', 'state', 'postal_code', 'country'] as const)
+      .find(field => nextFieldErrors[field])
+    if (firstInvalid) {
+      const target = formRef.current?.querySelector<HTMLElement>(`[data-client-field="${firstInvalid}"]`)
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      requestAnimationFrame(() => {
+        const focusTarget = firstInvalid === 'contact_phone'
+          ? target?.querySelector<HTMLElement>(form.contact_phone.trim().startsWith('+') ? 'input[aria-label="Mobile number"]' : 'button[aria-label="Select phone country"]')
+          : target?.matches('input, select, textarea, button') ? target : target?.querySelector<HTMLElement>('input, select, textarea, button')
+        focusTarget?.focus({ preventScroll: true })
+      })
+      return
+    }
 
     if (!isEdit) {
       const seen = new Set<string>()
@@ -253,27 +331,27 @@ export function ClientFormModal({
       <Modal open={open} onClose={() => setOpen(false)} size="lg"
              title={isEdit ? 'Edit client' : 'Add a client'}
              description={isEdit ? undefined : 'Create the brand and (optionally) email its contact a portal invite.'}>
-        <form onSubmit={event => void runOnce('submit', () => handleSubmit(event))} className="space-y-5">
+        <form ref={formRef} noValidate onSubmit={event => void runOnce('submit', () => handleSubmit(event))} className="space-y-5">
           {error && <Alert>{error}</Alert>}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Company / brand name" required className="sm:col-span-2">
-              <input className="form-field" required value={form.company_name} onChange={e => set('company_name', e.target.value)} />
+            <Field label="Company / brand name" required error={fieldErrors.company_name} errorId="client-company-name-error" className="sm:col-span-2">
+              <input data-client-field="company_name" className="form-field" required aria-invalid={!!fieldErrors.company_name || undefined} aria-describedby={fieldErrors.company_name ? 'client-company-name-error' : undefined} value={form.company_name} onChange={e => set('company_name', e.target.value)} />
             </Field>
-            <Field label="Contact name"><input className="form-field" value={form.contact_name} onChange={e => set('contact_name', e.target.value)} /></Field>
-            <Field label="Contact email" required={!isEdit && form.send_invite}>
-              <input className="form-field" type="email" required={!isEdit && form.send_invite} value={form.contact_email} onChange={e => set('contact_email', e.target.value)} />
+            <Field label="Contact name" required error={fieldErrors.contact_name} errorId="client-contact-name-error"><input data-client-field="contact_name" className="form-field" required aria-invalid={!!fieldErrors.contact_name || undefined} aria-describedby={fieldErrors.contact_name ? 'client-contact-name-error' : undefined} value={form.contact_name} onChange={e => set('contact_name', e.target.value)} /></Field>
+            <Field label="Contact email" required={!isEdit && form.send_invite} error={fieldErrors.contact_email} errorId="client-contact-email-error">
+              <input data-client-field="contact_email" className="form-field" type="email" required={!isEdit && form.send_invite} aria-invalid={!!fieldErrors.contact_email || undefined} aria-describedby={fieldErrors.contact_email ? 'client-contact-email-error' : undefined} value={form.contact_email} onChange={e => set('contact_email', e.target.value)} />
             </Field>
-            <Field label="Mobile number" required error={phoneError} errorId="client-mobile-error">
-              <InternationalPhoneField value={form.contact_phone} onChange={value => set('contact_phone', value)} invalid={!!phoneError} ariaDescribedBy={phoneError ? 'client-mobile-error' : undefined} />
+            <Field label="Mobile number" required error={fieldErrors.contact_phone} errorId="client-mobile-error">
+              <div data-client-field="contact_phone"><InternationalPhoneField value={form.contact_phone} onChange={value => { set('contact_phone', value); setFieldErrors(current => ({ ...current, contact_phone: undefined })) }} invalid={!!fieldErrors.contact_phone} ariaDescribedBy={fieldErrors.contact_phone ? 'client-mobile-error' : undefined} /></div>
             </Field>
-            <Field label="Timezone" required error={timezoneError} errorId="client-timezone-error">
-              <TimezoneSelect value={form.timezone} onChange={value => set('timezone', value)} invalid={!!timezoneError} ariaDescribedBy={timezoneError ? 'client-timezone-error' : undefined} />
+            <Field label="Timezone" required error={fieldErrors.timezone} errorId="client-timezone-error">
+              <div data-client-field="timezone"><TimezoneSelect value={form.timezone} onChange={value => set('timezone', value)} invalid={!!fieldErrors.timezone} ariaDescribedBy={fieldErrors.timezone ? 'client-timezone-error' : undefined} /></div>
             </Field>
-            <Field label="GSTIN"><input className="form-field uppercase" value={form.gstin} onChange={e => set('gstin', e.target.value)} /></Field>
-            <Field label="WhatsApp group link"><input className="form-field" value={form.whatsapp_group_link} onChange={e => set('whatsapp_group_link', e.target.value)} /></Field>
+            <Field label="GSTIN" error={fieldErrors.gstin} errorId="client-gstin-error"><input data-client-field="gstin" className="form-field uppercase" aria-invalid={!!fieldErrors.gstin || undefined} aria-describedby={fieldErrors.gstin ? 'client-gstin-error' : undefined} value={form.gstin} onChange={e => set('gstin', e.target.value)} /></Field>
+            <Field label="WhatsApp group link" error={fieldErrors.whatsapp_group_link} errorId="client-whatsapp-error"><input data-client-field="whatsapp_group_link" className="form-field" aria-invalid={!!fieldErrors.whatsapp_group_link || undefined} aria-describedby={fieldErrors.whatsapp_group_link ? 'client-whatsapp-error' : undefined} value={form.whatsapp_group_link} onChange={e => set('whatsapp_group_link', e.target.value)} /></Field>
           </div>
           <Field label="Company location">
-            <AddressPicker value={address} onChange={setAddress} />
+            <AddressPicker value={address} onChange={setAddress} requiredFields errors={fieldErrors} onFieldChange={field => setFieldErrors(current => ({ ...current, [field]: undefined }))} />
           </Field>
 
           {!isEdit && (
@@ -309,15 +387,17 @@ export function ClientFormModal({
               {loadingOptions && <p className="mb-3 text-xs text-slate-500">Loading service options…</p>}
               {serviceError && <p role="alert" className="field-error mb-3">{serviceError}</p>}
               {serviceDrafts.map(s => (
-                <div key={s.key} className="mb-2 flex flex-wrap items-center gap-2">
-                  <SearchableSelect dropdownWidth={320} className="form-field h-9 w-40 py-1.5" searchable searchPlaceholder="Search services..." value={s.service_id} onChange={e => updateService(s.key, { service_id: e.target.value })}>
-                    <option value="">Service…</option>
-                    {services.filter(sv => sv.is_active).map(sv => <option key={sv.id} value={sv.id}>{sv.name}</option>)}
-                  </SearchableSelect>
-                  {!s.service_id && (
-                    <input className="form-field h-9 w-40" placeholder="…or custom name" value={s.custom_name} onChange={e => updateService(s.key, { custom_name: e.target.value })} />
-                  )}
-                  <SearchableSelect className="form-field h-9 w-36 py-1.5" searchable searchPlaceholder="Search accounts..." value={s.account_key} onChange={e => updateService(s.key, { account_key: e.target.value })}>
+                <div key={s.key} className="mb-2 grid grid-cols-2 items-center gap-2">
+                  <div className={`col-span-2 grid gap-2 ${s.service_id ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                    <SearchableSelect dropdownWidth={320} className="form-field h-9 py-1.5" searchable searchPlaceholder="Search services..." value={s.service_id} onChange={e => updateService(s.key, { service_id: e.target.value })}>
+                      <option value="">Service…</option>
+                      {services.filter(sv => sv.is_active).map(sv => <option key={sv.id} value={sv.id}>{sv.name}</option>)}
+                    </SearchableSelect>
+                    {!s.service_id && (
+                      <input className="form-field h-9" placeholder="…or custom name" value={s.custom_name} onChange={e => updateService(s.key, { custom_name: e.target.value })} />
+                    )}
+                  </div>
+                  <SearchableSelect className="form-field col-span-2 h-9 py-1.5" searchable searchPlaceholder="Search accounts..." value={s.account_key} onChange={e => updateService(s.key, { account_key: e.target.value })}>
                     <option value="">Whole client</option>
                     {accountDrafts.filter(a => a.account_name.trim()).map(a => <option key={a.key} value={a.key}>{a.account_name}</option>)}
                   </SearchableSelect>
@@ -327,7 +407,7 @@ export function ClientFormModal({
                     <option value="one_time">One-time</option>
                     <option value="per_task">Per task</option>
                   </SearchableSelect>
-                  <button type="button" onClick={() => removeService(s.key)} className="rounded p-1.5 text-slate-300 hover:bg-red-50 hover:text-red-600" aria-label="Remove service">
+                  <button type="button" onClick={() => removeService(s.key)} className="justify-self-start rounded p-1.5 text-slate-300 hover:bg-red-50 hover:text-red-600" aria-label="Remove service">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>

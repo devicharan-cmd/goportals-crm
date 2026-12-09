@@ -1,25 +1,25 @@
 'use client'
 
 import Link from 'next/link'
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
-import { Building2, ChevronRight, LayoutGrid, List, Mail, MapPin, Phone, Star, X } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { AlertTriangle, Building2, ChevronDown, ChevronLeft, ChevronRight, LayoutGrid, List, Mail, MapPin, Phone, Star, X } from 'lucide-react'
 import { searchClients } from '@/app/actions/search'
 import { createClient } from '@/lib/supabase/client'
 import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
-import { AccountStatusBadge } from '@/components/ui/badges'
 import { Alert, Avatar, CompanyAvatar, EmptyState } from '@/components/ui/primitives'
-import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/primitives'
 import { ClientFormModal } from '@/components/clients/ClientFormModal'
 import { errorMessage, formatDate } from '@/lib/utils'
+import { formatMobilePhoneForDisplay, getMobilePhoneDisplayParts } from '@/lib/phone-display'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import type { ClientDirectoryPocOption, ClientDirectoryRow } from '@/lib/queries'
 
 type ClientRow = ClientDirectoryRow
 type ClientStatus = '' | 'active' | 'pending' | 'suspended' | 'rejected'
 type ClientOpenWorkCount = { tasks: number; tickets: number }
+type ClientStarAnimation = { clientId: string; added: boolean; token: number }
 type ClientSearchContextValue = {
   clients: ClientRow[]
   imageUrlByPath: Record<string, string>
@@ -28,6 +28,7 @@ type ClientSearchContextValue = {
   pocOptions: ClientDirectoryPocOption[]
   status: ClientStatus
   pocId: string
+  query: string
   openWorkCounts: Record<string, ClientOpenWorkCount>
   error: string
   searching: boolean
@@ -36,7 +37,7 @@ type ClientSearchContextValue = {
   setQuery: (query: string) => void
   setStatus: (status: ClientStatus) => void
   setPocId: (pocId: string) => void
-  loadMoreClients: () => void
+  loadMoreClients: () => Promise<boolean>
 }
 
 const ClientSearchContext = createContext<ClientSearchContextValue | null>(null)
@@ -164,29 +165,29 @@ export function ClientSearchProvider({
     return () => { active = false }
   }, [initialClientOffset, initialClients, initialHasMoreClients, initialImageUrlByPath, initialOpenWorkCounts, initialPocId, initialPocOptions, pocFromUrl, query, status, statusFromUrl])
 
-  const loadMoreClients = useCallback(() => {
-    if (loadingMoreClients || searching || !hasMoreClients || nextOffset === null) return
+  const loadMoreClients = useCallback(async () => {
+    if (loadingMoreClients || searching || !hasMoreClients || nextOffset === null) return false
     const currentRequestId = requestId.current
     setLoadingMoreClients(true)
     setError('')
-    void searchClients(query, statusFromUrl, nextOffset, pocFromUrl)
-      .then(result => {
-        if (requestId.current !== currentRequestId) return
-        setClients(current => {
-          const existingIds = new Set(current.map(client => client.id))
-          return [...current, ...result.clients.filter(client => !existingIds.has(client.id))]
-        })
-        setImageUrlByPath(current => ({ ...current, ...result.imageUrlByPath }))
-        setPocOptions(result.pocOptions)
-        setHasMoreClients(result.hasMore)
-        setNextOffset(result.nextOffset)
+    try {
+      const result = await searchClients(query, statusFromUrl, nextOffset, pocFromUrl)
+      if (requestId.current !== currentRequestId) return false
+      setClients(current => {
+        const existingIds = new Set(current.map(client => client.id))
+        return [...current, ...result.clients.filter(client => !existingIds.has(client.id))]
       })
-      .catch(loadError => {
-        if (requestId.current === currentRequestId) setError(errorMessage(loadError))
-      })
-      .finally(() => {
-        if (requestId.current === currentRequestId) setLoadingMoreClients(false)
-      })
+      setImageUrlByPath(current => ({ ...current, ...result.imageUrlByPath }))
+      setPocOptions(result.pocOptions)
+      setHasMoreClients(result.hasMore)
+      setNextOffset(result.nextOffset)
+      return true
+    } catch (loadError) {
+      if (requestId.current === currentRequestId) setError(errorMessage(loadError))
+      return false
+    } finally {
+      if (requestId.current === currentRequestId) setLoadingMoreClients(false)
+    }
   }, [hasMoreClients, loadingMoreClients, nextOffset, pocFromUrl, query, searching, statusFromUrl])
 
   const pageTeamMembers = clients.flatMap(client => client.client_handling_team)
@@ -202,7 +203,7 @@ export function ClientSearchProvider({
   return (
     <ClientSearchContext.Provider value={{
       clients, imageUrlByPath, names: currentNames, avatarUrls: currentAvatarUrls, pocOptions, openWorkCounts, error, searching,
-      status: statusFromUrl, pocId: pocFromUrl, hasMoreClients, loadingMoreClients,
+      status: statusFromUrl, pocId: pocFromUrl, query, hasMoreClients, loadingMoreClients,
       setQuery: setSearch, setStatus, setPocId, loadMoreClients,
     }}>
       {children}
@@ -233,7 +234,7 @@ export function ClientStatusFilter() {
         dropdownMinWidth={176}
         value={status}
         onChange={event => setStatus(event.target.value as ClientStatus)}
-        className="task-filter-select !h-9 !w-fit !min-w-0 !rounded-xl !px-2.5 !text-xs"
+        className="task-filter-select !h-9 !w-fit !min-w-0 !rounded-xl !px-2.5 !text-xs !font-semibold !text-[#47534d]"
         aria-label="Client status"
       >
         <option value="">All statuses</option>
@@ -256,7 +257,7 @@ export function ClientPocFilter() {
         dropdownMinWidth={210}
         value={pocId}
         onChange={event => setPocId(event.target.value)}
-        className="task-filter-select !h-9 !w-fit !min-w-0 !rounded-xl !px-2.5 !text-xs"
+        className="task-filter-select !h-9 !w-fit !min-w-0 !rounded-xl !px-2.5 !text-xs !font-semibold !text-[#47534d]"
         aria-label="Filter clients by point of contact"
       >
         <option value="">All POCs</option>
@@ -266,113 +267,160 @@ export function ClientPocFilter() {
   )
 }
 
-export function ClientSearchResults({ onlyIds }: { onlyIds?: string[] } = {}) {
-  const { clients, imageUrlByPath, names, avatarUrls, openWorkCounts, error, searching, hasMoreClients, loadingMoreClients, loadMoreClients } = useClientSearch()
-  const displayedClients = onlyIds ? clients.filter(client => onlyIds.includes(client.id)) : clients
+function ClientStarIcon({ clientId, isStarred, animation, size, strokeWidth = 2 }: {
+  clientId: string
+  isStarred: boolean
+  animation: ClientStarAnimation | null
+  size: number
+  strokeWidth?: number
+}) {
+  const activeAnimation = animation?.clientId === clientId ? animation : null
+  const iconAnimationClass = activeAnimation ? activeAnimation.added ? 'client-star-icon--add' : 'client-star-icon--remove' : ''
+  return <>
+    {activeAnimation?.added && <span key={`ring-${activeAnimation.token}`} aria-hidden="true" className="client-star-ring" />}
+    <Star
+      key={activeAnimation?.token ?? 'idle'}
+      className={`client-star-icon ${iconAnimationClass}`}
+      size={size}
+      strokeWidth={strokeWidth}
+      fill={isStarred ? '#f2b33d' : 'none'}
+      color={isStarred ? '#f2b33d' : 'currentColor'}
+    />
+  </>
+}
+
+export function ClientSearchResults({ clients, starred, onToggleStar, starAnimation }: { clients: ClientRow[]; starred: string[]; onToggleStar: (id: string) => void; starAnimation: ClientStarAnimation | null }) {
+  const { error, searching, imageUrlByPath } = useClientSearch()
+  const [openTeamClientId, setOpenTeamClientId] = useState<string | null>(null)
+  const router = useRouter()
   return (
     <>
       {error && <Alert>{error}</Alert>}
       {searching && <span className="sr-only" role="status">Searching clients</span>}
-      <div className="border-b border-slate-100 bg-[#fdfdfa] px-4 py-3 sm:px-5">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">Client directory</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Brands and their current work overview</p>
-          </div>
-          <span className="text-xs font-medium text-slate-500">{displayedClients.length} {displayedClients.length === 1 ? 'client' : 'clients'}</span>
-        </div>
-        <div className="mt-3 hidden grid-cols-[minmax(0,1fr)_minmax(0,520px)] gap-6 border-t border-slate-200/80 pt-3 text-[13px] font-medium leading-[19.5px] tracking-normal text-[#66726c] lg:grid">
-          <span>Client</span>
-          <div className="grid grid-cols-2 gap-3"><span>Open work</span><span>Client handling team</span></div>
-        </div>
-      </div>
-      {displayedClients.length === 0 ? (
+      {clients.length === 0 ? (
         <div className="client-empty-state flex min-h-[240px] flex-1 items-center justify-center">
           <EmptyState
             icon={<Building2 className="h-6 w-6" />}
             title="No clients found"
-            description="Clients added to the portal will appear here with their open work and client handling team."
+            description="Clients added to the portal will appear here."
           />
         </div>
       ) : (
-        <ul className="divide-y divide-slate-100">
-          {displayedClients.map(client => {
-            const team = Array.from(new Set(client.client_handling_team.map(member => member.profile_id)))
-            const work = openWorkCounts[client.id]
-            const totalOpenWork = work ? work.tasks + work.tickets : null
-            const locationParts = [client.address_line, client.city, client.state, client.postal_code, client.country]
-              .filter((part): part is string => !!part?.trim())
-              .filter((part, index, parts) => !parts.slice(0, index).some(previous => previous.toLowerCase().includes(part.toLowerCase())))
-            const location = locationParts.join(', ')
-            return (
-              <li key={client.id}>
-                <Link href={`/clients/${client.id}`} className="group flex flex-col gap-4 p-4 transition-colors hover:bg-slate-50/80 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <CompanyAvatar
-                      name={client.company_name}
-                      src={client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null}
-                      rounded
-                      size="md"
-                      className="h-12 w-12 text-base !bg-[#d8edc3] !text-[#1f5630]"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="min-w-0 break-words font-semibold text-slate-900 group-hover:text-[#034C68]">{client.company_name}</p>
-                        <AccountStatusBadge status={client.status} />
-                      </div>
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-500">
-                        {client.contact_name && <span className="font-medium text-slate-700">{client.contact_name}</span>}
-                        {client.contact_email && <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(client.contact_email.trim())}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1.5 hover:text-[#034C68]"><Mail className="h-3.5 w-3.5 shrink-0" /><span className="break-all">{client.contact_email}</span></a>}
-                        {client.contact_phone && <span className="inline-flex items-center gap-1.5"><Phone className="h-3.5 w-3.5 shrink-0" />{client.contact_phone}</span>}
-                        {location && <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 shrink-0" />{location}</span>}
-                        {client.gstin && <span>GSTIN {client.gstin}</span>}
-                        {!client.contact_name && !client.contact_email && !client.contact_phone && !location && (
-                          <span className="italic text-slate-400">No contact details provided</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:w-[440px] lg:flex-none 2xl:w-[520px]">
-                    <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-slate-900">{totalOpenWork === null ? '…' : `${totalOpenWork} items`}</span>
-                      </div>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {work
-                          ? <>{work.tasks} {work.tasks === 1 ? 'task' : 'tasks'} <span aria-hidden="true">·</span> {work.tickets} {work.tickets === 1 ? 'ticket' : 'tickets'}</>
-                          : 'Loading work…'}
-                      </p>
-                    </div>
-                    <div className="min-w-0 rounded-xl border border-slate-100 bg-white px-3 py-2.5">
-                      {team.length > 0 ? (
-                        <ul className="flex flex-wrap gap-1.5">
-                          {team.map(id => (
-                            <li key={id} className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-slate-50 py-0.5 pl-0.5 pr-2 text-xs text-slate-700 ring-1 ring-inset ring-slate-200">
-                              <Avatar name={names[id] ?? 'Unknown teammate'} src={avatarUrls[id]} size="xs" />
-                              <span className="break-words">{names[id] ?? 'Unknown teammate'}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="mt-1.5 text-xs text-slate-400">No client handling team assigned</p>
-                      )}
-                    </div>
-                  </div>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {hasMoreClients && (
-        <div className="flex justify-center border-t border-slate-100 p-4">
-          <Button variant="secondary" loading={loadingMoreClients} onClick={loadMoreClients}>
-            Load more clients
-          </Button>
+        <div className="client-table-scroll min-w-0 flex-1 overflow-x-auto">
+          <table className="client-directory-table client-table-entrance w-full min-w-[1040px] border-collapse text-[13px] leading-[19.5px] text-[#15201c] [&_th+th]:border-l [&_th+th]:border-[#e5e8e0] [&_td+td]:border-l [&_td+td]:border-[#e5e8e0]">
+            <thead className="bg-[#fdfdfa] text-left text-[13px] font-medium leading-[19.5px] text-[#66726c]">
+              <tr className="border-b border-[#e5e8e0]">
+                <th scope="col" className="w-[26%] px-3.5 py-3.5 text-left text-[13px] font-medium leading-[19.5px] text-[#66726c]">Company</th>
+                <th scope="col" className="w-[19.5%] px-3.5 py-3.5 text-left text-[13px] font-medium leading-[19.5px] text-[#66726c]">Email</th>
+                <th scope="col" className="w-[11%] px-3.5 py-3.5 text-left text-[13px] font-medium leading-[19.5px] text-[#66726c]">Phone</th>
+                <th scope="col" className="w-[17%] px-3.5 py-3.5 text-left text-[13px] font-medium leading-[19.5px] text-[#66726c]">Address</th>
+                <th scope="col" className="w-[15%] px-3.5 py-3.5 text-left text-[13px] font-medium leading-[19.5px] text-[#66726c]">POC of client</th>
+                <th scope="col" className="w-[170px] whitespace-nowrap px-3.5 py-3.5 text-left text-[13px] font-medium leading-[19.5px] text-[#66726c]">Handling team</th>
+                <th scope="col" className="w-11 px-3.5 py-3.5 text-center text-[13px] font-medium leading-[19.5px] text-[#66726c]"><span className="sr-only">Starred</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {clients.map(client => {
+                const team = Array.from(new Map(client.client_handling_team.map(member => [member.profile_id, member])).values())
+                const isStarred = starred.includes(client.id)
+                const location = [client.city, client.state, client.country]
+                  .filter((part): part is string => !!part?.trim())
+                  .filter((part, index, parts) => !parts.slice(0, index).some(previous => previous.toLowerCase() === part.toLowerCase()))
+                  .join(', ')
+                const primaryPoc = client.client_pocs?.[0]
+                const phoneParts = getMobilePhoneDisplayParts(client.contact_phone)
+                return (
+                  <tr key={client.id} onClick={() => router.push(`/clients/${client.id}`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
+                    <td className="max-w-0 px-3.5 py-[9px]">
+                      <Link href={`/clients/${client.id}`} onClick={event => event.stopPropagation()} className="flex min-w-0 items-center gap-2.5 font-semibold text-[#15201c] hover:text-[#034c68]" title={client.company_name}>
+                        <CompanyAvatar name={client.company_name} src={client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null} size="sm" className="!h-[26px] !w-[26px] !shrink-0 !rounded-[8px] !text-[13px] !bg-[#d8edc3] !text-[#1f5630]" />
+                        <span className="min-w-0 truncate">{client.company_name}</span>
+                      </Link>
+                    </td>
+                    <td className="max-w-0 px-3.5 py-[9px]">
+                      {client.contact_email?.trim() ? <a onClick={event => event.stopPropagation()} href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(client.contact_email.trim())}`} target="_blank" rel="noopener noreferrer" title={client.contact_email} className="inline-flex max-w-full truncate text-[#47534d] hover:text-[#034c68]"><span className="truncate">{client.contact_email}</span></a> : <span className="text-[#9aa39e]">—</span>}
+                    </td>
+                    <td className="px-3.5 py-[9px]">
+                      {client.contact_phone ? <a onClick={event => event.stopPropagation()} href={`tel:${client.contact_phone}`} title={formatMobilePhoneForDisplay(client.contact_phone)} className="inline-flex items-center whitespace-nowrap text-[#47534d] hover:text-[#034c68]">{phoneParts ? <><span>+{phoneParts.countryCallingCode}</span><span aria-hidden="true" className="invisible">8</span><span>{phoneParts.nationalNumber}</span></> : client.contact_phone}</a> : <span className="text-[#9aa39e]">—</span>}
+                    </td>
+                    <td className="max-w-0 px-3.5 py-[9px]">
+                      {location ? <span className="inline-flex max-w-full text-[#47534d]" title={location}><span className="truncate">{location}</span></span> : <span className="text-[#9aa39e]">—</span>}
+                    </td>
+                    <td className="max-w-0 px-3.5 py-[9px]">
+                      {primaryPoc ? <span className="flex min-w-0 items-center gap-2" title={client.client_pocs.map(poc => poc.full_name).filter(Boolean).join(', ')}>
+                        <Avatar name={primaryPoc.full_name || 'Unknown contact'} src={primaryPoc.avatar_url} size="sm" />
+                        <span className="truncate text-[#47534d]">{primaryPoc.full_name || 'Unknown contact'}</span>
+                        {client.client_pocs.length > 1 && <span className="shrink-0 text-xs text-[#66726c]">+{client.client_pocs.length - 1}</span>}
+                      </span> : <span className="text-[#9aa39e]">—</span>}
+                    </td>
+                    <td className="px-3.5 py-[9px]">
+                      {team.length ? <div className="relative" onClick={event => event.stopPropagation()}>
+                        <button type="button" aria-expanded={openTeamClientId === client.id} onClick={() => setOpenTeamClientId(current => current === client.id ? null : client.id)} className="inline-flex h-8 max-w-full items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#e5e8e0] bg-[#fdfdfa] px-2.5 text-[12px] font-medium leading-[18px] text-[#47534d] hover:bg-[#f2f4ee]">
+                          Team ({team.length}) <ChevronDown size={14} aria-hidden="true" className={`shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none ${openTeamClientId === client.id ? 'rotate-180' : ''}`} />
+                        </button>
+                        {openTeamClientId === client.id && <div className="filter-dropdown-panel absolute right-0 top-[calc(100%+6px)] z-30 w-max min-w-full max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#d6dad0] bg-[#fdfdfa] py-1 shadow-[0_8px_24px_#15201c1a]">
+                          {team.map(member => <Link key={member.profile_id} href={`/team/${member.profile_id}`} onClick={event => { event.stopPropagation(); setOpenTeamClientId(null) }} className="mx-1.5 flex w-[calc(100%-0.75rem)] min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] leading-[19.5px] text-[#15201c] hover:bg-[#f2f4ee]">
+                            <Avatar name={member.full_name || member.email || 'Unknown teammate'} src={member.avatar_url} size="xs" />
+                            <span className="truncate whitespace-nowrap">{member.full_name || member.email || 'Unknown teammate'}</span>
+                          </Link>)}
+                        </div>}
+                      </div> : <span className="text-[13px] text-[#9aa39e]">—</span>}
+                    </td>
+                    <td className="px-3.5 py-[9px]">
+                      <button type="button" aria-label={isStarred ? `Unstar ${client.company_name}` : `Star ${client.company_name}`} aria-pressed={isStarred} onClick={event => { event.stopPropagation(); onToggleStar(client.id) }} className="relative mx-auto grid h-8 w-8 place-items-center rounded-[8px] text-[#66726c] transition-colors hover:bg-[#f2f4ee] hover:text-[#15201c]">
+                        <ClientStarIcon clientId={client.id} isStarred={isStarred} animation={starAnimation} size={17} strokeWidth={1.8} />
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </>
+  )
+}
+
+const CLIENTS_PER_PAGE = 10
+
+function ClientPagination({
+  page,
+  itemCount,
+  hasMore,
+  loading,
+  onPageChange,
+}: {
+  page: number
+  itemCount: number
+  hasMore: boolean
+  loading: boolean
+  onPageChange: (page: number) => void
+}) {
+  const pageCount = Math.max(1, Math.ceil(itemCount / CLIENTS_PER_PAGE))
+  const canGoBack = page > 0
+  const canGoForward = page < pageCount - 1 || hasMore
+  const firstItem = itemCount === 0 ? 0 : page * CLIENTS_PER_PAGE + 1
+  const lastItem = Math.min((page + 1) * CLIENTS_PER_PAGE, itemCount)
+
+  if (pageCount === 1 && !hasMore) return null
+
+  const buttonClass = 'grid h-[34px] min-w-[34px] place-items-center rounded-[10px] border px-2 text-[13px] font-semibold leading-none transition-colors disabled:cursor-not-allowed disabled:opacity-40'
+
+  return (
+    <nav aria-label="Client pages" className="flex items-center justify-end gap-1.5 border-t border-[#e5e8e0] px-4 py-3 sm:px-5">
+      <span className="mr-2 text-xs leading-[18px] text-[#66726c] tabular-nums">{firstItem}–{lastItem} of {itemCount}{hasMore ? '+' : ''}</span>
+      <button type="button" aria-label="Previous page" disabled={!canGoBack || loading} onClick={() => onPageChange(page - 1)} className={`${buttonClass} border-transparent bg-transparent text-[#47534d] hover:bg-[#f2f4ee]`}>
+        <ChevronLeft size={16} aria-hidden="true" />
+      </button>
+      {Array.from({ length: pageCount }, (_, index) => {
+        const current = index === page
+        return <button key={index} type="button" aria-label={`Page ${index + 1}`} aria-current={current ? 'page' : undefined} disabled={loading} onClick={() => onPageChange(index)} className={`${buttonClass} ${current ? 'border-[#d6dad0] bg-[#fdfdfa] text-[#15201c]' : 'border-transparent bg-transparent text-[#47534d] hover:bg-[#f2f4ee]'}`}>{index + 1}</button>
+      })}
+      <button type="button" aria-label="Next page" disabled={!canGoForward || loading} onClick={() => onPageChange(page + 1)} className={`${buttonClass} border-transparent bg-transparent text-[#47534d] hover:bg-[#f2f4ee]`}>
+        <ChevronRight size={16} aria-hidden="true" />
+      </button>
+    </nav>
   )
 }
 
@@ -392,11 +440,48 @@ function ReadOnlyClientField({ label, value }: { label: string; value: string | 
 }
 
 export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView: boolean; initialView: 'list' | 'cards' }) {
-  const { clients, imageUrlByPath, names, avatarUrls, openWorkCounts, error, searching, hasMoreClients, loadingMoreClients, loadMoreClients } = useClientSearch()
+  const { clients, imageUrlByPath, names, avatarUrls, openWorkCounts, error, searching, hasMoreClients, loadingMoreClients, loadMoreClients, query, status, pocId } = useClientSearch()
   const [view, setView] = useState<'list' | 'cards'>(canSwitchView ? initialView : 'cards')
   const [starred, setStarred] = useState<string[]>([])
+  const [starAnimation, setStarAnimation] = useState<ClientStarAnimation | null>(null)
+  const [starToast, setStarToast] = useState<{ message: string; phase: 'enter' | 'exit' } | null>(null)
   const [starredOnly, setStarredOnly] = useState(false)
+  const [page, setPage] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const viewToggleRef = useRef<HTMLDivElement>(null)
+  const [viewThumb, setViewThumb] = useState({ x: 0, y: 0, width: 0, height: 0 })
+  const starAnimationTokenRef = useRef(0)
+  const starAnimationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const starToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const starToastExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => () => {
+    if (starAnimationTimerRef.current) clearTimeout(starAnimationTimerRef.current)
+    if (starToastTimerRef.current) clearTimeout(starToastTimerRef.current)
+    if (starToastExitTimerRef.current) clearTimeout(starToastExitTimerRef.current)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!canSwitchView) return
+    const updateThumb = () => {
+      const root = viewToggleRef.current
+      const activeButton = root?.querySelector<HTMLButtonElement>(`[data-view-option="${view}"]`)
+      if (!root || !activeButton) return
+      const rootRect = root.getBoundingClientRect()
+      const buttonRect = activeButton.getBoundingClientRect()
+      setViewThumb({
+        x: buttonRect.left - rootRect.left,
+        y: buttonRect.top - rootRect.top,
+        width: buttonRect.width,
+        height: buttonRect.height,
+      })
+    }
+    updateThumb()
+    window.addEventListener('resize', updateThumb)
+    return () => window.removeEventListener('resize', updateThumb)
+  }, [canSwitchView, view])
+
+  useEffect(() => { setPage(0) }, [pocId, query, starredOnly, status])
 
   useEffect(() => {
     try { setStarred(JSON.parse(localStorage.getItem('gp-starred-clients') ?? '[]')) } catch { setStarred([]) }
@@ -410,6 +495,23 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   }
 
   const toggleStar = (id: string) => {
+    const clientName = clients.find(client => client.id === id)?.company_name || 'Client'
+    const wasStarred = starred.includes(id)
+    const animationToken = ++starAnimationTokenRef.current
+    setStarAnimation({ clientId: id, added: !wasStarred, token: animationToken })
+    if (starAnimationTimerRef.current) clearTimeout(starAnimationTimerRef.current)
+    starAnimationTimerRef.current = setTimeout(() => {
+      setStarAnimation(current => current?.token === animationToken ? null : current)
+    }, 600)
+
+    setStarToast({ message: wasStarred ? `Removed ${clientName} from starred.` : `Starred ${clientName}.`, phase: 'enter' })
+    if (starToastTimerRef.current) clearTimeout(starToastTimerRef.current)
+    if (starToastExitTimerRef.current) clearTimeout(starToastExitTimerRef.current)
+    starToastTimerRef.current = setTimeout(() => {
+      setStarToast(current => current ? { ...current, phase: 'exit' } : null)
+      starToastExitTimerRef.current = setTimeout(() => setStarToast(null), 300)
+    }, 2800)
+
     setStarred(current => {
       const next = current.includes(id) ? current.filter(value => value !== id) : [...current, id]
       localStorage.setItem('gp-starred-clients', JSON.stringify(next))
@@ -417,9 +519,20 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
     })
   }
   const visible = starredOnly ? clients.filter(client => starred.includes(client.id)) : clients
+  const visiblePage = visible.slice(page * CLIENTS_PER_PAGE, (page + 1) * CLIENTS_PER_PAGE)
+  const changePage = async (nextPage: number) => {
+    if (nextPage < 0 || loadingMoreClients || searching) return
+    if (nextPage * CLIENTS_PER_PAGE >= visible.length && hasMoreClients && !starredOnly) {
+      const loaded = await loadMoreClients()
+      if (!loaded) return
+    }
+    setPage(nextPage)
+  }
   const selected = clients.find(client => client.id === selectedId)
   const selectedImage = selected?.company_profile_image_path ? imageUrlByPath[selected.company_profile_image_path] : null
-  const selectedTeam = selected ? Array.from(new Set(selected.client_handling_team.map(member => member.profile_id))) : []
+  const selectedPocs = selected?.client_pocs ?? []
+  const selectedPocIds = new Set(selectedPocs.map(poc => poc.profile_id))
+  const selectedTeam = selected ? Array.from(new Map(selected.client_handling_team.map(member => [member.profile_id, member])).values()) : []
   const selectedWork = selected ? openWorkCounts[selected.id] : null
 
   return (
@@ -427,9 +540,10 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-sidebar-bg)] p-3">
         <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
           <ClientSearchField />
-          {canSwitchView && <div className="task-filter-toggle inline-flex h-9 shrink-0 items-center rounded-[12px] bg-[var(--crm-panel)] p-1 ring-1 ring-inset ring-[var(--crm-border-soft)]" aria-label="Client view">
-            <button type="button" onClick={() => changeView('list')} aria-pressed={view === 'list'} aria-label="List view" title="List view" className={`flex h-7 items-center justify-center gap-1.5 rounded-[9px] border border-transparent px-2 text-xs ${view === 'list' ? 'border-[var(--crm-border)] bg-[var(--crm-surface)] text-[var(--crm-ink)] shadow-[0_1px_2px_#15201c1a]' : 'text-[var(--crm-muted)]'}`}><List size={16} /><span>List</span></button>
-            <button type="button" onClick={() => changeView('cards')} aria-pressed={view === 'cards'} aria-label="Cards view" title="Cards view" className={`flex h-7 items-center justify-center gap-1.5 rounded-[9px] border border-transparent px-2 text-xs ${view === 'cards' ? 'border-[var(--crm-border)] bg-[var(--crm-surface)] text-[var(--crm-ink)] shadow-[0_1px_2px_#15201c1a]' : 'text-[var(--crm-muted)]'}`}><LayoutGrid size={16} /><span>Cards</span></button>
+          {canSwitchView && <div ref={viewToggleRef} className="client-view-toggle relative inline-flex h-9 shrink-0 items-center gap-0.5 rounded-[12px] border border-[#e5e8e0] bg-[#f2f4ee] p-[3px]" aria-label="Client view">
+            <span aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-0 rounded-[9px] bg-[#fdfdfa] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0] transition-[height,transform,width] duration-200 ease-out motion-reduce:transition-none" style={{ width: viewThumb.width, height: viewThumb.height, transform: `translate(${viewThumb.x}px, ${viewThumb.y}px)`, opacity: viewThumb.width ? 1 : 0 }} />
+            <button type="button" data-view-option="list" onClick={() => changeView('list')} aria-pressed={view === 'list'} aria-label="Table view" title="Table view" className={`relative z-10 flex h-7 items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] transition-colors duration-200 ${view === 'list' ? 'text-[#15201c]' : 'text-[#66726c]'}`}><List size={16} /><span>Table</span></button>
+            <button type="button" data-view-option="cards" onClick={() => changeView('cards')} aria-pressed={view === 'cards'} aria-label="Cards view" title="Cards view" className={`relative z-10 flex h-7 items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] transition-colors duration-200 ${view === 'cards' ? 'text-[#15201c]' : 'text-[#66726c]'}`}><LayoutGrid size={16} /><span>Cards</span></button>
           </div>}
         </div>
         <div className="ml-auto flex items-center gap-2" role="group" aria-label="Client filters">
@@ -441,43 +555,48 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
         {canSwitchView && <div className="shrink-0"><ClientFormModal canEditInternal /></div>}
       </div>
 
-      {view === 'list' ? <Card className="client-empty-card flex min-h-0 flex-1 flex-col overflow-hidden"><ClientSearchResults onlyIds={starredOnly ? starred : undefined} /></Card> : <>
+      {view === 'list' ? <Card className="client-empty-card !rounded-[14px] flex min-h-0 flex-1 flex-col overflow-hidden"><ClientSearchResults clients={visiblePage} starred={starred} onToggleStar={toggleStar} starAnimation={starAnimation} /><ClientPagination page={page} itemCount={visible.length} hasMore={hasMoreClients && !starredOnly} loading={loadingMoreClients || searching} onPageChange={target => { void changePage(target) }} /></Card> : <>
         {error && <Alert>{error}</Alert>}
         {searching && <span role="status" className="sr-only">Searching clients</span>}
         {visible.length === 0 ? <Card className="flex min-h-[240px] flex-1 items-center justify-center"><EmptyState icon={<Building2 className="h-6 w-6" />} title="No clients found" description={starredOnly ? 'Star a client to see them here.' : 'Clients added to the portal will appear here.'} /></Card> :
           <div className="client-cards-entrance grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {visible.map(client => {
+            {visiblePage.map(client => {
               const image = client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null
               const isStarred = starred.includes(client.id)
-              return <article key={client.id} onClick={canSwitchView ? () => setSelectedId(client.id) : undefined} className={`client-directory-card relative grid min-h-[278px] grid-rows-[64px_1fr_auto_auto] gap-3 rounded-2xl border border-[#e5e8e0] bg-[#fdfdfa] p-[18px] text-[#15201c] shadow-[0_1px_2px_#15201c0d] transition-[border-color,box-shadow] duration-200 hover:border-[#d6dad0] hover:shadow-[0_2px_6px_#15201c12] ${canSwitchView ? 'cursor-pointer' : ''}`}>
-                <div className="flex h-16 items-start justify-between">
-                  <CompanyAvatar name={client.company_name} src={image} rounded size="lg" className="!h-16 !w-16 !text-xl !bg-[#d8edc3] !text-[#1f5630]" />
-                  <button type="button" aria-label={isStarred ? `Unstar ${client.company_name}` : `Star ${client.company_name}`} aria-pressed={isStarred} onClick={event => { event.stopPropagation(); toggleStar(client.id) }} className="-mr-1 -mt-1 grid h-[34px] w-[34px] cursor-pointer place-items-center rounded-[10px] text-[#66726c] transition-colors duration-200 hover:bg-[#f2f4ee] hover:text-[#15201c]">
-                    <Star size={19} strokeWidth={1.8} fill={isStarred ? '#f2b33d' : 'none'} color={isStarred ? '#f2b33d' : 'currentColor'} />
+              return <article key={client.id} onClick={canSwitchView ? () => setSelectedId(client.id) : undefined} className={`client-directory-card relative grid min-w-0 content-start gap-3.5 rounded-2xl border border-[#e5e8e0] bg-[#fdfdfa] p-[18px] text-[#15201c] shadow-[0_1px_2px_#15201c0d] transition-[border-color,box-shadow] duration-200 hover:border-[#d6dad0] hover:shadow-[0_2px_6px_#15201c12] ${canSwitchView ? 'cursor-pointer' : ''}`}>
+                <div className="flex h-14 items-start justify-between">
+                  <CompanyAvatar name={client.company_name} src={image} size="md" className="!h-14 !w-14 !rounded-[15px] !text-xl !bg-[#d8edc3] !text-[#1f5630]" />
+                  <button type="button" aria-label={isStarred ? `Unstar ${client.company_name}` : `Star ${client.company_name}`} aria-pressed={isStarred} onClick={event => { event.stopPropagation(); toggleStar(client.id) }} className="relative grid h-[34px] w-[34px] cursor-pointer place-items-center rounded-[10px] text-[#66726c] transition-colors duration-200 hover:bg-[#f2f4ee] hover:text-[#15201c]">
+                    <ClientStarIcon clientId={client.id} isStarred={isStarred} animation={starAnimation} size={19} strokeWidth={1.8} />
                   </button>
                 </div>
-                {canSwitchView ? <button type="button" onClick={() => setSelectedId(client.id)} className="flex min-w-0 cursor-pointer flex-col items-start text-left">
+                {canSwitchView ? <button type="button" onClick={() => setSelectedId(client.id)} className="flex min-w-0 cursor-pointer flex-col items-start gap-[3px] text-left">
                   <h2 className="w-full truncate text-sm font-semibold leading-[21px] text-[#15201c]">{client.company_name}</h2>
-                  <p className="mt-1 w-full truncate text-[13px] leading-5 text-[#47534d]">{client.contact_name || 'No contact name'}</p>
-                  <div className="mt-3"><AccountStatusBadge status={client.status} /></div>
-                </button> : <div className="flex min-w-0 flex-col items-start text-left">
+                  <p className="w-full truncate text-[13px] leading-[19.5px] text-[#47534d]">{client.contact_name || 'No contact name'}</p>
+                  {(client.city || client.country) && <p className="inline-flex max-w-full items-center gap-1 text-xs leading-[18px] text-[#66726c]">
+                    <MapPin className="h-[13px] w-[13px] shrink-0" aria-hidden="true" />
+                    <span className="truncate">{[client.city, client.country].filter(Boolean).join(', ')}</span>
+                  </p>}
+                </button> : <div className="flex min-w-0 flex-col items-start gap-[3px] text-left">
                   <h2 className="w-full truncate text-sm font-semibold leading-[21px] text-[#15201c]">{client.company_name}</h2>
-                  <p className="mt-1 w-full truncate text-[13px] leading-5 text-[#47534d]">{client.contact_name || 'No contact name'}</p>
-                  <div className="mt-3"><AccountStatusBadge status={client.status} /></div>
+                  <p className="w-full truncate text-[13px] leading-[19.5px] text-[#47534d]">{client.contact_name || 'No contact name'}</p>
+                  {(client.city || client.country) && <p className="inline-flex max-w-full items-center gap-1 text-xs leading-[18px] text-[#66726c]">
+                    <MapPin className="h-[13px] w-[13px] shrink-0" aria-hidden="true" />
+                    <span className="truncate">{[client.city, client.country].filter(Boolean).join(', ')}</span>
+                  </p>}
                 </div>}
-                <div className="min-h-[26px]" />
                 <div className="flex items-center justify-between gap-2 border-t border-dashed border-[#d6dad0] pt-3 text-sm text-[#66726c]">
                   <span className="truncate text-[13px] font-normal leading-[19.5px] text-[#47534d] tabular-nums">{client.status === 'rejected' || client.status === 'pending' ? '' : client.approved_at ? formatDate(client.approved_at) : ''}</span>
                   <div className="flex shrink-0 gap-1.5">
                     {client.contact_email?.trim() && <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(client.contact_email.trim())}`} target="_blank" rel="noopener noreferrer" aria-label={`Email ${client.company_name}`} title={`Email ${client.contact_email.trim()}`} onClick={event => event.stopPropagation()} className="relative z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] border border-[#d6dad0] text-[#47534d] hover:bg-[#f2f4ee]"><Mail size={16} /></a>}
-                    {client.contact_phone && <a href={`tel:${client.contact_phone}`} aria-label={`Call ${client.company_name} at ${client.contact_phone}`} title={client.contact_phone} onClick={event => event.stopPropagation()} className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#d6dad0] text-[#47534d] hover:bg-[#f2f4ee]"><Phone size={16} /></a>}
+                    {client.contact_phone && <a href={`tel:${client.contact_phone}`} aria-label={`Call ${client.company_name} at ${formatMobilePhoneForDisplay(client.contact_phone)}`} title={formatMobilePhoneForDisplay(client.contact_phone)} onClick={event => event.stopPropagation()} className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#d6dad0] text-[#47534d] hover:bg-[#f2f4ee]"><Phone size={16} /></a>}
                     {canSwitchView && <button type="button" onClick={() => setSelectedId(client.id)} aria-label={`Open ${client.company_name} details`} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] border border-[#d6dad0] text-[#47534d] hover:bg-[#f2f4ee]"><ChevronRight size={16} /></button>}
                   </div>
                 </div>
               </article>
             })}
           </div>}
-        {hasMoreClients && <div className="flex justify-center p-4"><Button variant="secondary" loading={loadingMoreClients} onClick={loadMoreClients}>Load more clients</Button></div>}
+        <ClientPagination page={page} itemCount={visible.length} hasMore={hasMoreClients && !starredOnly} loading={loadingMoreClients || searching} onPageChange={target => { void changePage(target) }} />
       </>}
 
       {canSwitchView && <>
@@ -492,17 +611,17 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
             <div className="flex items-center gap-4">
               <CompanyAvatar name={selected.company_name} src={selectedImage} rounded size="lg" className="!h-20 !w-20 !shrink-0 !text-2xl !bg-[#d8edc3] !text-[#1f5630]" />
               <div className="min-w-0 flex-1 text-[13px] leading-[19.5px]">
-                <p className="truncate font-semibold text-[#15201c]">{selected.company_name}</p>
+                <p className="truncate text-[15px] font-semibold leading-[22.5px] text-[#15201c]">{selected.company_name}</p>
                 <p className="truncate text-[#47534d]">{selected.contact_name || 'No contact name'}</p>
-                <p className="text-[#47534d]">{selected.approved_at ? `Approved ${formatDate(selected.approved_at)}` : 'Client'}{selected.city ? <> <span className="text-[#66726c]">· {selected.city}</span></> : null}</p>
+                {(selected.city || selected.country) && <p className="inline-flex items-center gap-1.5 text-[#47534d]"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{[selected.city, selected.country].filter(Boolean).join(', ')}</p>}
               </div>
-              <button type="button" aria-label={starred.includes(selected.id) ? `Unstar ${selected.company_name}` : `Star ${selected.company_name}`} aria-pressed={starred.includes(selected.id)} onClick={() => toggleStar(selected.id)} className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-[#d6dad0] bg-[#fdfdfa] text-[#66726c] hover:bg-[#f2f4ee]">
-                <Star size={19} fill={starred.includes(selected.id) ? '#f2b33d' : 'none'} color={starred.includes(selected.id) ? '#f2b33d' : 'currentColor'} />
+              <button type="button" aria-label={starred.includes(selected.id) ? `Unstar ${selected.company_name}` : `Star ${selected.company_name}`} aria-pressed={starred.includes(selected.id)} onClick={() => toggleStar(selected.id)} className="relative grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-[#d6dad0] bg-[#fdfdfa] text-[#66726c] hover:bg-[#f2f4ee]">
+                <ClientStarIcon clientId={selected.id} isStarred={starred.includes(selected.id)} animation={starAnimation} size={19} />
               </button>
             </div>
             <div className="flex flex-wrap gap-2">
               {selected.contact_email?.trim() && <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(selected.contact_email.trim())}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-2 rounded-[9px] border border-[#d6dad0] bg-[#fdfdfa] px-2 text-xs font-semibold leading-[18px] text-[#15201c] hover:bg-[#f2f4ee]"><Mail size={14} />Email</a>}
-              {selected.contact_phone && <a href={`tel:${selected.contact_phone}`} className="inline-flex h-8 items-center gap-2 rounded-[9px] border border-[#d6dad0] bg-[#fdfdfa] px-2 text-xs font-semibold leading-[18px] text-[#15201c] hover:bg-[#f2f4ee]"><Phone size={14} />Call</a>}
+              {selected.contact_phone && <a href={`tel:${selected.contact_phone}`} title={formatMobilePhoneForDisplay(selected.contact_phone)} className="inline-flex h-8 items-center gap-2 rounded-[9px] border border-[#d6dad0] bg-[#fdfdfa] px-2 text-xs font-semibold leading-[18px] text-[#15201c] hover:bg-[#f2f4ee]"><Phone size={14} />Call</a>}
             </div>
             <section className="grid gap-[10px]">
               <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Details</h3>
@@ -510,7 +629,7 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
                 <ReadOnlyClientField label="Company" value={selected.company_name} />
                 <ReadOnlyClientField label="Contact" value={selected.contact_name} />
                 <ReadOnlyClientField label="Email" value={selected.contact_email} />
-                <ReadOnlyClientField label="Phone" value={selected.contact_phone} />
+                <ReadOnlyClientField label="Phone" value={formatMobilePhoneForDisplay(selected.contact_phone)} />
                 <ReadOnlyClientField label="City" value={selected.city} />
                 <ReadOnlyClientField label="Status" value={selected.status[0].toUpperCase() + selected.status.slice(1)} />
                 <ReadOnlyClientField label="GSTIN" value={selected.gstin} />
@@ -519,21 +638,56 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
               </div>
             </section>
             <section className="grid gap-[10px]">
-              <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Meetings</h3>
-              <p className="rounded-xl border border-dashed border-[#d6dad0] px-3 py-3 text-[13px] leading-[19.5px] text-[#66726c]">Meeting history will appear here once available.</p>
+              <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Open work</h3>
+              <p className="text-[13px] leading-[19.5px] text-[#47534d]">{selectedWork ? `${selectedWork.tickets} tickets` : 'Loading tickets…'}</p>
             </section>
             <section className="grid gap-[10px]">
-              <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Open work</h3>
-              <p className="text-[13px] leading-[19.5px] text-[#47534d]">{selectedWork ? `${selectedWork.tasks} tasks · ${selectedWork.tickets} tickets` : 'Loading work…'}</p>
+              <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Client&apos;s point of contact</h3>
+              {selectedPocs.length ? (
+                <ul className="grid w-fit max-w-full gap-1.5">
+                  {selectedPocs.map(poc => {
+                    const alsoHandlesClient = selectedTeam.some(member => member.profile_id === poc.profile_id)
+                    const subtitle = [poc.job_title || 'POC', alsoHandlesClient ? 'Client handling team' : null].filter(Boolean).join(' · ')
+                    return (
+                      <li key={`poc-${poc.profile_id}`} className="flex w-fit max-w-full items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px]">
+                        <Avatar name={poc.full_name || 'Unknown contact'} src={poc.avatar_url} size="sm" />
+                        <span className="grid min-w-0 flex-1 leading-[18.9px]">
+                          <span className="truncate text-[13px] font-semibold text-[#15201c]">{poc.full_name || 'Unknown contact'}</span>
+                          <span className="truncate text-xs leading-[16.2px] text-[#66726c]">{subtitle}</span>
+                        </span>
+                        <ChevronRight size={15} className="shrink-0 text-[#66726c]" aria-hidden="true" />
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : <p className="flex w-fit max-w-full min-h-12 items-center rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] text-[13px] leading-[19.5px] text-[#66726c]">No points of contact selected yet.</p>}
             </section>
             <section className="grid gap-[10px]">
               <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Client handling team</h3>
-              <div className="flex flex-wrap gap-2 text-[13px] leading-[19.5px] text-[#66726c]">{selectedTeam.length ? selectedTeam.map(id => <span key={id} className="flex items-center gap-2 rounded-full bg-[#f2f4ee] px-2 py-1 text-[#47534d]"><Avatar name={names[id]} src={avatarUrls[id]} size="xs" />{names[id] || 'Unknown teammate'}</span>) : 'No team assigned'}</div>
+              {selectedTeam.some(member => !selectedPocIds.has(member.profile_id)) ? (
+                <ul className="grid w-fit max-w-full gap-1.5">
+                  {selectedTeam.filter(member => !selectedPocIds.has(member.profile_id)).map(member => (
+                    <li key={`team-${member.profile_id}`} className="flex w-fit max-w-full items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px]">
+                      <Avatar name={member.full_name || member.email || 'Unknown teammate'} src={member.avatar_url} size="sm" />
+                      <span className="grid min-w-0 flex-1 leading-[18.9px]">
+                        <span className="truncate text-[13px] font-semibold text-[#15201c]">{member.full_name || member.email || 'Unknown teammate'}</span>
+                        <span className="truncate text-xs leading-[16.2px] text-[#66726c]">Client handling team</span>
+                      </span>
+                      <ChevronRight size={15} className="shrink-0 text-[#66726c]" aria-hidden="true" />
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="flex w-fit max-w-full min-h-12 items-center rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] text-[13px] leading-[19.5px] text-[#66726c]">No team assigned</p>}
+            </section>
+            <section className="grid gap-[10px]">
+              <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Meetings</h3>
+              <p role="note" className="flex items-center gap-2 rounded-xl border border-dashed border-[#d6dad0] bg-[#fff8e8] px-3 py-3 text-[13px] leading-[19.5px] text-[#7a5b16]"><AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-500" />Warning: The meeting scheduling feature is not implemented yet.</p>
             </section>
           </div>
         </>}
       </aside>
       </>}
+      {starToast && <div key={starToast.message} role="status" aria-live="polite" aria-atomic="true" className={`client-star-toast client-star-toast--${starToast.phase}`}>{starToast.message}</div>}
     </div>
   )
 }

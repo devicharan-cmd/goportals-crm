@@ -1,26 +1,16 @@
 import { createClient } from '@/lib/supabase/server'
+import { cookies } from 'next/headers'
 import { requireRole } from '@/lib/auth'
 import { CLIENT_PAGE_SIZE } from '@/lib/constants'
-import { Card } from '@/components/ui/primitives'
-import { ClientFormModal } from '@/components/clients/ClientFormModal'
-import { ClientSearchField, ClientSearchProvider, ClientSearchResults, ClientStatusFilter } from '@/components/clients/ClientSearchList'
-import { CLIENT_LIST_SELECT, nameMap } from '@/lib/queries'
-import type { Client } from '@/types/database'
+import { ClientDirectory, ClientSearchProvider } from '@/components/clients/ClientSearchList'
+import { nameMap, type ClientDirectoryPageData } from '@/lib/queries'
 
 export const metadata = { title: 'Clients' }
 
-type Row = Pick<Client,
-  'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
-  | 'company_profile_image_path' | 'status' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
-> & {
-  client_handling_team: { profile_id: string }[]
-}
-
-export default async function ClientsPage(props: { searchParams: Promise<{ status?: string }> }) {
-  const searchParams = await props.searchParams
-  // Start the role guard and the RLS-protected client read together. The
-  // database still enforces access; this removes the avoidable auth->data
-  // round-trip from the initial page request.
+export default async function ClientsPage(props: { searchParams: Promise<{ status?: string; poc?: string }> }) {
+  const [searchParams, cookieStore] = await Promise.all([props.searchParams, cookies()])
+  // The directory RPC returns one role-scoped payload for both layouts,
+  // including only the phone number the current actor may see.
   const mePromise = requireRole(['super_admin', 'manager', 'team_lead', 'employee'])
   const supabase = await createClient()
 
@@ -28,54 +18,49 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
     || searchParams.status === 'suspended' || searchParams.status === 'rejected'
     ? searchParams.status
     : ''
-  let query = supabase.from('clients')
-    .select(CLIENT_LIST_SELECT)
-    .order('company_name')
-    .order('id')
-    .range(0, CLIENT_PAGE_SIZE)
-  if (status) query = query.eq('status', status)
-
-  const clientsPromise = query
-  const [me, { data, error: clientsError }] = await Promise.all([mePromise, clientsPromise])
+  const pocId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchParams.poc ?? '')
+    ? searchParams.poc!
+    : ''
+  const [me, { data, error: clientsError }] = await Promise.all([
+    mePromise,
+    supabase.rpc('staff_client_directory_page', {
+      p_search: null,
+      p_status: status || null,
+      p_offset: 0,
+      p_limit: CLIENT_PAGE_SIZE,
+      p_poc_id: pocId || null,
+    }),
+  ])
   if (clientsError) throw clientsError
-
-  // The directory only needs names for people assigned to a visible client's
-  // team. Avoid loading every profile on an empty (or small) client list.
-  const teamMemberIds = Array.from(new Set((data ?? []).flatMap(client =>
-    client.client_handling_team.map(member => member.profile_id),
-  )))
-  const peopleResult = teamMemberIds.length > 0
-    ? await supabase.from('profiles').select('id, full_name, email, avatar_url').in('id', teamMemberIds)
-    : { data: [], error: null }
-  if (peopleResult.error) throw peopleResult.error
-  const hasMoreClients = (data?.length ?? 0) > CLIENT_PAGE_SIZE
-  const clients = (data ?? []).slice(0, CLIENT_PAGE_SIZE) as Row[]
-  const names = nameMap(peopleResult.data ?? [])
-  const avatarUrls = Object.fromEntries((peopleResult.data ?? []).map(person => [person.id, person.avatar_url]))
+  if (!data || typeof data !== 'object') throw new Error('Client directory returned an invalid response')
+  const page = data as unknown as ClientDirectoryPageData
+  const clients = page.clients
+  const people = clients.flatMap(client => client.client_handling_team.map(member => ({
+    id: member.profile_id,
+    full_name: member.full_name || member.email || 'Unknown teammate',
+    email: member.email ?? undefined,
+    avatar_url: member.avatar_url,
+  })))
+  const names = nameMap(people)
+  const avatarUrls = Object.fromEntries(people.map(person => [person.id, person.avatar_url]))
 
   return (
     <ClientSearchProvider
       initialClients={clients}
-      initialHasMoreClients={hasMoreClients}
+      initialHasMoreClients={page.has_more}
       initialClientOffset={CLIENT_PAGE_SIZE}
       initialImageUrlByPath={{}}
       names={names}
       avatarUrls={avatarUrls}
+      initialPocOptions={page.poc_options}
+      initialPocId={pocId}
       status={status}
       openWorkCounts={{}}
     >
-      <div className="-mb-4">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <ClientSearchField />
-          <ClientStatusFilter status={status} />
-          {/* Outside the search form: the modal has its own form inside. */}
-          {['super_admin', 'manager'].includes(me.role) && <ClientFormModal canEditInternal />}
-        </div>
-
-        <Card className="client-empty-card overflow-hidden">
-          <ClientSearchResults />
-        </Card>
-      </div>
+      <ClientDirectory
+        canSwitchView={me.role === 'super_admin' || me.role === 'manager'}
+        initialView={cookieStore.get('gp-client-directory-view')?.value === 'cards' ? 'cards' : 'list'}
+      />
     </ClientSearchProvider>
   )
 }

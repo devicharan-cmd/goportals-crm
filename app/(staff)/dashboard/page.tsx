@@ -265,7 +265,7 @@ export default async function DashboardPage() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
         <Card className="overflow-hidden">
-          <CardHeader title="My tasks" description="Soonest deadline first" action={<Link href="/tasks" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
+          <CardHeader headingLevel={2} title="My tasks" description="Soonest deadline first" action={<Link href="/tasks" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
           <TaskTable
             tasks={myTasks.slice(0, 8)}
             names={names}
@@ -276,7 +276,7 @@ export default async function DashboardPage() {
 
         <div className="space-y-4">
           <Card className="overflow-hidden">
-            <CardHeader
+            <CardHeader headingLevel={2}
               title={<span className="flex items-center gap-1.5"><Flag className="h-4 w-4 text-red-600" /> Urgent pool</span>}
               action={<Link href="/urgent" prefetch={false} className="text-xs font-semibold text-[#045E80]">Open</Link>}
             />
@@ -303,7 +303,7 @@ export default async function DashboardPage() {
 
           {canSeeTickets && (
             <Card className="overflow-hidden">
-              <CardHeader
+              <CardHeader headingLevel={2}
                 title="New client tickets"
                 description="Raised from the portal, not yet assigned"
                 action={<Link href="/tickets" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>}
@@ -333,19 +333,19 @@ export default async function DashboardPage() {
       {isEmployee && (
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Card className="overflow-hidden">
-            <CardHeader title="Due today" action={<Link href={`/tasks?due=${today}`} prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
+            <CardHeader headingLevel={2} title="Due today" action={<Link href={`/tasks?due=${today}`} prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
             <TaskTable tasks={dueTodayTasks} names={names} showAssignee={false} empty={{ title: 'Nothing due today' }} />
           </Card>
           <Card className="overflow-hidden">
-            <CardHeader title="Active work" description="In manual process or in system process" action={<Link href="/tasks?status=active" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
+            <CardHeader headingLevel={2} title="Active work" description="In manual process or in system process" action={<Link href="/tasks?status=active" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
             <TaskTable tasks={inProgressTasks} names={names} showAssignee={false} empty={{ title: 'Nothing in manual process' }} />
           </Card>
           <Card className="overflow-hidden">
-            <CardHeader title="In review" description="Waiting on your team lead — you can't self-approve" action={<Link href="/tasks?status=ready_for_review" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
+            <CardHeader headingLevel={2} title="In review" description="Waiting on your team lead — you can't self-approve" action={<Link href="/tasks?status=ready_for_review" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
             <TaskTable tasks={readyForReviewTasks} names={names} showAssignee={false} empty={{ title: 'Nothing waiting on review' }} />
           </Card>
           <Card className="overflow-hidden">
-            <CardHeader title="Completed" description="Most recent first" action={<Link href="/tasks?status=completed" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
+            <CardHeader headingLevel={2} title="Completed" description="Most recent first" action={<Link href="/tasks?status=completed" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
             <TaskTable tasks={myCompletedTasks} names={names} showAssignee={false} empty={{ title: 'Nothing completed yet' }} />
           </Card>
         </div>
@@ -359,7 +359,7 @@ export default async function DashboardPage() {
         ) : (
           <div className="mt-4 space-y-4">
             <Card className="overflow-hidden">
-              <CardHeader title="My team" action={<Link href="/team" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View team</Link>} />
+              <CardHeader headingLevel={2} title="My team" action={<Link href="/team" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View team</Link>} />
               <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
                 {workload.map(w => (
                   <Link key={w.id} href={`/team/${w.id}`} prefetch={false} className="rounded-lg border border-slate-100 p-3 transition hover:[box-shadow:0_10px_30px_-10px_rgb(2_43_59_/_0.25)]">
@@ -381,11 +381,11 @@ export default async function DashboardPage() {
 
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
               <Card className="overflow-hidden">
-                <CardHeader title="Team tasks" description="Your reporting team's open work" action={<Link href="/tasks?scope=all&status=active" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
+                <CardHeader headingLevel={2} title="Team tasks" description="Your reporting team's open work" action={<Link href="/tasks?scope=all&status=active" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
                 <TaskTable tasks={teamTasks.slice(0, 10)} names={names} empty={{ title: 'Nothing open on the team' }} />
               </Card>
               <Card className="overflow-hidden">
-                <CardHeader title="Pending reviews" description="Submitted for your approval" action={<Link href="/tasks?scope=all&status=ready_for_review" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
+                <CardHeader headingLevel={2} title="Pending reviews" description="Submitted for your approval" action={<Link href="/tasks?scope=all&status=ready_for_review" prefetch={false} className="text-xs font-semibold text-[#045E80] hover:text-[#034C68]">View all</Link>} />
                 <TaskTable tasks={pendingReviews} names={names} empty={{ title: 'Nothing waiting on you' }} />
               </Card>
             </div>

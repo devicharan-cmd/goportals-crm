@@ -22,11 +22,11 @@ import type { Client, ClientInternal, TaskSummary } from '@/types/database'
 
 export default async function ClientDetailPage(props: { params: Promise<{ id: string }> }) {
   const params = await props.params
-  const me = await requireRole(['super_admin', 'manager', 'team_lead', 'employee'])
+  const me = await requireRole(['super_admin', 'manager'])
   const supabase = await createClient()
   const id = params.id
 
-  const clientPromise = supabase.from('clients').select('*').eq('id', id).maybeSingle()
+  const clientPromise = supabase.from('client_directory_records').select('*').eq('id', id).maybeSingle()
   const clientImageUrlsPromise: Promise<Record<string, string>> = Promise.resolve(clientPromise).then(async ({ data }): Promise<Record<string, string>> => data
     ? getClientProfileImageUrls([{ company_profile_image_path: data.company_profile_image_path }])
     : {})
@@ -96,7 +96,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
             </div>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-500">
               {client.contact_name && <span>{client.contact_name}</span>}
-              {client.contact_email && <a href={`mailto:${client.contact_email}`} className="inline-flex items-center gap-1 hover:text-[#034C68]"><Mail className="h-3.5 w-3.5" />{client.contact_email}</a>}
+              {client.contact_email && <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(client.contact_email.trim())}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-[#034C68]"><Mail className="h-3.5 w-3.5" />{client.contact_email}</a>}
               {client.contact_phone && <a href={`tel:${client.contact_phone}`} className="inline-flex items-center gap-1 hover:text-[#034C68]"><Phone className="h-3.5 w-3.5" />{client.contact_phone}</a>}
               {client.whatsapp_group_link && <a href={client.whatsapp_group_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#5B771A] hover:text-[#465B17]"><MessageCircle className="h-3.5 w-3.5" />WhatsApp group</a>}
               {client.gstin && <span>GSTIN {client.gstin}</span>}

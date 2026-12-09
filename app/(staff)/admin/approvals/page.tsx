@@ -22,7 +22,7 @@ export default async function ApprovalsPage() {
   const supabase = await createClient()
   const [profile, { data, error }] = await Promise.all([
     profilePromise,
-    supabase.from('clients')
+    supabase.from('client_directory_records')
       .select('id, company_name, gstin, contact_name, contact_email, contact_phone, created_at, ecommerce_accounts(account_name, platform:platforms(name)), client_services(custom_name, service:services(name)), agreement_acceptances(accepted_at)')
       .eq('status', 'pending')
       .order('created_at'),

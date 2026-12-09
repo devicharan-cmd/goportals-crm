@@ -285,7 +285,8 @@ h3 {
 /* Let short task results fill the staff workspace so the bottom page gutter
    matches the top gutter instead of leaving a large empty strip below. */
 .app-page-main:has(.task-search-page),
-.app-page-main:has(.ticket-search-page) {
+.app-page-main:has(.ticket-search-page),
+.app-page-main:has(.client-directory-page) {
   display: flex;
   min-height: 100%;
   flex-direction: column;
@@ -298,6 +299,12 @@ h3 {
   overflow-y: clip;
 }
 .task-search-page {
+  display: flex;
+  min-height: 100%;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.client-directory-page {
   display: flex;
   min-height: 100%;
   flex: 1 0 auto;
@@ -1249,4 +1256,10 @@ button[aria-haspopup="listbox"]:focus {
   .dashboard-entrance > :nth-child(n + 4) .content-card:nth-child(2) { animation-delay: 560ms; }
   .dashboard-entrance > :nth-child(n + 4) .content-card:nth-child(3) { animation-delay: 630ms; }
   .dashboard-entrance > :nth-child(n + 4) .content-card:nth-child(4) { animation-delay: 700ms; }
+  .client-cards-entrance > article {
+    animation: dashboard-fade-rise 450ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .client-cards-entrance > article:nth-child(2) { animation-delay: 45ms; }
+  .client-cards-entrance > article:nth-child(3) { animation-delay: 90ms; }
+  .client-cards-entrance > article:nth-child(4) { animation-delay: 135ms; }
 }

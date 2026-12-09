@@ -61,6 +61,7 @@ export function SearchableSelect({
   onOpen,
   compactOptions = false,
   denseOptions = false,
+  initialOptionLimit,
   filterDropdown = false,
   optionTextClassName,
   optionListClassName,
@@ -101,6 +102,8 @@ export function SearchableSelect({
   onOpen?: () => void
   compactOptions?: boolean
   denseOptions?: boolean
+  /** Limit the unfiltered menu while keeping every option available through search. */
+  initialOptionLimit?: number
   /** Use the shared filter-menu surface and selection colors. */
   filterDropdown?: boolean
   optionTextClassName?: string
@@ -140,6 +143,9 @@ export function SearchableSelect({
     const query = search.trim().toLowerCase()
     return query ? options.filter(option => `${option.label} ${option.value}`.toLowerCase().includes(query)) : options
   }, [options, search])
+  const visibleOptions = initialOptionLimit !== undefined && !search.trim()
+    ? filteredOptions.slice(0, initialOptionLimit)
+    : filteredOptions
 
   const closeDropdown = useCallback(() => {
     if (!open) return
@@ -328,7 +334,7 @@ export function SearchableSelect({
             className={cn(compactOptions ? 'space-y-2' : 'space-y-1', 'overflow-y-auto', optionListClassName)}
             style={{ maxHeight: Math.max(0, position.maxHeight - (searchable ? 60 : 8) - (dropdownHeading ? 28 : 0) - (dropdownFooter ? 72 : 0)) }}
           >
-            {filteredOptions.map(option => {
+            {visibleOptions.map(option => {
               const active = option.value === value
               return (
                 <button

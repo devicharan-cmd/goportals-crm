@@ -1,12 +1,36 @@
 'use client'
 
 import { useMemo } from 'react'
+import { SearchableSelect } from '@/components/shared/SearchableSelect'
 
 const FALLBACK_TIMEZONES = [
   'Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London', 'Europe/Paris',
   'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
   'Australia/Sydney',
 ]
+const TIMEZONE_LABELS = new Map<string, string>()
+
+function timezoneLabel(timezone: string) {
+  const cached = TIMEZONE_LABELS.get(timezone)
+  if (cached) return cached
+
+  try {
+    const now = new Date()
+    const getPart = (timeZoneName: 'longOffset' | 'longGeneric') => new Intl.DateTimeFormat('en', {
+      timeZone: timezone,
+      timeZoneName,
+    }).formatToParts(now).find(part => part.type === 'timeZoneName')?.value
+    const offset = getPart('longOffset') ?? 'GMT'
+    const name = getPart('longGeneric') ?? timezone.replaceAll('_', ' ')
+    const label = `(${offset}) ${name} (${timezone})`
+    TIMEZONE_LABELS.set(timezone, label)
+    return label
+  } catch {
+    const label = timezone.replaceAll('_', ' ')
+    TIMEZONE_LABELS.set(timezone, label)
+    return label
+  }
+}
 
 export function TimezoneSelect({
   value,
@@ -31,12 +55,19 @@ export function TimezoneSelect({
     const supported = typeof intlWithTimeZones.supportedValuesOf === 'function'
       ? intlWithTimeZones.supportedValuesOf('timeZone')
       : FALLBACK_TIMEZONES
-    return Array.from(new Set([value, ...supported].filter(Boolean))).sort()
+    return Array.from(new Set([value, ...FALLBACK_TIMEZONES, ...supported].filter(Boolean)))
   }, [disabled, value])
 
   return (
-    <select
-      className={`form-field h-[42px] rounded-xl border-slate-200 py-2.5 ${invalid ? '!border-red-500 !text-slate-900' : ''}`}
+    <SearchableSelect
+      searchable
+      filterDropdown
+      compactOptions
+      initialOptionLimit={10}
+      searchPlaceholder="Search all timezones..."
+      aria-label="Timezone"
+      dropdownMaxHeight={240}
+      className={`!h-[42px] rounded-xl border-slate-200 ${invalid ? '!border-red-500 !text-slate-900' : ''}`}
       value={value}
       onChange={event => onChange(event.target.value)}
       disabled={disabled}
@@ -45,7 +76,7 @@ export function TimezoneSelect({
       aria-describedby={ariaDescribedBy}
     >
       <option value="">Select timezone</option>
-      {values.map(timezone => <option key={timezone} value={timezone}>{timezone.replaceAll('_', ' ')}</option>)}
-    </select>
+      {values.map(timezone => <option key={timezone} value={timezone}>{timezoneLabel(timezone)}</option>)}
+    </SearchableSelect>
   )
 }

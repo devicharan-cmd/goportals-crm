@@ -193,7 +193,7 @@ export function TaskFilterToolbar({
     }
   }, [scope, showAssignedScope, scopeCounts.mine, scopeCounts.assigned, scopeCounts.all])
 
-  const toggle = 'task-filter-toggle inline-flex h-9 items-center rounded-lg bg-[var(--crm-panel)] p-1 ring-1 ring-inset ring-[var(--crm-border-soft)] sm:max-lg:h-8 sm:max-lg:p-0.5 max-sm:h-8 max-sm:p-0.5'
+  const toggle = 'task-filter-toggle inline-flex h-9 items-center rounded-[12px] bg-[var(--crm-panel)] p-1 ring-1 ring-inset ring-[var(--crm-border-soft)] sm:max-lg:h-8 sm:max-lg:p-0.5 max-sm:h-8 max-sm:p-0.5'
   const scopeToggle = 'task-filter-scope-toggle relative inline-flex h-9 gap-px rounded-lg border border-slate-200 bg-white p-0 sm:max-lg:h-8 max-sm:h-8 max-sm:min-w-0 max-sm:flex-1 max-sm:rounded-lg'
   const select = 'task-filter-select h-9 w-full !justify-start rounded-xl px-2.5 pr-2 py-1 !text-xs [&>span]:!flex-none sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-xl max-sm:px-1.5 max-sm:!text-[10px]'
   const selectedOptionClassName = 'bg-[#E9ECE4] text-[var(--crm-ink)]'
@@ -321,9 +321,9 @@ export function TaskFilterToolbar({
               aria-label={option.label}
               title={option.label}
               className={cn(
-                'flex h-7 w-8 items-center justify-center rounded-md border border-transparent transition sm:max-lg:h-7 sm:max-lg:w-7 max-sm:h-7 max-sm:w-7',
+                'flex h-7 w-8 items-center justify-center rounded-[9px] border border-transparent transition sm:max-lg:h-7 sm:max-lg:w-7 max-sm:h-7 max-sm:w-7',
                 view === option.value
-                  ? 'border-[var(--crm-border)] bg-[var(--crm-surface)] text-[var(--crm-ink)] shadow-sm'
+                  ? 'border-[var(--crm-border)] bg-[var(--crm-surface)] text-[var(--crm-ink)] shadow-[0_1px_2px_#15201c1a]'
                   : 'text-[var(--crm-muted)] hover:bg-[var(--crm-ink-09)] hover:text-[var(--crm-ink)]',
               )}
             >

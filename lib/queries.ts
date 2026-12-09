@@ -2,7 +2,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { ROLE_LABELS } from '@/lib/constants'
 import { parseTaskCode, parseTicketCode, taskCode, ticketCode } from '@/lib/utils'
-import type { AppRole, Department, Platform, Profile, Service, StaffDirectoryEntry, TaskAssigneeHistoryItem, TaskSummary } from '@/types/database'
+import type { AppRole, Client, Department, Platform, Profile, Service, StaffDirectoryEntry, TaskAssigneeHistoryItem, TaskSummary } from '@/types/database'
 
 /** Columns + joins used by every task list / board. */
 export const TASK_LIST_SELECT =
@@ -69,9 +69,25 @@ export async function addTaskAssigneeHistory<T extends { id: string }>(
 export const TICKET_LIST_SELECT = 'id, ticket_number, client_id, category, subject, priority, is_urgent, status, created_at, client:clients(id, company_name)'
 export const STAFF_TICKET_LIST_SELECT = 'id, ticket_number, client_id, category, subject, priority, is_urgent, status, created_at, client:clients(id, company_name, company_profile_image_path)'
 
-/** Fields rendered by the paginated staff Clients list. */
-export const CLIENT_LIST_SELECT =
-  'id, company_name, gstin, contact_name, contact_email, contact_phone, company_profile_image_path, status, address_line, city, state, postal_code, country, client_handling_team(profile_id)'
+/** Shared row returned by the scoped Clients-tab RPC for both visual layouts. */
+export type ClientDirectoryPerson = {
+  profile_id: string
+  full_name: string | null
+  email: string | null
+  avatar_url: string | null
+}
+export type ClientDirectoryRow = Pick<Client,
+  'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
+  | 'company_profile_image_path' | 'owner_id' | 'status' | 'signup_source' | 'approved_by'
+  | 'approved_at' | 'created_at' | 'updated_at' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
+> & { client_handling_team: ClientDirectoryPerson[] }
+export type ClientDirectoryPocOption = { id: string; name: string }
+export type ClientDirectoryPageData = {
+  clients: ClientDirectoryRow[]
+  poc_options: ClientDirectoryPocOption[]
+  has_more: boolean
+  next_offset: number | null
+}
 
 export type Person = Pick<Profile, 'id' | 'full_name' | 'email' | 'avatar_url' | 'role' | 'job_title' | 'status' | 'weekly_capacity_hours' | 'created_at' | 'reporting_to'> & Partial<Pick<Profile, 'phone'>>
 export type TaskAssignerInfo = { name: string; role: AppRole; avatarUrl: string | null }

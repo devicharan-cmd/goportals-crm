@@ -17,7 +17,7 @@ export const ROLE_STYLES: Record<AppRole, { avatar: string; badge: string; text:
   manager:       { avatar: 'bg-amber-100 text-amber-700', badge: 'border-sky-200 text-sky-700 hover:border-sky-500', text: 'text-sky-700' },
   team_lead:   { avatar: 'bg-violet-100 text-violet-700', badge: 'border-violet-200 text-violet-700 hover:border-violet-500', text: 'text-violet-700' },
   employee:    { avatar: 'bg-emerald-100 text-emerald-700', badge: 'border-emerald-200 text-emerald-700 hover:border-emerald-500', text: 'text-emerald-700' },
-  client:      { avatar: 'bg-[#E8F3C8] text-[#465B17]', badge: 'border-[#D3E896] text-[#465B17] hover:border-[#95C12C]', text: 'text-[#465B17]' },
+  client:      { avatar: 'bg-[#e9d9ed] text-[#593469]', badge: 'border-[#D3E896] text-[#465B17] hover:border-[#95C12C]', text: 'text-[#465B17]' },
 }
 
 export const TASK_STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [

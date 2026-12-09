@@ -3,17 +3,13 @@
 import { requireClient, requireRole, requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { CLIENT_PAGE_SIZE, TASK_BOARD_STATUS_PAGE_SIZE, TASK_PAGE_SIZE, TASK_STATUS_OPTIONS, TICKET_PAGE_SIZE } from '@/lib/constants'
-import { CLIENT_LIST_SELECT, nameMap, normalizeTaskSummaryRows, STAFF_TICKET_LIST_SELECT, TASK_SUMMARY_SELECT, type TaskAssignerInfo, type TaskPageCursor } from '@/lib/queries'
+import { nameMap, normalizeTaskSummaryRows, STAFF_TICKET_LIST_SELECT, TASK_SUMMARY_SELECT, type ClientDirectoryPageData, type ClientDirectoryRow, type TaskAssignerInfo, type TaskPageCursor } from '@/lib/queries'
 import { parseTaskCode, parseTicketCode } from '@/lib/utils'
-import type { Client, TaskStatus, TaskSummary, Ticket } from '@/types/database'
+import type { TaskStatus, TaskSummary, Ticket } from '@/types/database'
 
 type TicketStatusFilter = 'unassigned' | 'assigned' | 'closed'
 type StaffTicketCursor = Pick<Ticket, 'id' | 'created_at'>
 type ClientStatusFilter = '' | 'active' | 'pending' | 'suspended' | 'rejected'
-type ClientSearchRow = Pick<Client,
-  'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
-  | 'company_profile_image_path' | 'status' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
-> & { client_handling_team: { profile_id: string }[] }
 type StaffTicketSearchRow = Pick<Ticket, 'id' | 'ticket_number' | 'client_id' | 'category' | 'subject' | 'priority' | 'is_urgent' | 'status' | 'created_at'> & { client: {
   id: string
   company_name: string
@@ -513,8 +509,9 @@ export async function searchStaffTickets(value: string, status: TicketStatusFilt
   }
 }
 
-export async function searchClients(value: string, status: ClientStatusFilter, offset = 0): Promise<{
-  clients: ClientSearchRow[]
+export async function searchClients(value: string, status: ClientStatusFilter, offset = 0, pocId = ''): Promise<{
+  clients: ClientDirectoryRow[]
+  pocOptions: ClientDirectoryPageData['poc_options']
   imageUrlByPath: Record<string, string>
   hasMore: boolean
   nextOffset: number | null
@@ -526,25 +523,24 @@ export async function searchClients(value: string, status: ClientStatusFilter, o
   await requireRole(['super_admin', 'manager', 'team_lead', 'employee'])
   const supabase = await createClient()
   const queryText = safeSearchText(value)
-  let query = supabase.from('clients')
-    .select(CLIENT_LIST_SELECT)
-    .order('company_name')
-    .order('id')
-    .range(offset, offset + CLIENT_PAGE_SIZE)
-  if (queryText) query = query.ilike('company_name', `%${queryText}%`)
-  if (status) query = query.eq('status', status)
-
-  const { data, error } = await query
+  const normalizedPocId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pocId) ? pocId : null
+  const { data, error } = await supabase.rpc('staff_client_directory_page', {
+    p_search: queryText || null,
+    p_status: status || null,
+    p_offset: offset,
+    p_limit: CLIENT_PAGE_SIZE,
+    p_poc_id: normalizedPocId,
+  })
   if (error) throw new Error(error.message)
-
-  const hasMore = (data?.length ?? 0) > CLIENT_PAGE_SIZE
-  const clients = (data ?? []).slice(0, CLIENT_PAGE_SIZE) as ClientSearchRow[]
+  if (!data || typeof data !== 'object') throw new Error('Client directory returned an invalid response')
+  const page = data as unknown as ClientDirectoryPageData
   return {
-    clients,
+    clients: page.clients,
+    pocOptions: page.poc_options,
     // Images are signed client-side after list rows paint. This keeps typing
     // and pagination responsive instead of making each search wait on Storage.
     imageUrlByPath: {},
-    hasMore,
-    nextOffset: hasMore ? offset + clients.length : null,
+    hasMore: page.has_more,
+    nextOffset: page.next_offset,
   }
 }

@@ -13,12 +13,13 @@ export function Card({ className, children, id }: { className?: string; children
 }
 
 export function CardHeader({
-  title, description, action, className,
-}: { title: React.ReactNode; description?: React.ReactNode; action?: React.ReactNode; className?: string }) {
+  title, description, action, className, headingLevel = 3,
+}: { title: React.ReactNode; description?: React.ReactNode; action?: React.ReactNode; className?: string; headingLevel?: 2 | 3 }) {
+  const Heading = headingLevel === 2 ? 'h2' : 'h3'
   return (
     <div className={cn('flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4', className)}>
       <div className="min-w-0">
-        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+        <Heading className="text-sm font-semibold text-slate-900">{title}</Heading>
         {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
       </div>
       {action}
@@ -158,7 +159,7 @@ export function CompanyAvatar({ name, src, size = 'md', className, rounded = fal
     : { xs: 20, sm: 40, md: 56, lg: 80 }[size]
   return (
     <div aria-label={`${name} company image`} role="img" className={cn(
-      'flex flex-shrink-0 items-center justify-center overflow-hidden bg-gradient-to-br from-[#0A6F94] to-[#033B51] font-sans font-bold text-white',
+      'flex flex-shrink-0 items-center justify-center overflow-hidden bg-[#e9d9ed] font-sans font-bold text-[#593469]',
       rounded ? 'rounded-full' : 'rounded-lg',
       sizes[size], className,
     )} style={size === 'xs' ? { width: 20, height: 20, minWidth: 20, minHeight: 20 } : undefined}>

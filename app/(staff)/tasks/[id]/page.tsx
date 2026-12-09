@@ -250,7 +250,12 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   const createdByMe = task.created_by === me.id
   const canEditOrReassignRole = ['super_admin', 'manager', 'team_lead'].includes(me.role)
   const isCurrentAssigneeOrCreator = task.assignee_id === me.id || createdByMe
-  const canManageTask = !isFormerAssignee && canEditOrReassignRole && isCurrentAssigneeOrCreator
+  const canManageOwnSelfAssignedTask = me.role === 'employee'
+    && retainsSelfAssignmentControl
+    && currentlySelfAssigned
+    && task.assignee_id === me.id
+  const canManageTask = !isFormerAssignee
+    && ((canEditOrReassignRole && isCurrentAssigneeOrCreator) || canManageOwnSelfAssignedTask)
   const canReassignTask = !task.task_group_id && !isFormerAssignee && canManageTask
   const canEditChecklist = !isFormerAssignee && (canManageTask || task.assignee_id === me.id)
   const taskListParams = new URLSearchParams()

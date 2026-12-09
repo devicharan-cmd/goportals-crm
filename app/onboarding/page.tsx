@@ -14,7 +14,7 @@ export default async function OnboardingPage() {
   const supabase = await createClient()
   const [{ data: client }, { data: platforms }, { data: services }, { data: agreement, error: agreementError }, { data: needsAgreement }] =
     await Promise.all([
-      supabase.from('clients').select('*').eq('owner_id', profile.id).maybeSingle(),
+      supabase.from('client_directory_records').select('*').eq('owner_id', profile.id).maybeSingle(),
       supabase.from('platforms').select('*').eq('is_active', true).order('sort_order'),
       supabase.from('services').select('*').eq('is_active', true).order('sort_order'),
       supabase.from('agreements').select('*').eq('is_current', true).maybeSingle(),

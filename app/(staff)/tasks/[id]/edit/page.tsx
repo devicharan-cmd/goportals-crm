@@ -27,14 +27,8 @@ export default async function EditTaskPage(props: { params: Promise<{ id: string
     redirect(`/tasks/${task.id}${searchParams.scope ? `?scope=${searchParams.scope}` : ''}`)
   }
   const canEditOrReassignRole = ['super_admin', 'manager', 'team_lead'].includes(me.role)
-  const canManageOwnSelfAssignedTask = me.role === 'employee'
-    && !task.is_scheduled
-    && task.created_by === me.id
-    && task.assignee_id === me.id
-    && task.assigned_by === me.id
-  const canManageTask = (canEditOrReassignRole
-    && (task.assignee_id === me.id || task.created_by === me.id))
-    || canManageOwnSelfAssignedTask
+  const canManageTask = task.created_by === me.id
+    || (canEditOrReassignRole && task.assignee_id === me.id)
   const canReassignTask = canManageTask
   if (!canManageTask) {
     redirect(`/tasks/${task.id}${searchParams.scope ? `?scope=${searchParams.scope}` : ''}`)

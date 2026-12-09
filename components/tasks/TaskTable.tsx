@@ -76,8 +76,9 @@ export function TaskTable({
     : task.ticket_id === null ? 'No ticket' : '—'
   const canReassignTask = (task: TaskSummary) => {
     if (!assignOptions || task.task_group_id || TASK_TERMINAL_STATUSES.includes(task.status)) return false
-    return ['super_admin', 'manager', 'team_lead'].includes(editableTaskRole ?? '')
-      && (task.assignee_id === editableTaskActorId || task.created_by === editableTaskActorId)
+    return task.created_by === editableTaskActorId
+      || (['super_admin', 'manager', 'team_lead'].includes(editableTaskRole ?? '')
+        && task.assignee_id === editableTaskActorId)
   }
   const assignedByColumnWidths = [
     8,

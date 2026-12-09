@@ -273,7 +273,7 @@ export function ClientSearchResults({ onlyIds }: { onlyIds?: string[] } = {}) {
     <>
       {error && <Alert>{error}</Alert>}
       {searching && <span className="sr-only" role="status">Searching clients</span>}
-      <div className="border-b border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-5">
+      <div className="border-b border-slate-100 bg-[#fdfdfa] px-4 py-3 sm:px-5">
         <div className="flex items-center justify-between gap-4">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Client directory</h2>
@@ -281,7 +281,7 @@ export function ClientSearchResults({ onlyIds }: { onlyIds?: string[] } = {}) {
           </div>
           <span className="text-xs font-medium text-slate-500">{displayedClients.length} {displayedClients.length === 1 ? 'client' : 'clients'}</span>
         </div>
-        <div className="mt-3 hidden grid-cols-[minmax(0,1fr)_minmax(0,520px)] gap-6 border-t border-slate-200/80 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-400 lg:grid">
+        <div className="mt-3 hidden grid-cols-[minmax(0,1fr)_minmax(0,520px)] gap-6 border-t border-slate-200/80 pt-3 text-[13px] font-medium leading-[19.5px] tracking-normal text-[#66726c] lg:grid">
           <span>Client</span>
           <div className="grid grid-cols-2 gap-3"><span>Open work</span><span>Client handling team</span></div>
         </div>
@@ -311,8 +311,9 @@ export function ClientSearchResults({ onlyIds }: { onlyIds?: string[] } = {}) {
                     <CompanyAvatar
                       name={client.company_name}
                       src={client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null}
+                      rounded
                       size="md"
-                      className="h-12 w-12 text-base"
+                      className="h-12 w-12 text-base !bg-[#d8edc3] !text-[#1f5630]"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -484,17 +485,18 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
       <aside className={`notification-drawer max-[520px]:w-[100vw] max-[520px]:rounded-[18px_0_0_18px] ${selected ? 'notification-drawer-open' : ''}`} role="dialog" aria-modal={!!selected} aria-label={selected ? `${selected.company_name} details` : 'Client details'} aria-hidden={!selected}>
         {selected && <>
           <header className="notification-drawer-header flex items-center justify-between">
-            <h2 className="!text-[18px] !font-[650] !leading-[27px] !tracking-normal !text-[#15201c]">{selected.company_name}</h2>
+            <h2 className="!text-[18px] !font-[650] !leading-[27px] !tracking-normal !text-[#15201c]">Client details</h2>
             <button type="button" className="notification-drawer-close" onClick={() => setSelectedId(null)} aria-label="Close client details"><X /></button>
           </header>
           <div className="notification-drawer-list space-y-[22px] !px-[22px] !pb-5 !pt-3 text-[13px] leading-[19.5px] text-[#15201c]">
             <div className="flex items-center gap-4">
               <CompanyAvatar name={selected.company_name} src={selectedImage} rounded size="lg" className="!h-20 !w-20 !shrink-0 !text-2xl !bg-[#d8edc3] !text-[#1f5630]" />
               <div className="min-w-0 flex-1 text-[13px] leading-[19.5px]">
-                <p className="truncate text-[#47534d]">{selected.contact_name || 'No contact name'} <span className="font-semibold text-[#15201c]">at {selected.company_name}</span></p>
+                <p className="truncate font-semibold text-[#15201c]">{selected.company_name}</p>
+                <p className="truncate text-[#47534d]">{selected.contact_name || 'No contact name'}</p>
                 <p className="text-[#47534d]">{selected.approved_at ? `Approved ${formatDate(selected.approved_at)}` : 'Client'}{selected.city ? <> <span className="text-[#66726c]">· {selected.city}</span></> : null}</p>
               </div>
-              <button type="button" aria-label={starred.includes(selected.id) ? `Unstar ${selected.company_name}` : `Star ${selected.company_name}`} aria-pressed={starred.includes(selected.id)} onClick={() => toggleStar(selected.id)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#d6dad0] text-[#66726c] hover:bg-[#f2f4ee]">
+              <button type="button" aria-label={starred.includes(selected.id) ? `Unstar ${selected.company_name}` : `Star ${selected.company_name}`} aria-pressed={starred.includes(selected.id)} onClick={() => toggleStar(selected.id)} className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-[#d6dad0] bg-[#fdfdfa] text-[#66726c] hover:bg-[#f2f4ee]">
                 <Star size={19} fill={starred.includes(selected.id) ? '#f2b33d' : 'none'} color={starred.includes(selected.id) ? '#f2b33d' : 'currentColor'} />
               </button>
             </div>

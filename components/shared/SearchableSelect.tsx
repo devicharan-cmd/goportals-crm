@@ -101,7 +101,7 @@ export function SearchableSelect({
   onOpen?: () => void
   compactOptions?: boolean
   denseOptions?: boolean
-  /** Match the shared filter-menu surface without changing selected option styling. */
+  /** Use the shared filter-menu surface and selection colors. */
   filterDropdown?: boolean
   optionTextClassName?: string
   optionListClassName?: string
@@ -341,14 +341,19 @@ export function SearchableSelect({
                   className={cn(
                     cn('flex w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50', filterDropdown && 'cursor-pointer disabled:cursor-not-allowed', optionTextClassName, compactOptions || denseOptions ? 'py-1' : 'py-2'),
                     active
-                      ? cn(filterDropdown ? 'font-normal' : 'font-medium', selectedOptionClassName ?? 'bg-[#EAF4F8] text-[#034C68]')
+                      ? cn(
+                          filterDropdown ? 'font-normal' : 'font-medium',
+                          selectedOptionClassName ?? (filterDropdown
+                            ? 'bg-[var(--crm-panel)] text-[var(--crm-ink)]'
+                            : 'bg-[#EAF4F8] text-[#034C68]'),
+                        )
                       : filterDropdown
-                        ? 'bg-[var(--crm-surface)] text-[var(--crm-ink)] hover:bg-[var(--crm-panel)]'
+                        ? 'bg-[var(--crm-surface)] text-[var(--crm-ink)] hover:bg-[var(--crm-app-bg)] hover:text-[var(--crm-ink)]'
                         : 'text-slate-700 hover:bg-slate-50',
                   )}
                 >
                   <span className="min-w-0 flex-1 text-left whitespace-nowrap">{option.content ?? <span className="block whitespace-nowrap">{option.label}</span>}</span>
-                  {active && <Check className={cn('h-4 w-4 shrink-0 text-[#045E80]', selectedCheckClassName)} />}
+                  {active && <Check className={cn('h-4 w-4 shrink-0', selectedCheckClassName ?? (filterDropdown ? 'text-[var(--crm-review)]' : 'text-[#045E80]'))} />}
                 </button>
               )
             })}

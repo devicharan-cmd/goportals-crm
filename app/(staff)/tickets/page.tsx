@@ -1,13 +1,12 @@
-import { Plus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole } from '@/lib/auth'
 import { TICKET_PAGE_SIZE } from '@/lib/constants'
-import { ButtonLink } from '@/components/ui/button'
 import { TicketSearchField, TicketSearchProvider, TicketSearchResults } from '@/components/shared/TicketSearch'
 import type { TicketListItem } from '@/components/shared/TicketTable'
 import { STAFF_TICKET_LIST_SELECT } from '@/lib/queries'
 import { StaffTicketTabs } from '@/components/tickets/StaffTicketTabs'
 import { StaffTicketFilters, type StaffTicketFilterOption } from '@/components/tickets/StaffTicketFilters'
+import { StaffNewTicketNotice } from '@/components/tickets/StaffNewTicketNotice'
 
 export const metadata = { title: 'Tickets' }
 
@@ -130,7 +129,7 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
           <div className="flex min-w-0 items-center justify-between gap-2">
             <div className="min-w-0 overflow-x-auto"><StaffTicketTabs activeStatus={tab} initialCounts={initialCounts} clientId={clientId} pocId={pocId} /></div>
             {(role === 'super_admin' || role === 'manager') && (
-              <ButtonLink href="/tickets/new" prefetch={false} size="sm" className="shrink-0 whitespace-nowrap"><Plus className="h-3.5 w-3.5" /> New ticket</ButtonLink>
+              <StaffNewTicketNotice />
             )}
           </div>
           <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">

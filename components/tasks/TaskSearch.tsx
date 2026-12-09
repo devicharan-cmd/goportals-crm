@@ -745,18 +745,6 @@ export function TaskSearchResults() {
         <div role="status" aria-label={`Loading ${search.scope === 'mine' ? 'your' : search.scope === 'assigned' ? 'assigned' : 'all'} tasks`}>
           <TaskResultsSkeleton board={search.board} />
         </div>
-      ) : search.board && search.tasks.length === 0 && search.scope === 'mine' ? (
-        <TaskBoard
-          tasks={[]}
-          names={search.names}
-          assignOptions={search.assignOptions}
-          scope={search.scope}
-          editableTaskActorId={search.editableTaskActorId}
-          onMyTasksCountChange={search.adjustMyTaskCount}
-          statusCounts={search.boardStatusCounts}
-        />
-      ) : search.board && search.tasks.length === 0 ? (
-        <EmptyTaskBoard />
       ) : search.board ? (
         <TaskBoard
           tasks={search.tasks}

@@ -159,7 +159,7 @@ export function CompanyAvatar({ name, src, size = 'md', className, rounded = fal
     : { xs: 20, sm: 40, md: 56, lg: 80 }[size]
   return (
     <div aria-label={`${name} company image`} role="img" className={cn(
-      'flex flex-shrink-0 items-center justify-center overflow-hidden bg-[#e9d9ed] font-sans font-bold text-[#593469]',
+      'flex flex-shrink-0 items-center justify-center overflow-hidden bg-[#d8edc3] font-sans font-bold text-[#1f5630]',
       rounded ? 'rounded-full' : 'rounded-lg',
       sizes[size], className,
     )} style={size === 'xs' ? { width: 20, height: 20, minWidth: 20, minHeight: 20 } : undefined}>

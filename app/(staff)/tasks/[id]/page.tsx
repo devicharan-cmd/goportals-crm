@@ -175,7 +175,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     && task.assignee_id !== me.id
     && task.assigned_by !== me.id
     && assigneeHistory.some(assignee => assignee.profile_id === me.id && !assignee.is_current)
-  if (isFormerAssignee) {
+  if (isFormerAssignee && task.created_by !== me.id) {
     const destination = searchParams.scope === 'mine' || searchParams.scope === 'assigned' || searchParams.scope === 'all'
       ? `/tasks?scope=${searchParams.scope}`
       : '/tasks'
@@ -249,14 +249,11 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   const scopedTasksContext = searchParams.scope === 'mine' || searchParams.scope === 'assigned' || searchParams.scope === 'all'
   const createdByMe = task.created_by === me.id
   const canEditOrReassignRole = ['super_admin', 'manager', 'team_lead'].includes(me.role)
-  const isCurrentAssigneeOrCreator = task.assignee_id === me.id || createdByMe
-  const canManageOwnSelfAssignedTask = me.role === 'employee'
-    && retainsSelfAssignmentControl
-    && currentlySelfAssigned
-    && task.assignee_id === me.id
-  const canManageTask = !isFormerAssignee
-    && ((canEditOrReassignRole && isCurrentAssigneeOrCreator) || canManageOwnSelfAssignedTask)
-  const canReassignTask = !task.task_group_id && !isFormerAssignee && canManageTask
+  const canManageTask = createdByMe
+    || (!isFormerAssignee && canEditOrReassignRole && task.assignee_id === me.id)
+    || (!isFormerAssignee && me.role === 'employee'
+      && retainsSelfAssignmentControl && currentlySelfAssigned && task.assignee_id === me.id)
+  const canReassignTask = !task.task_group_id && canManageTask
   const canEditChecklist = !isFormerAssignee && (canManageTask || task.assignee_id === me.id)
   const taskListParams = new URLSearchParams()
   if (scopedTasksContext) taskListParams.set('scope', searchParams.scope!)
@@ -469,7 +466,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
                 role: taskAssigner.role,
               } : null}
               assignedAt={task.assigned_at}
-              canChangeStatus={task.assignee_id === me.id || task.created_by === me.id}
+              canChangeStatus={task.assignee_id === me.id}
               canRequestChanges={Boolean(task.task_group_id && (task.assignee_sequence ?? 1) > 1 && task.assignee_id === me.id && !isFormerAssignee)}
               canEditPriority={canManageTask}
               canEditUrgent={canManageTask}

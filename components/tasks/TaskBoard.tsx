@@ -240,9 +240,7 @@ export function TaskBoard({
     .filter(status => status !== 'changes_requested')
   const canEditTask = (task: TaskSummary) =>
     !readOnly
-    && (!editableTaskActorId
-      || task.assignee_id === editableTaskActorId
-      || task.created_by === editableTaskActorId)
+    && (!editableTaskActorId || task.assignee_id === editableTaskActorId)
   useEffect(() => setTasks(initial), [initial])
   useEffect(() => {
     if (statusCounts) setColumnCounts(statusCounts)

@@ -568,10 +568,10 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-sidebar-bg)] p-3">
         <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
           <ClientSearchField />
-          {canSwitchView && <div className="client-view-toggle inline-flex h-9 shrink-0 items-center gap-0.5 rounded-[12px] border border-[#e5e8e0] bg-[var(--crm-panel)] p-[3px]" role="group" aria-label="Client view">
-            <button type="button" onClick={() => changeView('list')} aria-pressed={view === 'list'} aria-label="Table view" title="Table view" className={`flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] ${view === 'list' ? 'bg-[#fdfdfa] text-[#15201c] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]' : 'bg-transparent text-[#66726c]'}`}><List size={16} /><span>Table</span></button>
+          <div className="client-view-toggle inline-flex h-9 shrink-0 items-center gap-0.5 rounded-[12px] border border-[#e5e8e0] bg-[var(--crm-panel)] p-[3px]" role="group" aria-label="Client view">
+            {canSwitchView && <button type="button" onClick={() => changeView('list')} aria-pressed={view === 'list'} aria-label="Table view" title="Table view" className={`flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] ${view === 'list' ? 'bg-[#fdfdfa] text-[#15201c] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]' : 'bg-transparent text-[#66726c]'}`}><List size={16} /><span>Table</span></button>}
             <button type="button" onClick={() => changeView('cards')} aria-pressed={view === 'cards'} aria-label="Cards view" title="Cards view" className={`flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] ${view === 'cards' ? 'bg-[#fdfdfa] text-[#15201c] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]' : 'bg-transparent text-[#66726c]'}`}><LayoutGrid size={16} /><span>Cards</span></button>
-          </div>}
+          </div>
         </div>
         <div className="ml-auto flex items-center gap-2" role="group" aria-label="Client filters">
           <button type="button" onClick={() => setStarredOnly(false)} aria-pressed={!starredOnly} className={`h-9 rounded-xl border px-3 text-xs font-semibold transition-colors ${!starredOnly ? 'border-[#15201c] bg-[#15201c] text-[#f3f6ef]' : 'border-[#d6dad0] bg-[#fdfdfa] text-[#47534d] hover:border-[#c4c9bd] hover:text-[#15201c]'}`}>All <span className="ml-1 tabular-nums opacity-70">{clients.length}</span></button>

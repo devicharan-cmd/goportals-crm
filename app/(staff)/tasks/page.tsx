@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth'
-import { assigneeFilterPeopleFor, getTaskPageBootstrap, nameMap, normalizeTaskSummaryRows, taskAssigneeOptionsFor, taskAssignerFilterPeopleFor, TASK_SUMMARY_SELECT, type TaskAssignerInfo } from '@/lib/queries'
+import { assigneeFilterPeopleFor, getTaskPageLookups, nameMap, normalizeTaskSummaryRows, taskAssigneeOptionsFor, taskAssignerFilterPeopleFor, TASK_SUMMARY_SELECT, type TaskAssignerInfo } from '@/lib/queries'
 import { searchTaskBoard, type TaskBoardStatusCounts, type TaskSearchFilters } from '@/app/actions/search'
 import { TASK_PAGE_SIZE } from '@/lib/constants'
 import { ButtonLink } from '@/components/ui/button'
@@ -25,7 +25,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
     : defaultScope
   const board = searchParams.view !== 'list'
   const status = searchParams.status ?? 'all'
-  const bootstrapPromise = getTaskPageBootstrap()
+  const lookupsPromise = getTaskPageLookups({ includePeople: true, includeAssignments: true })
   const taskFilters: TaskSearchFilters = {
     scope,
     status,
@@ -97,14 +97,13 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
   // The list keeps its single, global 50-row page for table pagination.
   const taskResultPromise = board ? null : profilePromise.then(me => taskQuery(me.id))
   const boardResultPromise = board ? searchTaskBoard('', taskFilters) : null
-  const [me, bootstrap, taskResult, boardResult] = await Promise.all([
+  const [me, lookups, taskResult, boardResult] = await Promise.all([
     profilePromise,
-    bootstrapPromise,
+    lookupsPromise,
     taskResultPromise,
     boardResultPromise,
   ])
   if (taskResult?.error) throw taskResult.error
-  const { lookups, counts: taskCounts } = bootstrap
   const canSeeMore = me.role !== 'employee'
   const tasks = board
     ? boardResult!.tasks
@@ -118,9 +117,13 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
   // `staff_task_scope_counts` is deliberately unfiltered for the default tab
   // counters, so using it here made the badge show the global visible total
   // (for example 79) even when an assignee filter returned no tasks.
-  const allTaskCount = scope === 'all'
-    ? Number(board ? boardResult!.totalCount : needsExactPageCount ? taskResult?.count ?? 0 : taskCounts?.all_visible_count ?? 0)
-    : Number(taskCounts?.all_visible_count ?? 0)
+  const allTaskCount = scope !== 'all'
+    ? null
+    : board
+      ? boardResult!.totalCount
+      : needsExactPageCount
+        ? Number(taskResult?.count ?? 0)
+        : null
   const lastTask = tasks[tasks.length - 1]
   const initialTaskCursor = !board && hasMoreTasks && lastTask
     ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }
@@ -162,8 +165,8 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
       initialNames={{ ...names, ...(boardResult?.names ?? {}) }}
       initialTaskAssigners={{ ...taskAssigners, ...(boardResult?.taskAssigners ?? {}) }}
       initialScopeCounts={{
-        mine: Number(taskCounts?.mine_active_count ?? 0),
-        assigned: Number(taskCounts?.assigned_by_me_count ?? 0),
+        mine: null,
+        assigned: null,
         all: allTaskCount,
       }}
       assignOptions={assignOptions}

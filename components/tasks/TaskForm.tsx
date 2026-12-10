@@ -15,7 +15,7 @@ import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { AttachmentPicker } from '@/components/shared/AttachmentPicker'
 import { TaskDatePicker } from '@/components/shared/TaskDatePicker'
 import { ToggleSwitch } from '@/components/shared/ToggleSwitch'
-import { DEADLINE_OPTIONS, PRIORITY_OPTIONS, TICKET_STATUS_LABELS, TYPE_OPTIONS } from '@/lib/constants'
+import { DEADLINE_OPTIONS, NO_TICKET_LABEL, PRIORITY_OPTIONS, TICKET_STATUS_LABELS, TYPE_OPTIONS } from '@/lib/constants'
 import { TICKET_CATEGORY_BY_VALUE } from '@/lib/ticket-categories'
 import { rafThrottle } from '@/lib/raf-throttle'
 import { cn, dueDateFor, errorMessage, ticketCode } from '@/lib/utils'
@@ -558,7 +558,7 @@ export function TaskForm(p: TaskFormProps) {
     const assigneeMissing = p.mode === 'create' && form.assignee_ids.length === 0
     setAssigneeError(assigneeMissing ? 'Please select at least one assignee before creating the task.' : '')
     const ticketMissing = !form.ticket_id
-    setTicketError(ticketMissing ? 'Select a ticket or choose No ticket.' : '')
+    setTicketError(ticketMissing ? `Select a ticket or choose ${NO_TICKET_LABEL}.` : '')
     const visibilityMissing = p.mode === 'create' && !form.visibility
     setVisibilityError(visibilityMissing ? 'Choose Public or Private task visibility.' : '')
     const scheduleValidationMissing = schedulerMissing || scheduleEditMissing
@@ -873,14 +873,14 @@ export function TaskForm(p: TaskFormProps) {
         </Field>
         <Field label="Ticket" required={p.mode === 'create'} error={ticketError} errorId="task-ticket-error"
                hint={!ticketError
-                 ? !form.client_id ? 'Client is optional for private tasks without a ticket.' : loadingTickets ? 'Loading…' : ticketLoadError || (selectedTicket ? ticketRequestSummary(selectedTicket, p.platforms) : 'Choose a ticket or explicitly select No ticket')
+                 ? !form.client_id ? 'Client is optional for private tasks without a ticket.' : loadingTickets ? 'Loading…' : ticketLoadError || (selectedTicket ? ticketRequestSummary(selectedTicket, p.platforms) : `Choose a ticket or explicitly select ${NO_TICKET_LABEL}`)
                  : undefined}>
-          <FormSelect label="Select ticket" value={form.ticket_id} disabled={loadingTickets || (p.mode === 'edit' && t?.visibility === 'private')}
+          <FormSelect label="Select ticket or standalone" value={form.ticket_id} disabled={loadingTickets || (p.mode === 'edit' && t?.visibility === 'private')}
             invalid={!!ticketError} required={p.mode === 'create'} aria-describedby={ticketError ? 'task-ticket-error' : undefined}
             className={p.modalLayout ? 'h-9 rounded-xl text-sm' : undefined}
             options={[
-              { value: '', label: 'Select ticket' },
-              { value: NO_TICKET_OPTION, label: 'No ticket' },
+              { value: '', label: 'Select ticket or standalone' },
+              { value: NO_TICKET_OPTION, label: NO_TICKET_LABEL },
               ...tickets.map(tk => ({
               value: tk.id,
               label: `${ticketCode(tk.ticket_number)} · ${tk.subject}${tk.status === 'closed' ? ` (${TICKET_STATUS_LABELS[tk.status]})` : ''}`,
@@ -1060,7 +1060,7 @@ export function TaskForm(p: TaskFormProps) {
                     : ticketLinked
                     ? 'Private ticket tasks are hidden from the client; public tasks are client-visible.'
                     : !noTicketSelected
-                      ? 'Choose Public or Private visibility; select a ticket or No ticket before saving.'
+                      ? `Choose Public or Private visibility; select a ticket or ${NO_TICKET_LABEL} before saving.`
                       : p.mode === 'edit'
                         ? 'Set when task was created.'
                         : form.visibility === 'private'

@@ -32,7 +32,7 @@ export function TaskFilterToolbar({
 }: {
   scope: 'mine' | 'assigned' | 'all'
   onScopeChange: (scope: 'mine' | 'assigned' | 'all') => void
-  scopeCounts: { mine: number; assigned: number; all: number }
+  scopeCounts: { mine: number | null; assigned: number | null; all: number | null }
   scopeLoading?: boolean
   showScope?: boolean
   showAssignedScope?: boolean
@@ -305,7 +305,7 @@ export function TaskFilterToolbar({
                 'ml-1 inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full p-0.5 text-[9px] font-semibold leading-none tabular-nums',
                 (scopeCounts[option.value] ?? 0) > 0 ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
               )}>
-                {scopeCounts[option.value] ?? 0}
+                {scopeCounts[option.value] ?? '…'}
               </span>
             </button>
           ))}

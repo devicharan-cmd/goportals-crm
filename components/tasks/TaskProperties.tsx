@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { AlertTriangle, Flag, Globe2, LockKeyhole, X } from 'lucide-react'
 import { StaffIdentity } from '@/components/ui/primitives'
-import { PRIORITY_OPTIONS, TASK_STATUS_LABELS } from '@/lib/constants'
+import { NO_TICKET_LABEL, PRIORITY_OPTIONS, TASK_STATUS_LABELS } from '@/lib/constants'
 import { formatDate, formatDateTime } from '@/lib/utils'
 import type { AssigneeOption } from '@/components/tasks/AssignButton'
 import { TaskStatusSelect } from '@/components/tasks/TaskStatusSelect'
@@ -39,7 +39,7 @@ export function TaskProperties({
   const priorityLabel = PRIORITY_OPTIONS.find(option => option.value === task.priority)?.label ?? task.priority
   const visibilityLabel = task.visibility === 'public' ? 'Public' : task.visibility === 'private' ? 'Private' : '—'
   const ticketContext = task.ticket_id === null
-    ? 'No ticket'
+    ? NO_TICKET_LABEL
     : ticketLabel ?? '—'
   return (
     <div className="space-y-4">

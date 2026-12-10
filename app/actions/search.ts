@@ -42,6 +42,25 @@ export type TaskBoardSearchResult = {
   totalCount: number
 }
 
+export type TaskScopeCounts = {
+  mine: number
+  assigned: number
+  all: number
+}
+
+export async function searchTaskScopeCounts(): Promise<TaskScopeCounts> {
+  await requireStaff()
+  const { data, error } = await (await createClient()).rpc('staff_task_scope_counts')
+  if (error) throw new Error(error.message)
+  const counts = data?.[0]
+  if (!counts) throw new Error('Task scope counts returned no results')
+  return {
+    mine: Number(counts.mine_active_count),
+    assigned: Number(counts.assigned_by_me_count),
+    all: Number(counts.all_visible_count),
+  }
+}
+
 function safeSearchText(value: string) {
   return value.trim().replace(/[%_,()]/g, ' ')
 }

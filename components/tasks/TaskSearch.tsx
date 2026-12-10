@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { searchTaskBoard, searchTasks, type TaskBoardCursors, type TaskBoardStatusCounts } from '@/app/actions/search'
+import { searchTaskBoard, searchTaskScopeCounts, searchTasks, type TaskBoardCursors, type TaskBoardStatusCounts, type TaskScopeCounts } from '@/app/actions/search'
 import { searchTaskBoardClient, searchTasksClient } from '@/lib/task-search-client'
 import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { Button, ButtonLink } from '@/components/ui/button'
@@ -29,7 +29,8 @@ type TaskSearchContextValue = {
   tasks: TaskSummary[]
   names: Record<string, string>
   taskAssigners: Record<string, TaskAssignerInfo>
-  scopeCounts: { mine: number; assigned: number; all: number }
+  scopeCounts: { mine: number | null; assigned: number | null; all: number | null }
+  scopeCountError: string
   assignOptions?: AssigneeOption[]
   editableTaskActorId?: string
   editableTaskRole?: AppRole
@@ -133,7 +134,7 @@ export function TaskSearchProvider({
     cursorsByStatus: TaskBoardCursors
     statusCounts: TaskBoardStatusCounts
   }
-  initialScopeCounts: { mine: number; assigned: number; all: number }
+  initialScopeCounts: { mine: number | null; assigned: number | null; all: number | null }
   assignOptions?: AssigneeOption[]
   editableTaskActorId?: string
   editableTaskRole?: AppRole
@@ -167,10 +168,12 @@ export function TaskSearchProvider({
   const [loadingMoreTasks, setLoadingMoreTasks] = useState(false)
   const [serverScopeCounts, setServerScopeCounts] = useState(initialScopeCounts)
   const [pendingMyTaskCountDelta, setPendingMyTaskCountDelta] = useState(0)
+  const [scopeCountError, setScopeCountError] = useState('')
   const [searching, setSearching] = useState(false)
   const [scopeChanging, setScopeChanging] = useState(false)
   const [error, setError] = useState('')
   const taskRequestId = useRef(0)
+  const scopeCountRequestId = useRef(0)
   const keepResultsForScopeChange = useRef(false)
   const scopeCache = useRef(new Map<string, TaskSearchSnapshot>())
   const scopeRequests = useRef(new Map<string, Promise<TaskSearchResult>>())
@@ -180,6 +183,28 @@ export function TaskSearchProvider({
   const lastReconciledUrlQuery = useRef(urlQuery)
   const previousServerMineCount = useRef(initialScopeCounts.mine)
   const { all: initialAllCount, assigned: initialAssignedCount, mine: initialMineCount } = initialScopeCounts
+  const refreshScopeCounts = useCallback(async () => {
+    const requestId = ++scopeCountRequestId.current
+    try {
+      const counts: TaskScopeCounts = await searchTaskScopeCounts()
+      if (scopeCountRequestId.current !== requestId) return
+      const previousMineCount = previousServerMineCount.current
+      previousServerMineCount.current = counts.mine
+      setServerScopeCounts(current => ({
+        mine: counts.mine,
+        assigned: counts.assigned,
+        all: initialAllCount ?? counts.all,
+      }))
+      setPendingMyTaskCountDelta(current => (
+        current !== 0 && (previousMineCount === null || counts.mine === previousMineCount + current)
+          ? 0
+          : current
+      ))
+      setScopeCountError('')
+    } catch (loadError) {
+      if (scopeCountRequestId.current === requestId) setScopeCountError(errorMessage(loadError))
+    }
+  }, [initialAllCount])
 
   // The app shell owns the task Realtime subscription and refreshes this page.
   // Invalidate local tab/view snapshots from that same event so switching tabs
@@ -188,6 +213,7 @@ export function TaskSearchProvider({
     let workflowRefreshTimer: ReturnType<typeof setTimeout> | null = null
     const onTaskChange = (event: Event) => {
       scopeCache.current.clear()
+      void refreshScopeCounts()
       const changedTask = (event as CustomEvent<{ nextStatus?: string | null; taskGroupId?: string | null }>).detail
       // Completing a grouped copy also activates the next copy in a
       // database trigger. Realtime can deliver the completion event before
@@ -206,16 +232,28 @@ export function TaskSearchProvider({
       window.removeEventListener('gp:tasks-changed', onTaskChange)
       if (workflowRefreshTimer) clearTimeout(workflowRefreshTimer)
     }
-  }, [router])
+  }, [refreshScopeCounts, router])
 
   useEffect(() => {
-    const previousMineCount = previousServerMineCount.current
-    previousServerMineCount.current = initialMineCount
-    setServerScopeCounts({ all: initialAllCount, assigned: initialAssignedCount, mine: initialMineCount })
-    if (pendingMyTaskCountDelta !== 0 && initialMineCount === previousMineCount + pendingMyTaskCountDelta) {
-      setPendingMyTaskCountDelta(0)
+    setServerScopeCounts(current => ({
+      mine: initialMineCount ?? current.mine,
+      assigned: initialAssignedCount ?? current.assigned,
+      all: initialAllCount ?? current.all,
+    }))
+    if (initialMineCount !== null) {
+      const previousMineCount = previousServerMineCount.current
+      previousServerMineCount.current = initialMineCount
+      if (pendingMyTaskCountDelta !== 0 && previousMineCount !== null
+        && initialMineCount === previousMineCount + pendingMyTaskCountDelta) {
+        setPendingMyTaskCountDelta(0)
+      }
     }
   }, [initialAllCount, initialAssignedCount, initialMineCount, pendingMyTaskCountDelta])
+
+  useEffect(() => {
+    void refreshScopeCounts()
+    return () => { scopeCountRequestId.current += 1 }
+  }, [initialScopeCounts, refreshScopeCounts])
 
   useEffect(() => {
     if (scope === activeScope && board === activeBoard && scopeFilterOverrides) setScopeFilterOverrides(null)
@@ -623,10 +661,12 @@ export function TaskSearchProvider({
     all: activeScope === 'all' && activeBoard && hasBoardFilters
       ? filteredBoardTaskCount
       : serverScopeCounts.all,
-    mine: Math.max(0, serverScopeCounts.mine + pendingMyTaskCountDelta),
+    mine: serverScopeCounts.mine === null
+      ? null
+      : Math.max(0, serverScopeCounts.mine + pendingMyTaskCountDelta),
   }
   const value: TaskSearchContextValue = {
-    tasks, names, taskAssigners, scopeCounts, assignOptions, editableTaskActorId, editableTaskRole, query, scope: activeScope, scopeChanging,
+    tasks, names, taskAssigners, scopeCounts, scopeCountError, assignOptions, editableTaskActorId, editableTaskRole, query, scope: activeScope, scopeChanging,
     status: currentFilters.status, filters: currentFilters, board: activeBoard, searching, error, setQuery: handleSearch, changeFilters, changeScope, prefetchScope, changeView, prefetchView, adjustMyTaskCount, loadMoreTasks,
     hasMoreTasks, loadingMoreTasks, boardStatusCounts,
   }
@@ -740,6 +780,7 @@ export function TaskSearchResults() {
   return (
     <div className="task-search-results space-y-2">
       {search.error && <Alert>{search.error}</Alert>}
+      {search.scopeCountError && <Alert>Could not load task counts: {search.scopeCountError}</Alert>}
       {search.searching && <span className="sr-only" role="status">Searching tasks</span>}
       {search.scopeChanging ? (
         <div role="status" aria-label={`Loading ${search.scope === 'mine' ? 'your' : search.scope === 'assigned' ? 'assigned' : 'all'} tasks`}>

@@ -222,7 +222,6 @@ export function TaskSearchProvider({
     let workflowRefreshTimer: ReturnType<typeof setTimeout> | null = null
     const onTaskChange = (event: Event) => {
       scopeCache.current.clear()
-      void refreshScopeCounts()
       const changedTask = (event as CustomEvent<{ nextStatus?: string | null; taskGroupId?: string | null }>).detail
       // Completing a grouped copy also activates the next copy in a
       // database trigger. Realtime can deliver the completion event before
@@ -241,7 +240,7 @@ export function TaskSearchProvider({
       window.removeEventListener('gp:tasks-changed', onTaskChange)
       if (workflowRefreshTimer) clearTimeout(workflowRefreshTimer)
     }
-  }, [refreshScopeCounts, router])
+  }, [router])
 
   useEffect(() => {
     setServerScopeCounts(current => ({

@@ -28,6 +28,8 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
   const id = params.id
 
   const clientPromise = supabase.from('client_directory_records').select('*').eq('id', id).maybeSingle()
+  const reactivationRequestPromise = supabase.from('client_reactivation_requests')
+    .select('requested_at').eq('client_id', id).maybeSingle()
   const clientImageUrlsPromise: Promise<Record<string, string>> = Promise.resolve(clientPromise).then(async ({ data }): Promise<Record<string, string>> => data
     ? getClientProfileImageUrls([{ company_profile_image_path: data.company_profile_image_path }])
     : {})
@@ -35,7 +37,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
     .eq('client_id', id).order('status').order('due_date', { nullsFirst: false }).limit(100)
   const [
     { data: clientData }, { data: internalData }, { data: accounts }, { data: services }, { data: team }, { data: pocs },
-    taskResult, { data: acceptances }, lookups, clientImageUrls,
+    taskResult, { data: acceptances }, { data: reactivationRequest, error: reactivationRequestError }, lookups, clientImageUrls,
   ] = await Promise.all([
     clientPromise,
     supabase.from('client_internal').select('*').eq('client_id', id).maybeSingle(),
@@ -45,11 +47,13 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
     supabase.from('client_pocs').select('profile_id').eq('client_id', id).order('created_at'),
     tasksPromise,
     supabase.from('agreement_acceptances').select('accepted_at, agreement:agreements(version)').eq('client_id', id).order('accepted_at', { ascending: false }),
+    reactivationRequestPromise,
     getTicketDetailLookups(),
     clientImageUrlsPromise,
   ])
   if (!clientData) notFound()
   if (taskResult.error) throw taskResult.error
+  if (reactivationRequestError) throw reactivationRequestError
   const allTasks = (taskResult.data ?? []) as unknown as TaskSummary[]
   const client = clientData as Client
   const companyAddressParts = [client.address_line, client.city, client.state, client.postal_code, client.country]
@@ -108,6 +112,9 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {client.status === 'suspended' && reactivationRequest && (
+              <Badge className="bg-amber-50 text-amber-800 ring-amber-200">Reactivation requested</Badge>
+            )}
             {canManageClient && client.status === 'pending' && (
               <ApprovalActions clientId={client.id} hasAgreement={accepted.length > 0} />
             )}

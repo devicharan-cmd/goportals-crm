@@ -30,6 +30,7 @@ GoPortals is an internal CRM for an e-commerce agency plus a client portal. Clie
 5. Invited staff remain unavailable until invite setup/password completion is recorded by the database workflow.
 6. Client onboarding saves the client company and agreement acceptance. Client approval is a Super Admin or Manager action.
 7. Suspended or rejected accounts are routed to `/blocked`.
+8. A suspended client can request reactivation from `/blocked`; the request appears as a badge on the client profile for Super Admins and Managers. Activating the account clears the badge and returns the client to the portal automatically. Existing client, ticket, and task data is retained. Migration 280 must be applied manually before deploying this behavior.
 
 ## Roles and effective module access
 

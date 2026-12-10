@@ -61,6 +61,7 @@ type RealtimeWorkChange = {
 type RealtimeEvent = {
   kind: 'tasks' | 'task_activity' | 'task_schedules' | 'ticket_activity' | 'tickets' | 'notifications' | 'clients'
   changedClientId?: string
+  clientAssignment?: boolean
   workChange?: RealtimeWorkChange
 }
 
@@ -383,11 +384,15 @@ export function AppShell({
       }
       if (currentPath === '/portal/tickets' || routeMatches(['/portal/tickets/'])) schedulePageRefresh()
     }
-    const refreshForNotificationChange = () => {
+    const refreshForNotificationChange = (clientId?: string, isClientAssignment = false) => {
       // Notifications are user-facing and should update as soon as Realtime
       // delivers the row; do not wait for the general 350ms batching window.
       void refreshCounts(new Set(['notifications']))
       if (routeMatches(['/notifications', '/portal/notifications'])) router.refresh()
+      if (!isClientAssignment || !clientId) return
+      const currentPath = pathnameRef.current
+      const clientDetail = currentPath.match(/^\/clients\/([^/]+)$/)
+      if (currentPath === '/clients' || clientDetail?.[1] === clientId) schedulePageRefresh()
     }
     const refreshForClientChange = (changedClientId?: string) => {
       if (!isClient && user.role === 'super_admin') scheduleCountRefresh('approvals')
@@ -398,11 +403,16 @@ export function AppShell({
         || (!!clientDetail && (!changedClientId || clientDetail[1] === changedClientId))
       if (isRelevantClientPage) schedulePageRefresh()
     }
-    const handleRealtimeChange = (kind: RealtimeEvent['kind'], changedClientId?: string, workChange?: RealtimeWorkChange) => {
+    const handleRealtimeChange = (
+      kind: RealtimeEvent['kind'],
+      changedClientId?: string,
+      workChange?: RealtimeWorkChange,
+      clientAssignment = false,
+    ) => {
       if (document.visibilityState === 'hidden') {
         // Keep enough payload to decide whether this event affects the page
         // currently open when the user returns to the browser tab.
-        if (changesWhileHidden.length < 500) changesWhileHidden.push({ kind, changedClientId, workChange })
+        if (changesWhileHidden.length < 500) changesWhileHidden.push({ kind, changedClientId, clientAssignment, workChange })
         return
       }
       if (kind === 'tasks') refreshForTaskChange(workChange)
@@ -410,14 +420,14 @@ export function AppShell({
       else if (kind === 'task_schedules') refreshForTaskScheduleChange(workChange?.id)
       else if (kind === 'ticket_activity') refreshForTicketActivityChange()
       else if (kind === 'tickets') refreshForTicketChange(workChange)
-      else if (kind === 'notifications') refreshForNotificationChange()
+      else if (kind === 'notifications') refreshForNotificationChange(changedClientId, clientAssignment)
       else refreshForClientChange(changedClientId)
     }
     const onVisibilityChange = () => {
       if (document.visibilityState !== 'visible' || changesWhileHidden.length === 0) return
       const missedChanges = changesWhileHidden.splice(0)
-      missedChanges.forEach(({ kind, changedClientId, workChange }) =>
-        handleRealtimeChange(kind, changedClientId, workChange),
+      missedChanges.forEach(({ kind, changedClientId, clientAssignment, workChange }) =>
+        handleRealtimeChange(kind, changedClientId, workChange, clientAssignment),
       )
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
@@ -483,8 +493,19 @@ export function AppShell({
           })
           .on('postgres_changes', {
             event: '*', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${userId}`,
-          }, () => handleRealtimeChange('notifications'))
-
+          }, payload => {
+            const notification = payload.new as { type?: unknown; client_id?: unknown }
+            const isClientAssignment = payload.eventType === 'INSERT'
+              && (notification.type === 'client_poc_assigned'
+                || notification.type === 'client_handling_team_assigned'
+                || notification.type === 'client_poc_removed')
+            handleRealtimeChange(
+              'notifications',
+              typeof notification.client_id === 'string' ? notification.client_id : undefined,
+              undefined,
+              isClientAssignment,
+            )
+          })
         if (!isClient && user.role === 'super_admin') {
           nextChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'clients' }, payload => {
             const newClient = payload.new as { id?: unknown }

@@ -27,6 +27,7 @@ const ICONS: Record<string, React.ElementType> = {
   reporting_poc_changed: UserCheck,
   reporting_poc_assigned: UserCheck,
   client_poc_assigned: UserCheck,
+  client_poc_removed: UserCheck,
   client_handling_team_assigned: UserCheck,
 }
 

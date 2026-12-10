@@ -3,8 +3,9 @@
 import dynamic from 'next/dynamic'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { searchTaskBoard, searchTaskScopeCounts, searchTasks, type TaskBoardCursors, type TaskBoardStatusCounts, type TaskScopeCounts } from '@/app/actions/search'
+import { searchTaskBoard, searchTasks, type TaskBoardCursors, type TaskBoardStatusCounts } from '@/app/actions/search'
 import { searchTaskBoardClient, searchTasksClient } from '@/lib/task-search-client'
+import { createClient } from '@/lib/supabase/client'
 import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Alert, Card } from '@/components/ui/primitives'
@@ -186,7 +187,15 @@ export function TaskSearchProvider({
   const refreshScopeCounts = useCallback(async () => {
     const requestId = ++scopeCountRequestId.current
     try {
-      const counts: TaskScopeCounts = await searchTaskScopeCounts()
+      const { data, error } = await createClient().rpc('staff_task_scope_counts')
+      if (error) throw new Error(error.message)
+      const row = data?.[0]
+      if (!row) throw new Error('Task scope counts returned no results')
+      const counts = {
+        mine: Number(row.mine_active_count),
+        assigned: Number(row.assigned_by_me_count),
+        all: Number(row.all_visible_count),
+      }
       if (scopeCountRequestId.current !== requestId) return
       const previousMineCount = previousServerMineCount.current
       previousServerMineCount.current = counts.mine

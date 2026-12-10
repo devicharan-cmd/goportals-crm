@@ -45,7 +45,18 @@ export function TicketHandlingTeam({ people }: { people: TicketHandlingContact[]
   )
 }
 
-export function TicketPointsOfContact({ people, unavailable = false }: { people: TicketPointOfContact[]; unavailable?: boolean }) {
+type TicketPocDisplay = Pick<TicketPointOfContact, 'id' | 'full_name' | 'avatar_url' | 'job_title'>
+  & Partial<Pick<TicketPointOfContact, 'role' | 'email' | 'phone'>>
+
+export function TicketPointsOfContact({
+  people,
+  unavailable = false,
+  showContactDetails = true,
+}: {
+  people: TicketPocDisplay[]
+  unavailable?: boolean
+  showContactDetails?: boolean
+}) {
   return (
     <Card>
       <CardHeader title="Points of contact" />
@@ -57,14 +68,16 @@ export function TicketPointsOfContact({ people, unavailable = false }: { people:
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="break-words text-sm font-medium text-slate-800">{person.full_name || 'Staff member'}</p>
                 {person.job_title && <p className="text-xs text-slate-500">{person.job_title}</p>}
-                <a className="flex min-w-0 items-center gap-1.5 break-all text-xs text-slate-600 hover:text-teal-700" href={`mailto:${person.email}`}>
-                  <Mail className="h-3.5 w-3.5 flex-shrink-0" />{person.email}
-                </a>
-                {person.phone ? (
+                {showContactDetails && person.email && (
+                  <a className="flex min-w-0 items-center gap-1.5 break-all text-xs text-slate-600 hover:text-teal-700" href={`mailto:${person.email}`}>
+                    <Mail className="h-3.5 w-3.5 flex-shrink-0" />{person.email}
+                  </a>
+                )}
+                {showContactDetails && (person.phone ? (
                   <a className="flex items-center gap-1.5 text-xs text-slate-600 hover:text-teal-700" href={`tel:${person.phone}`}>
                     <Phone className="h-3.5 w-3.5 flex-shrink-0" />{person.phone}
                   </a>
-                ) : <p className="flex items-center gap-1.5 text-xs text-slate-400"><Phone className="h-3.5 w-3.5" />—</p>}
+                ) : <p className="flex items-center gap-1.5 text-xs text-slate-400"><Phone className="h-3.5 w-3.5" />—</p>)}
               </div>
             </li>
           ))}

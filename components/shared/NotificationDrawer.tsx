@@ -6,12 +6,13 @@ import { NotificationIcon } from '@/components/shared/NotificationIcon'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { cn, formatRelative } from '@/lib/utils'
-import type { Notification } from '@/types/database'
+import type { AppRole, Notification } from '@/types/database'
 
 type Filter = 'all' | 'unread' | 'read'
 type Props = {
   open: boolean
   userId?: string
+  role: AppRole
   isClient: boolean
   onClose: () => void
   onUnreadCountChange: (count: number) => void
@@ -31,7 +32,7 @@ const ICONS: Record<string, React.ElementType> = {
   client_handling_team_assigned: UserCheck,
 }
 
-export function NotificationDrawer({ open, userId, isClient, onClose, onUnreadCountChange }: Props) {
+export function NotificationDrawer({ open, userId, role, isClient, onClose, onUnreadCountChange }: Props) {
   const router = useRouter()
   const [items, setItems] = useState<Notification[]>([])
   const [filter, setFilter] = useState<Filter>('all')
@@ -91,6 +92,16 @@ export function NotificationDrawer({ open, userId, isClient, onClose, onUnreadCo
     closeDrawer()
     if (notification.ticket_id) router.push(`${isClient ? '/portal/tickets' : '/tickets'}/${notification.ticket_id}`)
     else if (notification.task_id) router.push(`${isClient ? '/portal/tasks' : '/tasks'}/${notification.task_id}`)
+    else if (notification.client_id && [
+      'client_poc_assigned',
+      'client_poc_removed',
+      'client_handling_team_assigned',
+    ].includes(notification.type)) {
+      const clientPath = role === 'super_admin' || role === 'manager'
+        ? `/clients/${notification.client_id}`
+        : '/clients'
+      router.push(clientPath)
+    }
   }
 
   async function markAllRead() {

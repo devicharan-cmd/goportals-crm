@@ -862,6 +862,7 @@ export function AppShell({
         <NotificationDrawer
           open={notificationDrawerOpen}
           userId={user.id}
+          role={user.role}
           isClient={isClient}
           onClose={() => setNotificationDrawerOpen(false)}
           onUnreadCountChange={count => setLiveCounts(current => ({ ...current, notifications: count }))}

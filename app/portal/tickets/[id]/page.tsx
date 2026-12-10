@@ -122,8 +122,8 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 space-y-6">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-5">
           <TicketOverviewCard
             ticketNumber={ticketCode(ticket.ticket_number)}
             subject={ticket.subject}
@@ -157,10 +157,10 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
               team assigned it to GoPortals team", so drop them here too. */}
           <ActivityPanel
             activity={((activity ?? []) as TicketActivity[]).filter(a => a.action !== 'assignee_changed')}
-            names={names} kind="ticket" audience="client" />
+            names={names} kind="ticket" audience="client" className="flex-none overflow-hidden" />
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-5">
           <Card>
             <CardHeader title="Details" />
             <dl className="divide-y divide-slate-100 text-sm">

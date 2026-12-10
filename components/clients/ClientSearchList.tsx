@@ -11,7 +11,7 @@ import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { Alert, Avatar, CompanyAvatar, EmptyState } from '@/components/ui/primitives'
 import { Card } from '@/components/ui/primitives'
 import { ClientFormModal } from '@/components/clients/ClientFormModal'
-import { errorMessage, formatDate } from '@/lib/utils'
+import { errorMessage, formatDate, ticketCode } from '@/lib/utils'
 import { formatMobilePhoneForDisplay, getMobilePhoneDisplayParts } from '@/lib/phone-display'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import type { ClientDirectoryPocOption, ClientDirectoryRow } from '@/lib/queries'
@@ -470,7 +470,12 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   const [starredOnly, setStarredOnly] = useState(false)
   const [page, setPage] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [selectedOpenTickets, setSelectedOpenTickets] = useState<{ clientId: string; ticketNumbers: number[]; loading: boolean; error: boolean } | null>(null)
+  const [selectedOpenTickets, setSelectedOpenTickets] = useState<{
+    clientId: string
+    tickets: { id: string; ticket_number: number }[]
+    loading: boolean
+    error: boolean
+  } | null>(null)
   const starAnimationTokenRef = useRef(0)
   const starAnimationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const starToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -532,7 +537,6 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   const selected = clients.find(client => client.id === selectedId)
   const selectedImage = selected?.company_profile_image_path ? imageUrlByPath[selected.company_profile_image_path] : null
   const selectedPocs = selected?.client_pocs ?? []
-  const selectedPocIds = new Set(selectedPocs.map(poc => poc.profile_id))
   const selectedTeam = selected ? Array.from(new Map(selected.client_handling_team.map(member => [member.profile_id, member])).values()) : []
   const selectedWork = selected ? openWorkCounts[selected.id] : null
 
@@ -543,10 +547,10 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
     }
 
     let active = true
-    setSelectedOpenTickets({ clientId: selected.id, ticketNumbers: [], loading: true, error: false })
+    setSelectedOpenTickets({ clientId: selected.id, tickets: [], loading: true, error: false })
     void createClient()
       .from('tickets')
-      .select('ticket_number')
+      .select('id, ticket_number')
       .eq('client_id', selected.id)
       .neq('status', 'closed')
       .order('created_at', { ascending: false })
@@ -554,7 +558,7 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
         if (!active) return
         setSelectedOpenTickets({
           clientId: selected.id,
-          ticketNumbers: (data ?? []).map(ticket => ticket.ticket_number),
+          tickets: (data ?? []).map(ticket => ({ id: ticket.id, ticket_number: ticket.ticket_number })),
           loading: false,
           error: !!error,
         })
@@ -665,14 +669,27 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
               </div>
             </section>
             <section className="grid gap-[10px]">
-              <h3 className="flex items-center gap-2 text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Open work <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#e9ece4] px-1.5 text-[11px] font-semibold tabular-nums text-[#66726c]">{selectedWork ? selectedWork.tickets : selectedOpenTickets?.clientId === selected.id && !selectedOpenTickets.loading ? selectedOpenTickets.ticketNumbers.length : '…'}</span></h3>
+              <h3 className="flex items-center gap-2 text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Open work <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#e9ece4] px-1.5 text-[11px] font-semibold tabular-nums text-[#66726c]">{selectedWork ? selectedWork.tickets : selectedOpenTickets?.clientId === selected.id && !selectedOpenTickets.loading ? selectedOpenTickets.tickets.length : '…'}</span></h3>
               {selectedOpenTickets?.clientId !== selected.id || selectedOpenTickets.loading ? (
                 <p className="text-[13px] leading-[19.5px] text-[#66726c]">Loading tickets…</p>
               ) : selectedOpenTickets.error ? (
                 <p className="text-[13px] leading-[19.5px] text-[#66726c]">Could not load tickets.</p>
-              ) : selectedOpenTickets.ticketNumbers.length ? (
-                <ul className="grid gap-1.5">
-                  {selectedOpenTickets.ticketNumbers.map(ticketNumber => <li key={ticketNumber} className="flex min-h-12 w-full items-center rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-4 text-[13px] leading-[19.5px] text-[#15201c]">TK-{ticketNumber}</li>)}
+              ) : selectedOpenTickets.tickets.length ? (
+                <ul className="flex flex-wrap gap-2">
+                  {selectedOpenTickets.tickets.map(ticket => {
+                    const code = ticketCode(ticket.ticket_number)
+                    return (
+                      <li key={ticket.id} className="max-w-full">
+                        <Link
+                          href={`/tickets/${ticket.id}`}
+                          aria-label={`Open ticket ${code}`}
+                          className="inline-flex max-w-full items-center whitespace-nowrap rounded-lg border border-[#b8d5df] bg-[#edf6f8] px-3 py-2 font-mono text-[13px] font-semibold leading-[19.5px] text-[#045e80] transition-colors hover:border-[#045e80] hover:bg-[#e1f0f3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#045e80]"
+                        >
+                          {code}
+                        </Link>
+                      </li>
+                    )
+                  })}
                 </ul>
               ) : <p className="text-[13px] leading-[19.5px] text-[#66726c]">No open tickets.</p>}
             </section>
@@ -681,14 +698,12 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
               {selectedPocs.length ? (
                 <ul className="grid w-full max-w-[360px] gap-1.5">
                   {selectedPocs.map(poc => {
-                    const alsoHandlesClient = selectedTeam.some(member => member.profile_id === poc.profile_id)
-                    const subtitle = [poc.job_title || 'POC', alsoHandlesClient ? 'Client handling team' : null].filter(Boolean).join(' · ')
                     return (
                       <li key={`poc-${poc.profile_id}`} className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px]">
                         <Avatar name={poc.full_name || 'Unknown contact'} src={poc.avatar_url} size="sm" />
                         <span className="grid min-w-0 flex-1 leading-[18.9px]">
                           <span className="truncate text-[13px] font-semibold text-[#15201c]">{poc.full_name || 'Unknown contact'}</span>
-                          <span className="truncate text-xs leading-[16.2px] text-[#66726c]">{subtitle}</span>
+                          <span className="truncate text-xs leading-[16.2px] text-[#66726c]">{poc.job_title || 'POC'}</span>
                         </span>
                         <ChevronRight size={15} className="shrink-0 text-[#66726c]" aria-hidden="true" />
                       </li>
@@ -699,9 +714,9 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
             </section>
             <section className="grid gap-[10px]">
               <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Client handling team</h3>
-              {selectedTeam.some(member => !selectedPocIds.has(member.profile_id)) ? (
+              {selectedTeam.length ? (
                 <ul className="grid w-full max-w-[360px] gap-1.5">
-                  {selectedTeam.filter(member => !selectedPocIds.has(member.profile_id)).map(member => (
+                  {selectedTeam.map(member => (
                     <li key={`team-${member.profile_id}`} className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px]">
                       <Avatar name={member.full_name || member.email || 'Unknown teammate'} src={member.avatar_url} size="sm" />
                       <span className="grid min-w-0 flex-1 leading-[18.9px]">

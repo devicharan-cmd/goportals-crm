@@ -34,9 +34,12 @@ export function generateMetadata() {
 
 export default async function TaskDetailPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ scope?: string; view?: string }> }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams])
-  const [me, supabase] = await Promise.all([requireStaff(), createClient()])
-  const taskId = await resolveTaskId(params.id)
-  if (!taskId) notFound()
+  const mePromise = requireStaff()
+  const [supabase, taskId] = await Promise.all([createClient(), resolveTaskId(params.id)])
+  if (!taskId) {
+    await mePromise
+    notFound()
+  }
 
   const [
     { data },
@@ -49,6 +52,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     { data: services, error: servicesError },
     { data: taskAttachments, error: attachmentsError },
     { data: reassignmentNotes, error: reassignmentNotesError },
+    me,
   ] = await Promise.all([
     supabase.from('tasks').select(`${TASK_LIST_SELECT}, ticket:tickets(id, ticket_number, subject)`).eq('id', taskId).maybeSingle(),
     supabase.from('task_comments').select('*').eq('task_id', taskId).order('created_at'),
@@ -64,6 +68,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
       .select('id, comment_id, uploaded_by, storage_path, file_name, mime_type, size_bytes')
       .eq('task_id', taskId),
     supabase.from('task_assignment_notes').select('task_activity_id, note').eq('task_id', taskId),
+    mePromise,
   ])
   if (checklistError) throw new Error(checklistError.message)
   if (attachmentsError) throw new Error(attachmentsError.message)

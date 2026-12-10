@@ -19,7 +19,7 @@ export function ReopenTicketButton({ ticketId }: { ticketId: string }) {
   async function reopen() {
     setLoading(true)
     setError('')
-    const { error: rpcError } = await createClient().rpc('reopen_ticket', { p_ticket_id: ticketId })
+    const { error: rpcError } = await createClient().rpc('reopen_ticket', { p_ticket_id: ticketId, p_feedback: null })
     setLoading(false)
     if (rpcError) {
       setError(errorMessage(rpcError))
@@ -35,7 +35,7 @@ export function ReopenTicketButton({ ticketId }: { ticketId: string }) {
         <RotateCcw className="h-3.5 w-3.5" /> Reopen ticket
       </Button>
       <Modal open={open} onClose={() => { if (!loading) setOpen(false) }} title="Reopen ticket?"
-        description="Completed tasks will be sent back for changes.">
+        description="The ticket will move to Assigned. Its details and linked tasks will stay as they are.">
         <div className="space-y-3">
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           <div className="flex justify-end gap-2">

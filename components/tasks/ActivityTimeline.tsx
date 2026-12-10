@@ -12,6 +12,7 @@ function describe(a: ActivityEntry, names: Record<string, string>, kind: 'task' 
     case 'created':
       return 'created it'
     case 'status_changed':
+      if (kind === 'ticket' && a.old_value === 'closed' && a.new_value === 'assigned') return 'reopened the ticket'
       return `moved it to ${statusLabels[a.new_value ?? ''] ?? a.new_value}`
     case 'workflow_activated': {
       const previousAssignee = a.old_value ? names[a.old_value] ?? 'the previous assignee' : 'the previous assignee'

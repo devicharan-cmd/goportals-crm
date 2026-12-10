@@ -22,15 +22,11 @@ export function TaskPrefetchLink({ href, children, ...props }: Props) {
     }
     return `${target.pathname}${target.search}${target.hash}`
   }
-  const prefetchTask = () => router.prefetch(taskHrefForCurrentView())
-
   return (
     <Link
       {...props}
       href={href}
       prefetch={false}
-      onMouseEnter={prefetchTask}
-      onFocus={prefetchTask}
       onClick={event => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         const targetHref = taskHrefForCurrentView()

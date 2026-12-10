@@ -7,7 +7,7 @@ import { nameMap, type ClientDirectoryPageData } from '@/lib/queries'
 
 export const metadata = { title: 'Clients' }
 
-export default async function ClientsPage(props: { searchParams: Promise<{ status?: string; poc?: string }> }) {
+export default async function ClientsPage(props: { searchParams: Promise<{ status?: string; poc?: string; view?: string }> }) {
   const [searchParams, cookieStore] = await Promise.all([props.searchParams, cookies()])
   // The directory RPC returns one role-scoped payload for both layouts,
   // including only the phone number the current actor may see.
@@ -59,7 +59,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
     >
       <ClientDirectory
         canSwitchView={me.role === 'super_admin' || me.role === 'manager'}
-        initialView={cookieStore.get('gp-client-directory-view')?.value === 'cards' ? 'cards' : 'list'}
+        initialView={searchParams.view === 'list' ? 'list' : searchParams.view === 'cards' ? 'cards' : cookieStore.get('gp-client-directory-view')?.value === 'cards' ? 'cards' : 'list'}
       />
     </ClientSearchProvider>
   )

@@ -354,7 +354,7 @@ export function ClientSearchResults({ clients, starred, onToggleStar, starAnimat
                 return (
                   <tr key={client.id} onClick={() => router.push(`/clients/${client.id}`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
                     <td className="max-w-0 px-3.5 py-[9px]">
-                      <Link href={`/clients/${client.id}`} onClick={event => event.stopPropagation()} className="flex min-w-0 items-center gap-2.5 font-semibold text-[#15201c] hover:text-[#034c68]">
+                      <Link href={`/clients/${client.id}?view=list`} onClick={event => event.stopPropagation()} className="flex min-w-0 items-center gap-2.5 font-semibold text-[#15201c] hover:text-[#034c68]">
                         <CompanyAvatar name={client.company_name} src={client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null} size="sm" className="!h-[26px] !w-[26px] !shrink-0 !rounded-[8px] !text-[13px] !bg-[#d8edc3] !text-[#1f5630]" />
                         <span className="min-w-0 truncate" title={client.company_name}>{client.company_name}</span>
                       </Link>

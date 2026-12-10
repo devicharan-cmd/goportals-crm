@@ -26,6 +26,8 @@ const ICONS: Record<string, React.ElementType> = {
   comment: MessageSquare,
   reporting_poc_changed: UserCheck,
   reporting_poc_assigned: UserCheck,
+  client_poc_assigned: UserCheck,
+  client_handling_team_assigned: UserCheck,
 }
 
 export function NotificationDrawer({ open, userId, isClient, onClose, onUnreadCountChange }: Props) {
@@ -102,7 +104,7 @@ export function NotificationDrawer({ open, userId, isClient, onClose, onUnreadCo
 
   return (
     <>
-      <div className={cn('notification-drawer-backdrop', open && 'notification-drawer-backdrop-open')} onClick={closeDrawer} aria-hidden="true" />
+      <div className={cn('notification-drawer-backdrop notification-drawer-backdrop-blur', open && 'notification-drawer-backdrop-open')} onClick={closeDrawer} aria-hidden="true" />
         <aside className={cn('notification-drawer max-[520px]:w-[100vw] max-[520px]:rounded-[18px_0_0_18px]', open && 'notification-drawer-open')} aria-label="Notifications" aria-hidden={!open}>
           <header className="notification-drawer-header flex items-center justify-between max-[520px]:px-4">
           <h2>Notifications</h2>

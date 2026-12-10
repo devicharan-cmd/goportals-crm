@@ -488,6 +488,17 @@ h3 {
   pointer-events: auto;
 }
 
+.notification-drawer-backdrop-blur {
+  -webkit-backdrop-filter: blur(0);
+  backdrop-filter: blur(0);
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), backdrop-filter 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.notification-drawer-backdrop-blur.notification-drawer-backdrop-open {
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+
 .notification-drawer {
   position: fixed;
   top: 0;
@@ -641,6 +652,9 @@ h3 {
 }
 
 .notification-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-height: 0;
   flex: 1;
   overflow-y: auto;

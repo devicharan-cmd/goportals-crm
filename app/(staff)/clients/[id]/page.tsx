@@ -21,8 +21,8 @@ import { formatDate, formatINR } from '@/lib/utils'
 import { formatMobilePhoneForDisplay } from '@/lib/phone-display'
 import type { Client, ClientInternal, TaskSummary } from '@/types/database'
 
-export default async function ClientDetailPage(props: { params: Promise<{ id: string }> }) {
-  const params = await props.params
+export default async function ClientDetailPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string }> }) {
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams])
   const me = await requireRole(['super_admin', 'manager'])
   const supabase = await createClient()
   const id = params.id
@@ -80,7 +80,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
 
   return (
     <>
-      <Link href="/clients" className="mb-4 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> Back to Clients</Link>
+      <Link href={`/clients?view=${searchParams.view === 'list' ? 'list' : 'cards'}`} className="mb-4 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"><ArrowLeft className="h-4 w-4" /> Back to Clients</Link>
 
       {/* Header */}
       <Card className="mb-4 p-6">

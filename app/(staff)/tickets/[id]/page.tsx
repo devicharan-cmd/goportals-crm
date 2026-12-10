@@ -248,7 +248,7 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
                   </dd>
                 </div>
               )}
-              {ticket.status === 'closed' && (['super_admin', 'manager'].includes(me.role) || (raisedByIsClient && canManageTicket)) && (
+              {ticket.status === 'closed' && ['super_admin', 'manager'].includes(me.role) && (
                 <div className="flex items-center justify-between gap-3 px-5 py-2">
                   <dt className="shrink-0 text-slate-500">Action</dt>
                   <dd><ReopenTicketButton ticketId={ticket.id} /></dd>

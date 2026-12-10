@@ -25,7 +25,7 @@ export function TaskFilters({
   const pathname = usePathname()
   const params = useSearchParams()
   const taskSearch = useTaskSearch()
-  const { changeScope, prefetchScope, changeFilters, changeView, prefetchView, scope: activeScope, filters } = taskSearch
+  const { changeScope, changeFilters, changeView, scope: activeScope, filters } = taskSearch
   const [searchInput, setSearchInput] = useState('')
   const [clientImageUrls, setClientImageUrls] = useState<Record<string, string>>({})
   const clientOptions = clients.map(client => ({
@@ -77,19 +77,6 @@ export function TaskFilters({
   const filtered = Boolean(due)
     || status !== 'all' || Boolean(client || assignee || assignedBy || department)
 
-  function prefetchScopeResults(value: 'mine' | 'assigned' | 'all') {
-    prefetchScope(value, {
-      status,
-      client,
-      assignee: value !== 'mine' ? assignee : '',
-      assignedBy: value === 'all' ? assignedBy : '',
-      department,
-      due,
-      dateBy,
-      board: view === 'board',
-    })
-  }
-
   function setScope(value: 'mine' | 'assigned' | 'all') {
     if (value === activeScope) return
     const next = new URLSearchParams(window.location.search)
@@ -135,19 +122,6 @@ export function TaskFilters({
     window.history.replaceState(null, '', search ? `${pathname}?${search}` : pathname)
   }
 
-  function prefetchViewResults(value: 'board' | 'list') {
-    prefetchView(value === 'board', {
-      status,
-      client,
-      assignee: activeScope !== 'mine' ? assignee : '',
-      assignedBy: activeScope === 'all' ? assignedBy : '',
-      department,
-      due,
-      dateBy,
-      board: value === 'board',
-    })
-  }
-
   function clearFilters() {
     const next = new URLSearchParams()
     const currentParams = new URLSearchParams(window.location.search)
@@ -164,14 +138,12 @@ export function TaskFilters({
     <TaskFilterToolbar
       scope={activeScope}
       onScopeChange={setScope}
-      onScopePrefetch={prefetchScopeResults}
       scopeCounts={taskSearch.scopeCounts}
       scopeLoading={taskSearch.scopeChanging}
       showScope={showScope}
       showAssignedScope
       view={view}
       onViewChange={setView}
-      onViewPrefetch={prefetchViewResults}
       status={status}
       onStatusChange={value => set('status', value === 'all' ? '' : value)}
       clients={clientOptions.map(({ imagePath: _imagePath, ...client }) => client)}

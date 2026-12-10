@@ -11,10 +11,10 @@ import { Card, CardHeader } from '@/components/ui/primitives'
 import { RevealableValue } from '@/components/shared/RevealableValue'
 import { MarketplaceAccountLabel } from '@/components/shared/Marketplace'
 import { ActivityPanel } from '@/components/tasks/ActivityPanel'
-import { ReopenTicketButton } from '@/components/portal/ReopenTicketButton'
+import { ReopenTicketButton } from '@/components/tickets/ReopenTicketButton'
 import { DeleteButton } from '@/components/shared/DeleteButton'
 import { formatDate, formatDateTime, ticketCode } from '@/lib/utils'
-import type { TicketActivity, Ticket, TicketStatus } from '@/types/database'
+import type { TicketActivity, Ticket } from '@/types/database'
 import { TicketOverviewCard } from '@/components/tickets/TicketOverviewCard'
 import { TicketPointsOfContact } from '@/components/tickets/TicketHandlingTeam'
 import { TaskTable } from '@/components/tasks/TaskTable'
@@ -38,7 +38,6 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
     names,
     attachments,
     { data: platforms },
-    { data: assignmentSummary, error: assignmentSummaryError },
     { data: canDeleteTicket, error: canDeleteTicketError },
     { data: clientTasks, error: clientTasksError },
     { data: staffDirectory, error: staffDirectoryError },
@@ -48,13 +47,11 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
     getPortalNames(me),
     getTicketAttachments(ticketId),
     supabase.from('platforms').select('id, name'),
-    supabase.rpc('client_ticket_assignment_summary', { p_ticket_id: ticketId }),
     supabase.rpc('client_can_delete_ticket', { p_ticket_id: ticketId }),
     supabase.rpc('client_ticket_tasks', { p_task_id: null, p_task_number: null }),
     supabase.rpc('staff_directory'),
   ])
   if (!data) notFound()
-  if (assignmentSummaryError) throw assignmentSummaryError
   if (canDeleteTicketError) throw canDeleteTicketError
   if (clientTasksError) throw clientTasksError
   if (staffDirectoryError) throw staffDirectoryError
@@ -69,9 +66,7 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
       ((clientTasks ?? []) as TaskSummary[]).filter(task => task.ticket_id === ticketId),
     ),
   ])
-  const summary = (assignmentSummary as { status: TicketStatus; staff_assignee_ids: string[] }[] | null)?.[0]
-  if (!summary) throw new Error('Could not load ticket assignment details')
-  const ticketStatus = summary.status
+  const ticketStatus = ticket.status
   const staff = (staffDirectory ?? []) as StaffDirectoryEntry[]
   const taskAssigners: Record<string, TaskAssignerInfo> = Object.fromEntries(staff.map(person => [person.id, {
     name: names[person.id] ?? person.full_name ?? 'GoPortals team',
@@ -99,6 +94,7 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
   const requestFields = categoryFields
   const canEdit = ticketStatus === 'unassigned' && ticket.created_by === me.id
   const canDelete = canDeleteTicket === true
+  const canReopen = ticketStatus === 'closed' && ticket.created_by === me.id
   const workUnderWay = ticketStatus === 'assigned'
 
   return (
@@ -137,13 +133,7 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
             description={ticket.description}
             descriptionHeading={def.descriptionLabel ?? 'Description'}
             attachments={attachments}
-          >
-            {ticketStatus === 'closed' && (
-              <div className="mt-4">
-                <ReopenTicketButton ticketId={ticket.id} />
-              </div>
-            )}
-          </TicketOverviewCard>
+          />
 
           <Card className="overflow-hidden">
             <CardHeader title={`Tasks from this ticket (${linkedClientTasks.length})`} />
@@ -181,6 +171,7 @@ export default async function PortalTicketDetail(props: { params: Promise<{ id: 
               ].filter(([, v]) => v).map(([k, v], index) => (
                 <div key={index} className="flex justify-between gap-3 px-5 py-2.5"><dt className="text-slate-500">{k}</dt><dd className="text-right text-slate-800">{v}</dd></div>
               ))}
+              {canReopen && <div className="flex items-center justify-between gap-3 px-5 py-2.5"><dt className="text-slate-500">Action</dt><dd><ReopenTicketButton ticketId={ticket.id} /></dd></div>}
             </dl>
           </Card>
           <TicketPointsOfContact people={(pointsOfContact ?? []) as TicketPointOfContact[]} unavailable={Boolean(clientPocError)} />

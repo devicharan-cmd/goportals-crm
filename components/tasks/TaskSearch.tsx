@@ -181,7 +181,6 @@ export function TaskSearchProvider({
   const activeScopeRef = useRef(activeScope)
   const activeBoardRef = useRef(activeBoard)
   const currentFiltersRef = useRef(currentFilters)
-  const lastReconciledUrlQuery = useRef(urlQuery)
   const previousServerMineCount = useRef(initialScopeCounts.mine)
   const { all: initialAllCount, assigned: initialAssignedCount, mine: initialMineCount } = initialScopeCounts
   const refreshScopeCounts = useCallback(async () => {
@@ -542,8 +541,6 @@ export function TaskSearchProvider({
   }, [activeScope, activeBoard, currentFilters])
 
   useEffect(() => {
-    if (lastReconciledUrlQuery.current === urlQuery) return
-    lastReconciledUrlQuery.current = urlQuery
     const params = new URLSearchParams(urlQuery)
     const nextScope = params.get('scope') === 'assigned' ? 'assigned' : params.get('scope') === 'all' ? 'all' : 'mine'
     const nextBoard = params.get('view') !== 'list'

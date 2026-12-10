@@ -33,7 +33,7 @@ export function StaffTicketFilters({ options, clientId, pocId }: {
     optionTextClassName: '!w-[calc(100%-10px)] !text-xs !pl-2',
     optionListClassName: 'w-[calc(100%+10px)]',
     searchInputClassName: '!h-8 !text-xs',
-    selectedOptionClassName: 'bg-[#E9ECE4] text-[var(--crm-ink)]',
+    selectedOptionClassName: 'bg-[var(--crm-panel)] text-[var(--crm-ink)]',
     selectedCheckClassName: 'text-[var(--crm-review)]',
   }
   return (

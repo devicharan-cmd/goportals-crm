@@ -1,5 +1,5 @@
 import { requireStaff } from '@/lib/auth'
-import { assignableFor, getStaffLookups, taskAssigneeOptionsFor } from '@/lib/queries'
+import { assignableFor, getTaskCreationLookups, taskAssigneeOptionsFor } from '@/lib/queries'
 import { ROLE_LABELS } from '@/lib/constants'
 import { TaskForm } from '@/components/tasks/TaskForm'
 import { TaskBackLink } from '@/components/tasks/TaskBackLink'
@@ -10,13 +10,11 @@ export default async function NewTaskPage(
   props: { searchParams: Promise<{ client_id?: string; assignee?: string }> }
 ) {
   const searchParams = await props.searchParams
-  // The profiles query already returns staff visible to staff RLS; this form
-  // does not need the separate public staff-directory RPC as well.
-  // Fetch independent lookups alongside the access check so the initial form
-  // render does not wait an extra server round trip.
+  // Reuse the task page lookup RPC and fetch catalog options alongside the
+  // access check to avoid repeating the task form's individual lookup queries.
   const [me, lookups] = await Promise.all([
     requireStaff(),
-    getStaffLookups({ includeDirectory: false }),
+    getTaskCreationLookups(),
   ])
 
   const clients = lookups.clients

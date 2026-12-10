@@ -7,7 +7,7 @@ import { assigneeOptionsFor, getTaskPageLookups, nameMap, resolveTaskId, TASK_LI
 import { TaskCode } from '@/components/tasks/TaskCode'
 import { Card, CardHeader } from '@/components/ui/primitives'
 import { Badge, PriorityBadge, StatusBadge, UrgentBadge, DueDatePill } from '@/components/ui/badges'
-import { TASK_STATUS_DOT, TASK_STATUS_LABELS, TASK_STATUS_STYLES, TASK_TERMINAL_STATUSES } from '@/lib/constants'
+import { NO_TICKET_LABEL, TASK_STATUS_DOT, TASK_STATUS_LABELS, TASK_STATUS_STYLES, TASK_TERMINAL_STATUSES } from '@/lib/constants'
 import { TaskProperties } from '@/components/tasks/TaskProperties'
 import { CONVERSATION_CONTENT_CLASS, CONVERSATION_PANEL_CLASS } from '@/lib/conversation-layout'
 import { CommentThread } from '@/components/tasks/CommentThread'
@@ -325,7 +325,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
             taskVisibility={task.visibility}
             ticketLabel={task.ticket
               ? `${ticketCode(task.ticket.ticket_number)} · ${task.ticket.subject}`
-              : task.ticket_id ? null : 'No ticket'}
+              : task.ticket_id ? null : NO_TICKET_LABEL}
           />}
           {canManageTask && (
             <TaskEditModal

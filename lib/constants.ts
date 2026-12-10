@@ -92,6 +92,7 @@ export const TICKET_STATUS_OPTIONS: { value: TicketStatus; label: string }[] = [
 ]
 export const TICKET_STATUS_LABELS = Object.fromEntries(TICKET_STATUS_OPTIONS.map(s => [s.value, s.label])) as Record<TicketStatus, string>
 export const TICKET_STATUS_LABELS_CLIENT: Record<TicketStatus, string> = TICKET_STATUS_LABELS
+export const NO_TICKET_LABEL = 'No ticket (standalone)'
 
 export const TICKET_STATUS_STYLES: Record<TicketStatus, string> = {
   unassigned: 'bg-slate-100 text-slate-700 ring-slate-200',

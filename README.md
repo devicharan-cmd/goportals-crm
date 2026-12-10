@@ -33,8 +33,6 @@ Set these values in `.env.local` (copy `.env.local.example` first):
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` — server-only; never expose it in browser code
-- `RESEND_API_KEY` — for email notifications
-- `NEXT_PUBLIC_APP_URL` — application URL used in links; optional `CRON_SECRET` protects scheduled contract-renewal email calls to `/api/notify`
 
 ## Roles and work items
 

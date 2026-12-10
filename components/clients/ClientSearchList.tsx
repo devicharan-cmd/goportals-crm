@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AlertTriangle, Building2, ChevronDown, ChevronLeft, ChevronRight, LayoutGrid, List, Mail, MapPin, Phone, Star, X } from 'lucide-react'
 import { searchClients } from '@/app/actions/search'
@@ -235,6 +235,8 @@ export function ClientStatusFilter() {
         value={status}
         onChange={event => setStatus(event.target.value as ClientStatus)}
         className="task-filter-select !h-9 !w-fit !min-w-0 !rounded-xl !px-2.5 !text-xs !font-semibold !text-[#47534d]"
+        selectedOptionClassName="bg-[var(--crm-panel)] text-[var(--crm-ink)]"
+        selectedCheckClassName="text-[var(--crm-review)]"
         aria-label="Client status"
       >
         <option value="">All statuses</option>
@@ -292,7 +294,27 @@ function ClientStarIcon({ clientId, isStarred, animation, size, strokeWidth = 2 
 export function ClientSearchResults({ clients, starred, onToggleStar, starAnimation }: { clients: ClientRow[]; starred: string[]; onToggleStar: (id: string) => void; starAnimation: ClientStarAnimation | null }) {
   const { error, searching, imageUrlByPath } = useClientSearch()
   const [openTeamClientId, setOpenTeamClientId] = useState<string | null>(null)
+  const teamDropdownRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
+
+  useEffect(() => {
+    if (!openTeamClientId) return
+
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!teamDropdownRef.current?.contains(event.target as Node)) setOpenTeamClientId(null)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenTeamClientId(null)
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsidePointer)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [openTeamClientId])
+
   return (
     <>
       {error && <Alert>{error}</Alert>}
@@ -332,9 +354,9 @@ export function ClientSearchResults({ clients, starred, onToggleStar, starAnimat
                 return (
                   <tr key={client.id} onClick={() => router.push(`/clients/${client.id}`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
                     <td className="max-w-0 px-3.5 py-[9px]">
-                      <Link href={`/clients/${client.id}`} onClick={event => event.stopPropagation()} className="flex min-w-0 items-center gap-2.5 font-semibold text-[#15201c] hover:text-[#034c68]" title={client.company_name}>
+                      <Link href={`/clients/${client.id}`} onClick={event => event.stopPropagation()} className="flex min-w-0 items-center gap-2.5 font-semibold text-[#15201c] hover:text-[#034c68]">
                         <CompanyAvatar name={client.company_name} src={client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null} size="sm" className="!h-[26px] !w-[26px] !shrink-0 !rounded-[8px] !text-[13px] !bg-[#d8edc3] !text-[#1f5630]" />
-                        <span className="min-w-0 truncate">{client.company_name}</span>
+                        <span className="min-w-0 truncate" title={client.company_name}>{client.company_name}</span>
                       </Link>
                     </td>
                     <td className="max-w-0 px-3.5 py-[9px]">
@@ -354,7 +376,7 @@ export function ClientSearchResults({ clients, starred, onToggleStar, starAnimat
                       </span> : <span className="text-[#9aa39e]">—</span>}
                     </td>
                     <td className="px-3.5 py-[9px]">
-                      {team.length ? <div className="relative" onClick={event => event.stopPropagation()}>
+                      {team.length ? <div ref={openTeamClientId === client.id ? teamDropdownRef : null} className="relative" onClick={event => event.stopPropagation()}>
                         <button type="button" aria-expanded={openTeamClientId === client.id} onClick={() => setOpenTeamClientId(current => current === client.id ? null : client.id)} className="inline-flex h-8 max-w-full items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#e5e8e0] bg-[#fdfdfa] px-2.5 text-[12px] font-medium leading-[18px] text-[#47534d] hover:bg-[#f2f4ee]">
                           Team ({team.length}) <ChevronDown size={14} aria-hidden="true" className={`shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none ${openTeamClientId === client.id ? 'rotate-180' : ''}`} />
                         </button>
@@ -448,8 +470,6 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   const [starredOnly, setStarredOnly] = useState(false)
   const [page, setPage] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const viewToggleRef = useRef<HTMLDivElement>(null)
-  const [viewThumb, setViewThumb] = useState({ x: 0, y: 0, width: 0, height: 0 })
   const starAnimationTokenRef = useRef(0)
   const starAnimationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const starToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -460,26 +480,6 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
     if (starToastTimerRef.current) clearTimeout(starToastTimerRef.current)
     if (starToastExitTimerRef.current) clearTimeout(starToastExitTimerRef.current)
   }, [])
-
-  useLayoutEffect(() => {
-    if (!canSwitchView) return
-    const updateThumb = () => {
-      const root = viewToggleRef.current
-      const activeButton = root?.querySelector<HTMLButtonElement>(`[data-view-option="${view}"]`)
-      if (!root || !activeButton) return
-      const rootRect = root.getBoundingClientRect()
-      const buttonRect = activeButton.getBoundingClientRect()
-      setViewThumb({
-        x: buttonRect.left - rootRect.left,
-        y: buttonRect.top - rootRect.top,
-        width: buttonRect.width,
-        height: buttonRect.height,
-      })
-    }
-    updateThumb()
-    window.addEventListener('resize', updateThumb)
-    return () => window.removeEventListener('resize', updateThumb)
-  }, [canSwitchView, view])
 
   useEffect(() => { setPage(0) }, [pocId, query, starredOnly, status])
 
@@ -540,10 +540,9 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-sidebar-bg)] p-3">
         <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
           <ClientSearchField />
-          {canSwitchView && <div ref={viewToggleRef} className="client-view-toggle relative inline-flex h-9 shrink-0 items-center gap-0.5 rounded-[12px] border border-[#e5e8e0] bg-[#f2f4ee] p-[3px]" aria-label="Client view">
-            <span aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-0 rounded-[9px] bg-[#fdfdfa] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0] transition-[height,transform,width] duration-200 ease-out motion-reduce:transition-none" style={{ width: viewThumb.width, height: viewThumb.height, transform: `translate(${viewThumb.x}px, ${viewThumb.y}px)`, opacity: viewThumb.width ? 1 : 0 }} />
-            <button type="button" data-view-option="list" onClick={() => changeView('list')} aria-pressed={view === 'list'} aria-label="Table view" title="Table view" className={`relative z-10 flex h-7 items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] transition-colors duration-200 ${view === 'list' ? 'text-[#15201c]' : 'text-[#66726c]'}`}><List size={16} /><span>Table</span></button>
-            <button type="button" data-view-option="cards" onClick={() => changeView('cards')} aria-pressed={view === 'cards'} aria-label="Cards view" title="Cards view" className={`relative z-10 flex h-7 items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] transition-colors duration-200 ${view === 'cards' ? 'text-[#15201c]' : 'text-[#66726c]'}`}><LayoutGrid size={16} /><span>Cards</span></button>
+          {canSwitchView && <div className="client-view-toggle inline-flex h-9 shrink-0 items-center gap-0.5 rounded-[12px] border border-[#e5e8e0] bg-[var(--crm-panel)] p-[3px]" role="group" aria-label="Client view">
+            <button type="button" onClick={() => changeView('list')} aria-pressed={view === 'list'} aria-label="Table view" title="Table view" className={`flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] ${view === 'list' ? 'bg-[#fdfdfa] text-[#15201c] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]' : 'bg-transparent text-[#66726c]'}`}><List size={16} /><span>Table</span></button>
+            <button type="button" onClick={() => changeView('cards')} aria-pressed={view === 'cards'} aria-label="Cards view" title="Cards view" className={`flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] ${view === 'cards' ? 'bg-[#fdfdfa] text-[#15201c] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]' : 'bg-transparent text-[#66726c]'}`}><LayoutGrid size={16} /><span>Cards</span></button>
           </div>}
         </div>
         <div className="ml-auto flex items-center gap-2" role="group" aria-label="Client filters">

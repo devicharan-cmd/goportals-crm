@@ -5,7 +5,7 @@ import { PriorityBadge, StatusBadge, UrgentBadge } from '@/components/ui/badges'
 import { AssignButton } from '@/components/tasks/AssignButton'
 import { TaskPrefetchLink } from '@/components/tasks/TaskPrefetchLink'
 import { MarketplacePlatformLabel } from '@/components/shared/Marketplace'
-import { ROLE_LABELS, TASK_STATUS_DOT, TASK_STATUS_LABELS, TASK_STATUS_STYLES, TASK_TERMINAL_STATUSES } from '@/lib/constants'
+import { NO_TICKET_LABEL, ROLE_LABELS, TASK_STATUS_DOT, TASK_STATUS_LABELS, TASK_STATUS_STYLES, TASK_TERMINAL_STATUSES } from '@/lib/constants'
 import type { AssigneeOption, TaskAssignerInfo } from '@/lib/queries'
 import type { AppRole, TaskSummary } from '@/types/database'
 
@@ -73,7 +73,7 @@ export function TaskTable({
     : tasks
   const ticketLabel = (task: TaskSummary) => task.ticket_id
     ? task.ticket ? `${task.ticket.ticket_number} · ${task.ticket.subject}` : 'Under ticket'
-    : task.ticket_id === null ? 'No ticket' : '—'
+    : task.ticket_id === null ? NO_TICKET_LABEL : '—'
   const canReassignTask = (task: TaskSummary) => {
     if (!assignOptions || task.task_group_id || TASK_TERMINAL_STATUSES.includes(task.status)) return false
     return task.created_by === editableTaskActorId

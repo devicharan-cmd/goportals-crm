@@ -229,7 +229,7 @@ export async function getTicketDetailLookups(): Promise<StaffLookups> {
   }
 }
 
-/** Only the lookups used by the staff task list and board. */
+/** Shared people, client, department, and assignment lookups for staff task routes. */
 export async function getTaskPageLookups({ includePeople, includeAssignments }: {
   includePeople: boolean
   includeAssignments: boolean
@@ -261,30 +261,21 @@ export async function getTaskPageLookups({ includePeople, includeAssignments }: 
   }
 }
 
-export type TaskPageBootstrap = {
-  lookups: StaffLookups
-  counts: { mine_active_count: number; assigned_by_me_count: number; all_visible_count: number }
-}
-
-/** Lookups and scope counts in one request for the initial task page render. */
-export async function getTaskPageBootstrap(): Promise<TaskPageBootstrap> {
+/** Lookups required by the task creation form, reusing the task page RPC. */
+export async function getTaskCreationLookups(): Promise<StaffLookups> {
   const supabase = await createClient()
-  // Keep the independent database work concurrent. The combined bootstrap RPC
-  // nests both operations in one SQL statement, which makes the lookup JSON
-  // build wait for the full scope-count scan before returning anything.
-  const [lookups, countsResult] = await Promise.all([
+  const [lookups, platforms, services] = await Promise.all([
     getTaskPageLookups({ includePeople: true, includeAssignments: true }),
-    supabase.rpc('staff_task_scope_counts'),
+    supabase.from('platforms').select('id, name, category, is_active, sort_order').order('sort_order'),
+    supabase.from('services').select('id, name, description, is_active, sort_order').order('sort_order'),
   ])
-  if (countsResult.error) throw countsResult.error
-  const counts = countsResult.data?.[0]
+  for (const result of [platforms, services]) {
+    if (result.error) throw result.error
+  }
   return {
-    lookups,
-    counts: {
-      mine_active_count: Number(counts?.mine_active_count ?? 0),
-      assigned_by_me_count: Number(counts?.assigned_by_me_count ?? 0),
-      all_visible_count: Number(counts?.all_visible_count ?? 0),
-    },
+    ...lookups,
+    platforms: (platforms.data ?? []) as Platform[],
+    services: (services.data ?? []) as Service[],
   }
 }
 

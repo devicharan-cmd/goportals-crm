@@ -32,7 +32,7 @@ export function TaskFilterToolbar({
 }: {
   scope: 'mine' | 'assigned' | 'all'
   onScopeChange: (scope: 'mine' | 'assigned' | 'all') => void
-  scopeCounts: { mine: number; assigned: number; all: number }
+  scopeCounts: { mine: number | null; assigned: number | null; all: number | null }
   scopeLoading?: boolean
   showScope?: boolean
   showAssignedScope?: boolean
@@ -197,7 +197,7 @@ export function TaskFilterToolbar({
   const toggle = 'task-filter-toggle inline-flex h-9 items-center gap-0.5 rounded-[12px] border border-[#e5e8e0] bg-[var(--crm-panel)] p-[3px]'
   const scopeToggle = 'task-filter-scope-toggle relative inline-flex h-9 gap-px rounded-lg border border-slate-200 bg-white p-0 sm:max-lg:h-8 max-sm:h-8 max-sm:min-w-0 max-sm:flex-1 max-sm:rounded-lg'
   const select = 'task-filter-select h-9 w-full !justify-start rounded-xl px-2.5 pr-2 py-1 !text-xs [&>span]:!flex-none sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-xl max-sm:px-1.5 max-sm:!text-[10px]'
-  const selectedOptionClassName = 'bg-[#E9ECE4] text-[var(--crm-ink)]'
+  const selectedOptionClassName = 'bg-[var(--crm-panel)] text-[var(--crm-ink)]'
   const selectedCheckClassName = 'text-[var(--crm-review)]'
   const staffOptions = (label: string, staff: Option[], showUsersIcon = false) => [
     {
@@ -235,10 +235,10 @@ export function TaskFilterToolbar({
       text: 'All clients',
       label: (
         <span className="flex min-w-0 items-center gap-1.5">
-          <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
+          <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-start">
             <ClientIcon className="h-4 w-4 text-slate-500" />
           </span>
-          <span>All clients</span>
+          <span className="truncate text-xs leading-4">All clients</span>
         </span>
       ),
       selectedLabel: 'All clients',
@@ -247,8 +247,8 @@ export function TaskFilterToolbar({
       value: option.value,
       text: option.label,
       label: (
-        <span className="flex min-w-0 items-center gap-2">
-          <CompanyAvatar name={option.label} src={option.avatarUrl} size="sm" className="h-5 w-5 text-[10px]" />
+        <span className="flex min-w-0 items-center gap-1.5">
+          <CompanyAvatar name={option.label} src={option.avatarUrl} size="sm" className="h-6 w-6 text-xs" />
           <span className="truncate text-xs leading-4">{option.label}</span>
         </span>
       ),
@@ -272,7 +272,7 @@ export function TaskFilterToolbar({
     ...departments.map(option => ({
       value: option.value,
       text: option.label,
-      label: option.label,
+      label: <span className="flex h-6 min-w-0 items-center truncate text-xs leading-4">{option.label}</span>,
       selectedLabel: option.label,
     })),
   ]
@@ -305,7 +305,7 @@ export function TaskFilterToolbar({
                 'ml-1 inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full p-0.5 text-[9px] font-semibold leading-none tabular-nums',
                 (scopeCounts[option.value] ?? 0) > 0 ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
               )}>
-                {scopeCounts[option.value] ?? 0}
+                {scopeCounts[option.value] ?? '…'}
               </span>
             </button>
           ))}
@@ -386,15 +386,15 @@ export function TaskFilterToolbar({
               <SearchableSelect
                 id="task-client-filter"
                 filterDropdown
-                optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
-                optionListClassName="w-[calc(100%+10px)]"
+                optionTextClassName="!text-xs"
+                optionListClassName="space-y-1"
                 searchInputClassName="!h-8 !text-xs"
                 className={`${select} !w-fit whitespace-nowrap`}
                 aria-label="Client"
                 searchable
                 compactOptions
                 searchPlaceholder="Search clients..."
-                dropdownMinWidth={190}
+                dropdownMinWidth={260}
                 dropdownMaxHeight={240}
                 value={client}
                 selectedOptionClassName={selectedOptionClassName}
@@ -410,8 +410,7 @@ export function TaskFilterToolbar({
               <SearchableSelect
                 id="task-assignee-filter"
                 filterDropdown
-                optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
-                optionListClassName="w-[calc(100%+10px)]"
+                optionTextClassName="!text-xs"
                 searchInputClassName="!h-8 !text-xs"
                 className={`${select} !w-fit whitespace-nowrap`}
                 aria-label="Assignee"
@@ -439,15 +438,14 @@ export function TaskFilterToolbar({
               <SearchableSelect
                 id="task-assigner-filter"
                 filterDropdown
-                optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
-                optionListClassName="w-[calc(100%+10px)]"
+                optionTextClassName="!text-xs"
                 searchInputClassName="!h-8 !text-xs"
                 className={`${select} !w-fit whitespace-nowrap`}
                 aria-label="Assigned by"
                 searchable
                 denseOptions
                 searchPlaceholder="Search assigners..."
-                dropdownMinWidth={190}
+                dropdownMinWidth={230}
                 dropdownMaxHeight={240}
                 dropdownHeading="Assigned by"
                 value={assignedBy}
@@ -463,10 +461,10 @@ export function TaskFilterToolbar({
               id="task-department-filter"
               filterDropdown
               compactOptions
-              optionTextClassName="!w-[calc(100%-10px)] !text-xs !pl-2"
-              optionListClassName="w-[calc(100%+10px)]"
+              optionTextClassName="!text-xs"
+              optionListClassName="space-y-1"
               searchInputClassName="!h-8 !text-xs"
-              dropdownMinWidth={190}
+              dropdownMinWidth={220}
               className={`${select} !w-fit whitespace-nowrap`}
               selectedOptionClassName={selectedOptionClassName}
               selectedCheckClassName={selectedCheckClassName}
@@ -524,9 +522,9 @@ export function TaskFilterToolbar({
                               { value: 'assigned', label: 'Assigned date' },
                               { value: 'completed', label: 'Completion date' },
                             ].map(option => (
-                              <button key={option.value || 'empty'} type="button" role="option" aria-selected={draftDateBy === option.value} onClick={() => { setDraftDateBy(option.value as '' | 'due' | 'assigned' | 'completed'); setDateTypeOpen(false) }} className={cn('flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors', draftDateBy === option.value ? 'bg-[#EAF4F8] font-normal text-[#034C68]' : 'bg-[var(--crm-surface)] text-[var(--crm-ink)] hover:bg-[var(--crm-panel)]')}>
+                              <button key={option.value || 'empty'} type="button" role="option" aria-selected={draftDateBy === option.value} onClick={() => { setDraftDateBy(option.value as '' | 'due' | 'assigned' | 'completed'); setDateTypeOpen(false) }} className={cn('flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors', draftDateBy === option.value ? 'bg-[var(--crm-panel)] font-normal text-[var(--crm-ink)]' : 'bg-[var(--crm-surface)] text-[var(--crm-ink)] hover:bg-[var(--crm-app-bg)]')}>
                                 <span>{option.label}</span>
-                                {draftDateBy === option.value && <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[#045E80]" />}
+                                {draftDateBy === option.value && <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--crm-review)]" />}
                               </button>
                             ))}
                           </div>

@@ -470,6 +470,7 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   const [starredOnly, setStarredOnly] = useState(false)
   const [page, setPage] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedOpenTickets, setSelectedOpenTickets] = useState<{ clientId: string; ticketNumbers: number[]; loading: boolean; error: boolean } | null>(null)
   const starAnimationTokenRef = useRef(0)
   const starAnimationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const starToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -534,6 +535,33 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   const selectedPocIds = new Set(selectedPocs.map(poc => poc.profile_id))
   const selectedTeam = selected ? Array.from(new Map(selected.client_handling_team.map(member => [member.profile_id, member])).values()) : []
   const selectedWork = selected ? openWorkCounts[selected.id] : null
+
+  useEffect(() => {
+    if (!selected) {
+      setSelectedOpenTickets(null)
+      return
+    }
+
+    let active = true
+    setSelectedOpenTickets({ clientId: selected.id, ticketNumbers: [], loading: true, error: false })
+    void createClient()
+      .from('tickets')
+      .select('ticket_number')
+      .eq('client_id', selected.id)
+      .neq('status', 'closed')
+      .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!active) return
+        setSelectedOpenTickets({
+          clientId: selected.id,
+          ticketNumbers: (data ?? []).map(ticket => ticket.ticket_number),
+          loading: false,
+          error: !!error,
+        })
+      })
+
+    return () => { active = false }
+  }, [selected])
 
   return (
     <div className="client-directory-page flex min-h-full flex-col">
@@ -629,26 +657,32 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
                 <ReadOnlyClientField label="Contact" value={selected.contact_name} />
                 <ReadOnlyClientField label="Email" value={selected.contact_email} />
                 <ReadOnlyClientField label="Phone" value={formatMobilePhoneForDisplay(selected.contact_phone)} />
-                <ReadOnlyClientField label="City" value={selected.city} />
                 <ReadOnlyClientField label="Status" value={selected.status[0].toUpperCase() + selected.status.slice(1)} />
-                <ReadOnlyClientField label="GSTIN" value={selected.gstin} />
                 <ReadOnlyClientField label="Approved" value={selected.approved_at ? formatDate(selected.approved_at) : null} />
                 <label className="grid min-w-0 gap-[6px] text-xs font-semibold leading-[18px] text-[#47534d] sm:col-span-2"><span>Address</span><textarea readOnly value={[selected.address_line, selected.city, selected.state, selected.postal_code, selected.country].filter(Boolean).join(', ') || '—'} rows={2} className="form-field min-h-[64px] resize-none cursor-default !rounded-[11px] !border-[#d6dad0] !bg-[#fdfdfa] !px-3 !py-2 !text-[13px] !font-normal !leading-[19.5px] !text-[#15201c] !shadow-none" /></label>
               </div>
             </section>
             <section className="grid gap-[10px]">
-              <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Open work</h3>
-              <p className="text-[13px] leading-[19.5px] text-[#47534d]">{selectedWork ? `${selectedWork.tickets} tickets` : 'Loading tickets…'}</p>
+              <h3 className="flex items-center gap-2 text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Open work <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#e9ece4] px-1.5 text-[11px] font-semibold tabular-nums text-[#66726c]">{selectedWork ? selectedWork.tickets : selectedOpenTickets?.clientId === selected.id && !selectedOpenTickets.loading ? selectedOpenTickets.ticketNumbers.length : '…'}</span></h3>
+              {selectedOpenTickets?.clientId !== selected.id || selectedOpenTickets.loading ? (
+                <p className="text-[13px] leading-[19.5px] text-[#66726c]">Loading tickets…</p>
+              ) : selectedOpenTickets.error ? (
+                <p className="text-[13px] leading-[19.5px] text-[#66726c]">Could not load tickets.</p>
+              ) : selectedOpenTickets.ticketNumbers.length ? (
+                <ul className="grid gap-1.5">
+                  {selectedOpenTickets.ticketNumbers.map(ticketNumber => <li key={ticketNumber} className="flex min-h-12 w-full items-center rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-4 text-[13px] leading-[19.5px] text-[#15201c]">TK-{ticketNumber}</li>)}
+                </ul>
+              ) : <p className="text-[13px] leading-[19.5px] text-[#66726c]">No open tickets.</p>}
             </section>
             <section className="grid gap-[10px]">
               <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Client&apos;s point of contact</h3>
               {selectedPocs.length ? (
-                <ul className="grid w-fit max-w-full gap-1.5">
+                <ul className="grid w-full max-w-[360px] gap-1.5">
                   {selectedPocs.map(poc => {
                     const alsoHandlesClient = selectedTeam.some(member => member.profile_id === poc.profile_id)
                     const subtitle = [poc.job_title || 'POC', alsoHandlesClient ? 'Client handling team' : null].filter(Boolean).join(' · ')
                     return (
-                      <li key={`poc-${poc.profile_id}`} className="flex w-fit max-w-full items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px]">
+                      <li key={`poc-${poc.profile_id}`} className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px]">
                         <Avatar name={poc.full_name || 'Unknown contact'} src={poc.avatar_url} size="sm" />
                         <span className="grid min-w-0 flex-1 leading-[18.9px]">
                           <span className="truncate text-[13px] font-semibold text-[#15201c]">{poc.full_name || 'Unknown contact'}</span>
@@ -659,14 +693,14 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
                     )
                   })}
                 </ul>
-              ) : <p className="flex w-fit max-w-full min-h-12 items-center rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] text-[13px] leading-[19.5px] text-[#66726c]">No points of contact selected yet.</p>}
+              ) : <p className="flex min-h-12 w-full max-w-[360px] items-center rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] text-[13px] leading-[19.5px] text-[#66726c]">No points of contact selected yet.</p>}
             </section>
             <section className="grid gap-[10px]">
               <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Client handling team</h3>
               {selectedTeam.some(member => !selectedPocIds.has(member.profile_id)) ? (
-                <ul className="grid w-fit max-w-full gap-1.5">
+                <ul className="grid w-full max-w-[360px] gap-1.5">
                   {selectedTeam.filter(member => !selectedPocIds.has(member.profile_id)).map(member => (
-                    <li key={`team-${member.profile_id}`} className="flex w-fit max-w-full items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px]">
+                    <li key={`team-${member.profile_id}`} className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px]">
                       <Avatar name={member.full_name || member.email || 'Unknown teammate'} src={member.avatar_url} size="sm" />
                       <span className="grid min-w-0 flex-1 leading-[18.9px]">
                         <span className="truncate text-[13px] font-semibold text-[#15201c]">{member.full_name || member.email || 'Unknown teammate'}</span>
@@ -676,7 +710,7 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
                     </li>
                   ))}
                 </ul>
-              ) : <p className="flex w-fit max-w-full min-h-12 items-center rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] text-[13px] leading-[19.5px] text-[#66726c]">No team assigned</p>}
+              ) : <p className="flex min-h-12 w-full max-w-[360px] items-center rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] text-[13px] leading-[19.5px] text-[#66726c]">No team assigned</p>}
             </section>
             <section className="grid gap-[10px]">
               <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Meetings</h3>

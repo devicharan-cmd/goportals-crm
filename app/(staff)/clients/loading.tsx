@@ -27,7 +27,7 @@ export default async function ClientsLoading() {
             <div className="mt-5 h-3 w-1/3 rounded bg-[#e9ece4]" />
           </div>)}
       </div>
-      <div aria-hidden="true" className="client-loading-table min-h-[28rem] overflow-x-auto rounded-2xl border border-[#e5e8e0] bg-[#fdfdfa]">
+      <div aria-hidden="true" className="client-loading-table min-h-[28rem] overflow-hidden rounded-2xl border border-[#e5e8e0] bg-[#fdfdfa]">
           <div className="min-w-[1040px]">
             <div className="grid grid-cols-[25%_19%_15%_16%_15%_150px_44px] border-b border-[#e5e8e0] bg-[#fdfdfa]">
               {columns.map((width, index) => <div key={index} className="border-l border-[#e5e8e0] px-3.5 py-[18px] first:border-l-0"><div className={`h-3 rounded bg-[#e9ece4] ${width}`} /></div>)}

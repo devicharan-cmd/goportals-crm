@@ -1,11 +1,10 @@
-import { Plus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth'
 import { assigneeFilterPeopleFor, getTaskPageLookups, nameMap, normalizeTaskSummaryRows, taskAssigneeOptionsFor, taskAssignerFilterPeopleFor, TASK_SUMMARY_SELECT, type TaskAssignerInfo } from '@/lib/queries'
 import { searchTaskBoard, type TaskBoardStatusCounts, type TaskSearchFilters } from '@/app/actions/search'
 import { TASK_PAGE_SIZE } from '@/lib/constants'
-import { ButtonLink } from '@/components/ui/button'
 import { TaskFilters } from '@/components/tasks/TaskFilters'
+import { NewTaskLink } from '@/components/tasks/NewTaskLink'
 import { TaskSearchProvider, TaskSearchResults } from '@/components/tasks/TaskSearch'
 import type { TaskSummary } from '@/types/database'
 
@@ -195,7 +194,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
           }))}
           people={assigneeFilterPeopleFor(me, lookups).map(p => ({ value: p.id, label: p.full_name || p.email, avatarUrl: p.avatar_url, role: p.role }))}
           departments={lookups.departments.map(d => ({ value: d.id, label: d.name }))}
-          action={<ButtonLink href="/tasks/new" prefetch={false} size="sm" className="max-sm:h-8 max-sm:w-8 max-sm:justify-center max-sm:gap-0 max-sm:p-0"><Plus className="h-3.5 w-3.5" /><span className="max-sm:sr-only">New task</span></ButtonLink>}
+          action={<NewTaskLink />}
         />
         <TaskSearchResults />
       </div>

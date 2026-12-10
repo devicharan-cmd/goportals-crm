@@ -20,7 +20,8 @@ import { formatDate, formatDateTime, ticketCode } from '@/lib/utils'
 import type { AppRole, TaskListItem, Ticket, TicketActivity } from '@/types/database'
 import { ROLE_LABELS } from '@/lib/constants'
 import { TicketOverviewCard } from '@/components/tickets/TicketOverviewCard'
-import { TicketHandlingTeam, type TicketHandlingContact } from '@/components/tickets/TicketHandlingTeam'
+import { TicketHandlingTeam, TicketPointsOfContact, type TicketHandlingContact } from '@/components/tickets/TicketHandlingTeam'
+import type { TicketPointOfContact } from '@/types/database'
 
 export async function generateMetadata(props: { params: Promise<{ id: string }> }) {
   const params = await props.params
@@ -63,10 +64,18 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
       ? await supabase.from('client_handling_team').select('profile_id').eq('client_id', clientId)
       : { data: [], error: null }
   })
-  const [ticketResult, relatedData, teamResult] = await Promise.all([
+  const pocPromise = ticketResultPromise.then(async ticketResult => {
+    if (ticketResult.error) throw ticketResult.error
+    const clientId = ticketResult.data?.client_id
+    return clientId
+      ? await supabase.from('client_pocs').select('profile:profiles(id, full_name, avatar_url, role, job_title, email, phone)').eq('client_id', clientId)
+      : { data: [], error: null }
+  })
+  const [ticketResult, relatedData, teamResult, pocResult] = await Promise.all([
     ticketResultPromise,
     relatedDataPromise,
     teamPromise,
+    pocPromise,
   ])
   const { data, error: ticketError } = ticketResult
   if (ticketError) throw ticketError
@@ -81,8 +90,11 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
   const activity = activityResult.data
   const { data: workerRows, error: workersError } = workerResult
   const { data: teamRows, error: teamError } = teamResult
+  const { data: pocRows, error: pocError } = pocResult
   if (workersError) throw new Error(`Could not load ticket workers: ${workersError.message}`)
   if (teamError) throw new Error(`Could not load the client handling team: ${teamError.message}`)
+  if (pocError) throw new Error(`Could not load client points of contact: ${pocError.message}`)
+  const pointsOfContact = ((pocRows ?? []).flatMap(row => row.profile ?? []) as unknown) as TicketPointOfContact[]
   const names = nameMap(lookups.people)
   const ticketWorkers = (workerRows ?? []) as { id: string; full_name: string | null; avatar_url: string | null; role: AppRole }[]
   const taskAssigners: Record<string, TaskAssignerInfo> = Object.fromEntries(ticketWorkers.map(worker => [worker.id, {
@@ -256,6 +268,7 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
               )}
             </dl>
           </Card>
+            <TicketPointsOfContact people={pointsOfContact} />
             <TicketHandlingTeam people={handlingTeam} />
         </div>
       </div>

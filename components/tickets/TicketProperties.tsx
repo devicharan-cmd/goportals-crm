@@ -3,8 +3,6 @@
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { CreateTasksModal } from '@/components/tickets/CreateTasksModal'
-import { TICKET_STATUS_DOT, TICKET_STATUS_LABELS, TICKET_STATUS_STYLES } from '@/lib/constants'
-import { StatusBadge } from '@/components/ui/badges'
 import { createClient } from '@/lib/supabase/client'
 import { showErrorToast } from '@/lib/ui-toast'
 import type { AssigneeOption } from '@/lib/queries'
@@ -77,9 +75,6 @@ export function TicketProperties({
     }
   }, [ticket.id, ticket.client?.company_name, router])
 
-  const row = 'grid grid-cols-[100px_1fr] items-center gap-3'
-  const label = 'text-xs font-medium text-slate-500'
-
   return (
     <div className="space-y-3">
       {isClosed && (
@@ -87,15 +82,6 @@ export function TicketProperties({
           This ticket is closed.
         </p>
       )}
-
-      <div className={row}>
-        <span className={label}>Status</span>
-        <StatusBadge
-          label={TICKET_STATUS_LABELS[ticket.status]}
-          className={`${TICKET_STATUS_STYLES[ticket.status]} w-fit justify-self-start`}
-          dotClassName={TICKET_STATUS_DOT[ticket.status]}
-        />
-      </div>
 
       {!isClosed && (
         <div className="border-t border-slate-100 pt-3">

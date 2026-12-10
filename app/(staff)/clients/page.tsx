@@ -3,14 +3,14 @@ import { cookies } from 'next/headers'
 import { requireRole } from '@/lib/auth'
 import { CLIENT_PAGE_SIZE } from '@/lib/constants'
 import { ClientDirectory, ClientSearchProvider } from '@/components/clients/ClientSearchList'
-import { nameMap, type ClientDirectoryPageData } from '@/lib/queries'
+import { addAuthorizedClientPhones, nameMap, type ClientDirectoryPageData } from '@/lib/queries'
 
 export const metadata = { title: 'Clients' }
 
 export default async function ClientsPage(props: { searchParams: Promise<{ status?: string; poc?: string; view?: string }> }) {
   const [searchParams, cookieStore] = await Promise.all([props.searchParams, cookies()])
-  // The directory RPC returns one role-scoped payload for both layouts,
-  // including only the phone number the current actor may see.
+  // The directory RPC returns one role-scoped payload for both layouts.
+  // Phone values are attached separately through the RLS-protected contact table.
   const mePromise = requireRole(['super_admin', 'manager', 'team_lead', 'employee'])
   const supabase = await createClient()
 
@@ -34,7 +34,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
   if (clientsError) throw clientsError
   if (!data || typeof data !== 'object') throw new Error('Client directory returned an invalid response')
   const page = data as unknown as ClientDirectoryPageData
-  const clients = page.clients
+  const clients = await addAuthorizedClientPhones(supabase, page.clients)
   const people = clients.flatMap(client => client.client_handling_team.map(member => ({
     id: member.profile_id,
     full_name: member.full_name || member.email || 'Unknown teammate',

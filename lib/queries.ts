@@ -86,13 +86,32 @@ export type ClientDirectoryRow = Pick<Client,
   'id' | 'company_name' | 'gstin' | 'contact_name' | 'contact_email' | 'contact_phone'
   | 'company_profile_image_path' | 'owner_id' | 'status' | 'signup_source' | 'approved_by'
   | 'approved_at' | 'created_at' | 'updated_at' | 'address_line' | 'city' | 'state' | 'postal_code' | 'country'
-> & { client_handling_team: ClientDirectoryPerson[]; client_pocs: ClientDirectoryPoc[] }
+> & { client_handling_team: ClientDirectoryPerson[]; client_pocs: ClientDirectoryPoc[]; can_view_phone?: boolean }
 export type ClientDirectoryPocOption = { id: string; name: string }
 export type ClientDirectoryPageData = {
   clients: ClientDirectoryRow[]
   poc_options: ClientDirectoryPocOption[]
   has_more: boolean
   next_offset: number | null
+}
+
+/** Replace directory phone values with only those visible through contact-table RLS. */
+export async function addAuthorizedClientPhones(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  clients: ClientDirectoryRow[],
+): Promise<ClientDirectoryRow[]> {
+  if (!clients.length) return []
+  const { data, error } = await supabase.from('client_private_contacts')
+    .select('client_id, contact_phone')
+    .in('client_id', clients.map(client => client.id))
+  if (error) throw new Error(`Could not load authorized client phone numbers: ${error.message}`)
+
+  const authorizedPhones = new Map((data ?? []).map(contact => [contact.client_id, contact.contact_phone]))
+  return clients.map(client => ({
+    ...client,
+    contact_phone: authorizedPhones.get(client.id) ?? null,
+    can_view_phone: authorizedPhones.has(client.id),
+  }))
 }
 
 export type Person = Pick<Profile, 'id' | 'full_name' | 'email' | 'avatar_url' | 'role' | 'job_title' | 'status' | 'weekly_capacity_hours' | 'created_at' | 'reporting_to'> & Partial<Pick<Profile, 'phone'>>

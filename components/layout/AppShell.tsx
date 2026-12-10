@@ -496,7 +496,9 @@ export function AppShell({
           }, payload => {
             const notification = payload.new as { type?: unknown; client_id?: unknown }
             const isClientAssignment = payload.eventType === 'INSERT'
-              && (notification.type === 'client_poc_assigned' || notification.type === 'client_handling_team_assigned')
+              && (notification.type === 'client_poc_assigned'
+                || notification.type === 'client_handling_team_assigned'
+                || notification.type === 'client_poc_removed')
             handleRealtimeChange(
               'notifications',
               typeof notification.client_id === 'string' ? notification.client_id : undefined,
@@ -504,7 +506,6 @@ export function AppShell({
               isClientAssignment,
             )
           })
-
         if (!isClient && user.role === 'super_admin') {
           nextChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'clients' }, payload => {
             const newClient = payload.new as { id?: unknown }

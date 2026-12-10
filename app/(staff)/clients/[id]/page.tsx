@@ -163,7 +163,7 @@ export default async function ClientDetailPage(props: { params: Promise<{ id: st
 
           <div className="contents lg:flex lg:flex-col lg:gap-4">
           <Card className="order-2">
-            <CardHeader title="Team" description="Who handles this brand" />
+            <CardHeader title="Handling team" description="Who handles this brand" />
             <ClientTeamEditor
               clientId={client.id}
               rows={teamRows}

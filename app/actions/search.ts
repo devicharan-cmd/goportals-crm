@@ -3,7 +3,7 @@
 import { requireClient, requireRole, requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { CLIENT_PAGE_SIZE, TASK_BOARD_STATUS_PAGE_SIZE, TASK_PAGE_SIZE, TASK_STATUS_OPTIONS, TICKET_PAGE_SIZE } from '@/lib/constants'
-import { nameMap, normalizeTaskSummaryRows, STAFF_TICKET_LIST_SELECT, TASK_SUMMARY_SELECT, type ClientDirectoryPageData, type ClientDirectoryRow, type TaskAssignerInfo, type TaskPageCursor } from '@/lib/queries'
+import { addAuthorizedClientPhones, nameMap, normalizeTaskSummaryRows, STAFF_TICKET_LIST_SELECT, TASK_SUMMARY_SELECT, type ClientDirectoryPageData, type ClientDirectoryRow, type TaskAssignerInfo, type TaskPageCursor } from '@/lib/queries'
 import { parseTaskCode, parseTicketCode } from '@/lib/utils'
 import type { TaskStatus, TaskSummary, Ticket } from '@/types/database'
 
@@ -534,8 +534,9 @@ export async function searchClients(value: string, status: ClientStatusFilter, o
   if (error) throw new Error(error.message)
   if (!data || typeof data !== 'object') throw new Error('Client directory returned an invalid response')
   const page = data as unknown as ClientDirectoryPageData
+  const clients = await addAuthorizedClientPhones(supabase, page.clients)
   return {
-    clients: page.clients,
+    clients,
     pocOptions: page.poc_options,
     // Images are signed client-side after list rows paint. This keeps typing
     // and pagination responsive instead of making each search wait on Storage.

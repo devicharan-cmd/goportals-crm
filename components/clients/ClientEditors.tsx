@@ -228,6 +228,7 @@ export function ClientTeamEditor({
   const supabase = createClient()
   const names = Object.fromEntries(people.map(p => [p.id, p.name]))
   const avatars = Object.fromEntries(people.map(p => [p.id, p.avatarUrl ?? null]))
+  const roles = new Map(people.map(p => [p.id, p.role] as const))
   const deptName = Object.fromEntries(departments.map(d => [d.id, d.name]))
   const editableDepts = departments.filter(d => editableDepartmentIds.includes(d.id))
   const candidates = people.filter(p => dept && p.departmentIds.includes(dept) && !rows.some(r => r.profile_id === p.id && r.department_id === dept))
@@ -324,7 +325,7 @@ export function ClientTeamEditor({
         <ul className="mx-5 mb-3 mt-2 divide-y divide-slate-100 rounded-lg border border-slate-100">
           {rows.map(r => (
             <li key={`${r.profile_id}-${r.department_id}`} className="flex items-center gap-2 px-3 py-2">
-              <Avatar name={names[r.profile_id]} src={avatars[r.profile_id]} size="sm" />
+              <Avatar name={names[r.profile_id]} src={avatars[r.profile_id]} role={roles.get(r.profile_id)} size="sm" />
               <span className="flex-1 text-sm font-medium text-slate-800">{names[r.profile_id] ?? '—'}</span>
               <Badge>{deptName[r.department_id] ?? '—'}</Badge>
               {editableDepartmentIds.includes(r.department_id) && (
@@ -380,8 +381,9 @@ export function ClientTeamEditor({
                         {checked && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />}
                       </span>
                       <Avatar name={p.name} src={p.avatarUrl} role={p.role} size="sm" />
-                      <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{p.name}</span>
-                      {p.jobTitle && <span className="max-w-[40%] shrink-0 truncate text-xs text-slate-500">{p.jobTitle}</span>}
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-800">
+                        {p.name}{p.jobTitle && <span className="ml-1 text-[11px] text-slate-500">({p.jobTitle})</span>}
+                      </span>
                       {checked && <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[#045E80]" />}
                     </button>
                   )

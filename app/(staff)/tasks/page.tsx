@@ -5,7 +5,7 @@ import { searchTaskBoard, type TaskBoardStatusCounts, type TaskSearchFilters } f
 import { TASK_PAGE_SIZE } from '@/lib/constants'
 import { TaskFilters } from '@/components/tasks/TaskFilters'
 import { NewTaskLink } from '@/components/tasks/NewTaskLink'
-import { TaskSearchProvider, TaskSearchResults } from '@/components/tasks/TaskSearch'
+import { TaskPageEntrance, TaskSearchProvider, TaskSearchResults } from '@/components/tasks/TaskSearch'
 import type { TaskSummary } from '@/types/database'
 
 export const metadata = { title: 'Tasks' }
@@ -181,7 +181,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
       dateBy={taskFilters.dateBy}
       board={board}
     >
-      <div className="task-search-page task-page-entrance">
+      <TaskPageEntrance>
         <TaskFilters
           showScope
           showAssigneeFilter={canSeeMore}
@@ -197,7 +197,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
           action={<NewTaskLink />}
         />
         <TaskSearchResults />
-      </div>
+      </TaskPageEntrance>
     </TaskSearchProvider>
   )
 }

@@ -42,6 +42,7 @@ export interface StaffProfileDetails {
   profile_id: string
   current_address: string | null
   permanent_address: string | null
+  responsibilities: string | null
 }
 
 export interface StaffDirectoryEntry {

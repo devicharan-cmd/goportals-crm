@@ -149,6 +149,7 @@ export function StaffTicketTabs({ activeStatus, initialCounts, clientId = '', po
               return
             }
             pendingTabRef.current = tab.key
+            window.dispatchEvent(new CustomEvent('gp:ticket-tab-loading', { detail: tab.key }))
           }}
           className={cn(
             'relative flex h-full shrink-0 items-center gap-1 rounded-[7px] px-2 text-[11px] transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:gap-1.5 sm:px-2.5 sm:text-xs',

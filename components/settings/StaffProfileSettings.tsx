@@ -128,7 +128,7 @@ function ReportingPersonSelect({
 
 interface StaffProfileSettingsProps {
   profile: Profile
-  initialAddress: { current_address: string | null; permanent_address: string | null }
+  initialAddress: { current_address: string | null; permanent_address: string | null; responsibilities: string | null }
   departments: Department[]
   initialDepartmentIds: string[]
   actorRole: AppRole
@@ -168,6 +168,7 @@ export function StaffProfileSettings({
   const [timezone, setTimezone] = useState(profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata')
   const [currentAddress, setCurrentAddress] = useState(initialAddress.current_address || '')
   const [permanentAddress, setPermanentAddress] = useState(initialAddress.permanent_address || '')
+  const [responsibilities, setResponsibilities] = useState(initialAddress.responsibilities || '')
   const [jobTitle, setJobTitle] = useState(profile.job_title || '')
   const [role, setRole] = useState<AppRole>(profile.role)
   const [employmentStatus, setEmploymentStatus] = useState<AccountStatus>(profile.status)
@@ -392,6 +393,7 @@ export function StaffProfileSettings({
     setTimezone(profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata')
     setCurrentAddress(initialAddress.current_address || '')
     setPermanentAddress(initialAddress.permanent_address || '')
+    setResponsibilities(initialAddress.responsibilities || '')
     setJobTitle(profile.job_title || '')
     setRole(profile.role)
     setEmploymentStatus(profile.status)
@@ -496,6 +498,7 @@ export function StaffProfileSettings({
             timezone,
             current_address: currentAddress.trim() || null,
             permanent_address: permanentAddress.trim() || null,
+            responsibilities: responsibilities.trim() || null,
             job_title: jobTitle.trim() || null,
             role,
             reporting_to: role === 'super_admin' ? null : reportingTo,
@@ -547,6 +550,7 @@ export function StaffProfileSettings({
         profile_id: profile.id,
         current_address: currentAddress.trim() || null,
         permanent_address: permanentAddress.trim() || null,
+        responsibilities: responsibilities.trim() || null,
       })
       if (detailsError) throw detailsError
 
@@ -1064,6 +1068,22 @@ export function StaffProfileSettings({
                   {capacityError && (
                     <p role="alert" className="field-error">{capacityError}</p>
                   )}
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-semibold text-slate-700">Responsibilities</label>
+                  <textarea
+                    value={responsibilities}
+                    disabled={!isEditing || (!isOwnProfile && !isSuperAdmin)}
+                    onChange={e => setResponsibilities(e.target.value)}
+                    placeholder="Enter responsibilities"
+                    className={cn(
+                      'w-full rounded-xl border px-3.5 py-2.5 text-sm transition shadow-sm',
+                      isEditing && (isOwnProfile || isSuperAdmin)
+                        ? 'border-slate-200 text-slate-900 placeholder-slate-400 focus:border-[#0A6F94] focus:outline-none'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 cursor-default'
+                    )}
+                  />
                 </div>
               </div>
 

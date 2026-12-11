@@ -352,7 +352,7 @@ export function ClientSearchResults({ clients, starred, onToggleStar, starAnimat
                 const primaryPoc = client.client_pocs?.[0]
                 const phoneParts = getMobilePhoneDisplayParts(client.contact_phone)
                 return (
-                  <tr key={client.id} onClick={() => router.push(`/clients/${client.id}`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
+                  <tr key={client.id} onClick={() => router.push(`/clients/${client.id}?view=list`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
                     <td className="max-w-0 px-3.5 py-[9px]">
                       <Link href={`/clients/${client.id}?view=list`} onClick={event => event.stopPropagation()} className="flex min-w-0 items-center gap-2.5 font-semibold text-[#15201c] hover:text-[#034c68]">
                         <CompanyAvatar name={client.company_name} src={client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null} size="sm" className="!h-[26px] !w-[26px] !shrink-0 !rounded-[8px] !text-[13px] !bg-[#d8edc3] !text-[#1f5630]" />
@@ -461,6 +461,31 @@ function ReadOnlyClientField({ label, value }: { label: string; value: string | 
   )
 }
 
+function ClientStatusBadge({ status }: { status: string }) {
+  const statusStyles: Record<string, { badge: string; dot: string }> = {
+    active: { badge: 'border-[#d3e896] bg-[#f5fae8] text-[#5b771a]', dot: 'bg-[#8abf24]' },
+    suspended: { badge: 'border-[#f2d5a8] bg-[#fff8eb] text-[#9a5b12]', dot: 'bg-[#d97706]' },
+    pending: { badge: 'border-[#f2d5a8] bg-[#fff8eb] text-[#9a5b12]', dot: 'bg-[#d97706]' },
+    rejected: { badge: 'border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]', dot: 'bg-[#dc2626]' },
+  }
+  const statusStyle = statusStyles[status] ?? { badge: 'border-[#d6dad0] bg-[#f2f4ee] text-[#47534d]', dot: 'bg-[#66726c]' }
+
+  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${statusStyle.badge}`}><span className={`h-1.5 w-1.5 rounded-full ${statusStyle.dot}`} aria-hidden="true" />{status}</span>
+}
+
+function ClientCardLocation({ client }: { client: ClientRow }) {
+  const location = [client.city, client.country].filter(Boolean).join(', ')
+
+  return (
+    <span className="flex w-full min-w-0 items-center justify-between gap-2 text-xs leading-[18px] text-[#66726c]">
+      <span className="inline-flex min-w-0 items-center gap-1">
+        {location && <><MapPin className="h-[13px] w-[13px] shrink-0" aria-hidden="true" /><span className="truncate">{location}</span></>}
+      </span>
+      <ClientStatusBadge status={client.status} />
+    </span>
+  )
+}
+
 export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView: boolean; initialView: 'list' | 'cards' }) {
   const { clients, imageUrlByPath, names, avatarUrls, openWorkCounts, error, searching, hasMoreClients, loadingMoreClients, loadMoreClients, query, status, pocId } = useClientSearch()
   const [view, setView] = useState<'list' | 'cards'>(canSwitchView ? initialView : 'cards')
@@ -492,11 +517,21 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   useEffect(() => {
     try { setStarred(JSON.parse(localStorage.getItem('gp-starred-clients') ?? '[]')) } catch { setStarred([]) }
   }, [])
+  useEffect(() => {
+    if (!canSwitchView) return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('view') === view) return
+    params.set('view', view)
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}`)
+  }, [canSwitchView, view])
   const changeView = (nextView: 'list' | 'cards') => {
     setView(nextView)
     if (canSwitchView) {
       localStorage.setItem('gp-client-directory-view', nextView)
       document.cookie = `gp-client-directory-view=${nextView}; Path=/; Max-Age=31536000; SameSite=Lax`
+      const params = new URLSearchParams(window.location.search)
+      params.set('view', nextView)
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}`)
     }
   }
 
@@ -604,20 +639,14 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
                 {canSwitchView ? <button type="button" onClick={() => setSelectedId(client.id)} className="flex min-w-0 cursor-pointer flex-col items-start gap-[3px] text-left">
                   <h2 className="w-full truncate text-sm font-semibold leading-[21px] text-[#15201c]">{client.company_name}</h2>
                   <p className="w-full truncate text-[13px] leading-[19.5px] text-[#47534d]">{client.contact_name || 'No contact name'}</p>
-                  {(client.city || client.country) && <p className="inline-flex max-w-full items-center gap-1 text-xs leading-[18px] text-[#66726c]">
-                    <MapPin className="h-[13px] w-[13px] shrink-0" aria-hidden="true" />
-                    <span className="truncate">{[client.city, client.country].filter(Boolean).join(', ')}</span>
-                  </p>}
+                  <ClientCardLocation client={client} />
                 </button> : <div className="flex min-w-0 flex-col items-start gap-[3px] text-left">
                   <h2 className="w-full truncate text-sm font-semibold leading-[21px] text-[#15201c]">{client.company_name}</h2>
                   <p className="w-full truncate text-[13px] leading-[19.5px] text-[#47534d]">{client.contact_name || 'No contact name'}</p>
-                  {(client.city || client.country) && <p className="inline-flex max-w-full items-center gap-1 text-xs leading-[18px] text-[#66726c]">
-                    <MapPin className="h-[13px] w-[13px] shrink-0" aria-hidden="true" />
-                    <span className="truncate">{[client.city, client.country].filter(Boolean).join(', ')}</span>
-                  </p>}
+                  <ClientCardLocation client={client} />
                 </div>}
                 <div className="flex items-center justify-between gap-2 border-t border-dashed border-[#d6dad0] pt-3 text-sm text-[#66726c]">
-                  <span className="truncate text-[13px] font-normal leading-[19.5px] text-[#47534d] tabular-nums">{client.status === 'rejected' || client.status === 'pending' ? '' : client.approved_at ? formatDate(client.approved_at) : ''}</span>
+                  {client.status !== 'rejected' && client.status !== 'pending' && client.approved_at ? <span className="flex min-w-0 flex-col leading-tight"><span className="text-[11px] text-[#66726c]">Joined on</span><span className="truncate text-[13px] font-normal leading-[19.5px] text-[#47534d] tabular-nums">{formatDate(client.approved_at)}</span></span> : <span />}
                   <div className="flex shrink-0 gap-1.5">
                     {client.contact_email?.trim() && <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(client.contact_email.trim())}`} target="_blank" rel="noopener noreferrer" aria-label={`Email ${client.company_name}`} title={client.contact_email.trim()} onClick={event => event.stopPropagation()} className="relative z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] border border-[#d6dad0] text-[#47534d] hover:bg-[#f2f4ee]"><Mail size={16} /></a>}
                     {client.contact_phone
@@ -652,9 +681,12 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
                 <ClientStarIcon clientId={selected.id} isStarred={starred.includes(selected.id)} animation={starAnimation} size={19} />
               </button>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {selected.contact_email?.trim() && <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(selected.contact_email.trim())}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-2 rounded-[9px] border border-[#d6dad0] bg-[#fdfdfa] px-2 text-xs font-semibold leading-[18px] text-[#15201c] hover:bg-[#f2f4ee]"><Mail size={14} />Email</a>}
-              {selected.contact_phone && <a href={`tel:${selected.contact_phone}`} title={formatMobilePhoneForDisplay(selected.contact_phone)} className="inline-flex h-8 items-center gap-2 rounded-[9px] border border-[#d6dad0] bg-[#fdfdfa] px-2 text-xs font-semibold leading-[18px] text-[#15201c] hover:bg-[#f2f4ee]"><Phone size={14} />Call</a>}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                {selected.contact_email?.trim() && <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(selected.contact_email.trim())}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-2 rounded-[9px] border border-[#d6dad0] bg-[#fdfdfa] px-2 text-xs font-semibold leading-[18px] text-[#15201c] hover:bg-[#f2f4ee]"><Mail size={14} />Email</a>}
+                {selected.contact_phone && <a href={`tel:${selected.contact_phone}`} title={formatMobilePhoneForDisplay(selected.contact_phone)} className="inline-flex h-8 items-center gap-2 rounded-[9px] border border-[#d6dad0] bg-[#fdfdfa] px-2 text-xs font-semibold leading-[18px] text-[#15201c] hover:bg-[#f2f4ee]"><Phone size={14} />Call</a>}
+              </div>
+              <ClientStatusBadge status={selected.status} />
             </div>
             <section className="grid gap-[10px]">
               <h3 className="text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Details</h3>
@@ -664,7 +696,7 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
                 <ReadOnlyClientField label="Email" value={selected.contact_email} />
                 <ReadOnlyClientField label="Phone" value={formatMobilePhoneForDisplay(selected.contact_phone)} />
                 <ReadOnlyClientField label="Status" value={selected.status[0].toUpperCase() + selected.status.slice(1)} />
-                <ReadOnlyClientField label="Approved" value={selected.approved_at ? formatDate(selected.approved_at) : null} />
+                <ReadOnlyClientField label="Joined on" value={formatDate(selected.created_at)} />
                 <label className="grid min-w-0 gap-[6px] text-xs font-semibold leading-[18px] text-[#47534d] sm:col-span-2"><span>Address</span><textarea readOnly value={[selected.address_line, selected.city, selected.state, selected.postal_code, selected.country].filter(Boolean).join(', ') || '—'} rows={2} className="form-field min-h-[64px] resize-none cursor-default !rounded-[11px] !border-[#d6dad0] !bg-[#fdfdfa] !px-3 !py-2 !text-[13px] !font-normal !leading-[19.5px] !text-[#15201c] !shadow-none" /></label>
               </div>
             </section>
@@ -699,13 +731,15 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
                 <ul className="grid w-full max-w-[360px] gap-1.5">
                   {selectedPocs.map(poc => {
                     return (
-                      <li key={`poc-${poc.profile_id}`} className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px]">
+                      <li key={`poc-${poc.profile_id}`}>
+                        <Link href={`/team/${poc.profile_id}`} className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px] transition-colors hover:bg-[#f7f8f4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#045e80]">
                         <Avatar name={poc.full_name || 'Unknown contact'} src={poc.avatar_url} size="sm" />
                         <span className="grid min-w-0 flex-1 leading-[18.9px]">
                           <span className="truncate text-[13px] font-semibold text-[#15201c]">{poc.full_name || 'Unknown contact'}</span>
                           <span className="truncate text-xs leading-[16.2px] text-[#66726c]">{poc.job_title || 'POC'}</span>
                         </span>
                         <ChevronRight size={15} className="shrink-0 text-[#66726c]" aria-hidden="true" />
+                        </Link>
                       </li>
                     )
                   })}
@@ -717,13 +751,15 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
               {selectedTeam.length ? (
                 <ul className="grid w-full max-w-[360px] gap-1.5">
                   {selectedTeam.map(member => (
-                    <li key={`team-${member.profile_id}`} className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px]">
+                    <li key={`team-${member.profile_id}`}>
+                      <Link href={`/team/${member.profile_id}`} className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] px-[10px] py-[9px] transition-colors hover:bg-[#f7f8f4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#045e80]">
                       <Avatar name={member.full_name || member.email || 'Unknown teammate'} src={member.avatar_url} size="sm" />
                       <span className="grid min-w-0 flex-1 leading-[18.9px]">
                         <span className="truncate text-[13px] font-semibold text-[#15201c]">{member.full_name || member.email || 'Unknown teammate'}</span>
                         <span className="truncate text-xs leading-[16.2px] text-[#66726c]">Client handling team</span>
                       </span>
                       <ChevronRight size={15} className="shrink-0 text-[#66726c]" aria-hidden="true" />
+                      </Link>
                     </li>
                   ))}
                 </ul>

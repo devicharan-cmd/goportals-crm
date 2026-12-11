@@ -160,10 +160,11 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
     profile_id: target.id,
     current_address: optionalText('current_address'),
     permanent_address: optionalText('permanent_address'),
+    responsibilities: optionalText('responsibilities'),
   })
   if (detailsError) {
-    console.error('[staff-profile] Profile saved, but staff-only addresses could not be saved:', detailsError.message)
-    return NextResponse.json({ error: 'Profile saved, but addresses could not be saved. Retry the save.' }, { status: 500 })
+    console.error('[staff-profile] Profile saved, but staff-only details could not be saved:', detailsError.message)
+    return NextResponse.json({ error: 'Profile saved, but staff-only details could not be saved. Retry the save.' }, { status: 500 })
   }
 
   const { data: memberships, error: membershipError } = await admin.from('department_members')

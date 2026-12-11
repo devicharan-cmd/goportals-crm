@@ -16,7 +16,7 @@ export default async function StaffProfilePage(props: { params: Promise<{ id: st
   const [profileRes, addressRes, lookups] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', params.id).maybeSingle(),
     me.role === 'super_admin'
-      ? supabase.from('staff_profile_details').select('current_address, permanent_address').eq('profile_id', params.id).maybeSingle()
+      ? supabase.from('staff_profile_details').select('current_address, permanent_address, responsibilities').eq('profile_id', params.id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     getUserAdminLookups({
       includeClients: false,
@@ -56,6 +56,7 @@ export default async function StaffProfilePage(props: { params: Promise<{ id: st
         initialAddress={{
           current_address: addressRes.data?.current_address ?? null,
           permanent_address: addressRes.data?.permanent_address ?? null,
+          responsibilities: addressRes.data?.responsibilities ?? null,
         }}
         departments={departments}
         initialDepartmentIds={lookups.departmentMembers

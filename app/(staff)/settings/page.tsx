@@ -16,7 +16,7 @@ export default async function SettingsPage() {
   const [me, supabase] = await Promise.all([mePromise, supabasePromise])
 
   const [addressRes, deptsRes, deptMembersRes] = await Promise.all([
-    supabase.from('staff_profile_details').select('current_address, permanent_address').eq('profile_id', me.id).maybeSingle(),
+    supabase.from('staff_profile_details').select('current_address, permanent_address, responsibilities').eq('profile_id', me.id).maybeSingle(),
     deptsPromise,
     supabase.from('department_members').select('department_id').eq('profile_id', me.id),
   ])
@@ -29,6 +29,7 @@ export default async function SettingsPage() {
   const initialAddress = {
     current_address: addressRes.data?.current_address ?? null,
     permanent_address: addressRes.data?.permanent_address ?? null,
+    responsibilities: addressRes.data?.responsibilities ?? null,
   }
   const departments = (deptsRes.data as Department[]) ?? []
   const initialDepartmentIds = (deptMembersRes.data ?? []).map(m => m.department_id)

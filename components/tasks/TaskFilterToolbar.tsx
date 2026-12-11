@@ -299,7 +299,7 @@ export function TaskFilterToolbar({
               className={cn(
                 'relative z-[1] flex h-full min-w-max shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:max-lg:gap-1 sm:max-lg:px-2 sm:max-lg:text-[11px] max-sm:gap-1 max-sm:px-1.5 max-sm:text-[10px]',
                 scope === option.value
-                  ? 'font-semibold text-white'
+                  ? cn('font-semibold text-white', !scopePill && 'bg-[#034C68]')
                   : 'bg-white font-medium text-slate-800',
               )}
             >

@@ -3,7 +3,7 @@ import { TASK_STATUS_OPTIONS } from '@/lib/constants'
 type TaskScope = 'mine' | 'assigned' | 'all'
 
 function Placeholder({ className = '' }: { className?: string }) {
-  return <span aria-hidden="true" className={`block animate-pulse rounded-md bg-slate-200/80 ${className}`} />
+  return <span aria-hidden="true" className={`dashboard-skeleton-placeholder block rounded-md ${className}`} />
 }
 
 function ScopeTabSkeleton({ width, labelWidth = 'w-16', selected = false }: { width: string; labelWidth?: string; selected?: boolean }) {
@@ -83,35 +83,65 @@ export function TaskFiltersSkeleton({
 
 function TaskCardSkeleton() {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm animate-pulse">
+    <div className="rounded-lg border border-slate-200 bg-white p-2.5 pb-0 shadow-sm">
       <div className="flex items-center justify-between gap-2">
-        <div className="h-3 w-16 rounded bg-slate-200" />
-        <div className="h-5 w-14 rounded-full bg-slate-100" />
+        <div className="dashboard-skeleton-placeholder h-3 w-16 rounded" />
+        <div className="dashboard-skeleton-placeholder h-5 w-14 rounded-full" />
       </div>
-      <div className="mt-4 h-4 w-11/12 rounded bg-slate-200" />
-      <div className="mt-2 h-4 w-3/4 rounded bg-slate-100" />
-      <div className="mt-5 border-t border-slate-100 pt-3">
-        <div className="h-3 w-24 rounded bg-slate-100" />
+      <div className="dashboard-skeleton-placeholder mt-3 h-4 w-11/12 rounded" />
+      <div className="dashboard-skeleton-placeholder mt-2 h-4 w-3/4 rounded" />
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <div className="dashboard-skeleton-placeholder h-3 w-2/5 rounded" />
+        <div className="dashboard-skeleton-placeholder h-3 w-16 rounded" />
+      </div>
+      <div className="mt-2 flex items-center gap-1.5 border-t border-slate-100 px-0 py-1.5">
+        <div className="dashboard-skeleton-placeholder h-5 w-5 rounded-full" />
+        <div className="dashboard-skeleton-placeholder h-3 w-24 rounded" />
       </div>
     </div>
   )
 }
 
+const BOARD_SKELETON_HEADER: Record<string, string> = {
+  todo: 'bg-slate-500',
+  in_manual_process: 'bg-[#0A6F94]',
+  in_system_process: 'bg-sky-500',
+  ready_for_review: 'bg-[#1D4B40]',
+  client_review: 'bg-amber-500',
+  changes_requested: 'bg-orange-500',
+  completed: 'bg-[#95C12C]',
+  cancelled: 'bg-red-500',
+}
+
 export function TaskBoardSkeleton() {
   return (
-    <div className="-mx-4 grid min-h-[520px] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-hidden px-4 pb-4 animate-pulse sm:mx-0 sm:px-0">
-      {TASK_STATUS_OPTIONS.map(status => (
-        <section key={status.value} className="flex min-w-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white p-2.5">
-          <div className="flex h-8 items-center justify-between rounded-md bg-slate-200 px-3">
-            <div className="h-3 w-28 rounded bg-white/70" />
-            <div className="h-5 w-5 rounded-full bg-white/60" />
+    <div aria-hidden="true" className="-mx-4 overflow-x-auto overflow-y-hidden px-4 pb-0 sm:mx-0 sm:px-0">
+      <div className="grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2">
+        {TASK_STATUS_OPTIONS.map(status => (
+          <div key={status.value} className="min-w-0 overflow-hidden rounded-t-xl border border-b-0 border-slate-200 bg-white px-2.5 pt-2.5 max-sm:rounded-t-lg max-sm:px-2 max-sm:pt-2 sm:max-lg:px-2 sm:max-lg:pt-2">
+            <div className={`flex h-8 items-center gap-2 rounded-md px-2.5 max-sm:h-7 max-sm:gap-1.5 max-sm:px-2 ${BOARD_SKELETON_HEADER[status.value]}`}>
+              <div className="dashboard-skeleton-placeholder h-3 w-3/5 rounded" />
+              <div className="dashboard-skeleton-placeholder ml-auto h-5 w-5 shrink-0 rounded-full" />
+              <div className="dashboard-skeleton-placeholder h-4 w-1 rounded" />
+            </div>
           </div>
-          <div className="mt-2 flex flex-col gap-2 bg-[radial-gradient(rgba(148,163,184,.24)_1px,transparent_1px)] [background-size:14px_14px] p-1">
-            <TaskCardSkeleton />
-            <TaskCardSkeleton />
+        ))}
+      </div>
+      <div className="grid min-h-[520px] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 border-t-0 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2">
+        {TASK_STATUS_OPTIONS.map(status => (
+          <div
+            key={status.value}
+            className="min-w-0 rounded-b-xl border border-t-0 border-slate-200 bg-white max-sm:rounded-b-lg"
+            style={{ backgroundImage: 'radial-gradient(rgba(148,163,184,.24) 1px, transparent 1px)', backgroundSize: '14px 14px' }}
+          >
+            <div className="flex flex-col gap-2 px-[11px] pb-2.5 pt-2 max-sm:gap-1.5 max-sm:px-[9px] max-sm:pb-2 max-sm:pt-1.5 sm:max-lg:gap-1.5 sm:max-lg:px-[9px] sm:max-lg:pb-2">
+              <TaskCardSkeleton />
+              <TaskCardSkeleton />
+              <TaskCardSkeleton />
+            </div>
           </div>
-        </section>
-      ))}
+        ))}
+      </div>
     </div>
   )
 }

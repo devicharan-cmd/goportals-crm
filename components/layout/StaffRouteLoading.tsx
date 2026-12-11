@@ -7,19 +7,74 @@ function Placeholder({ className = '' }: { className?: string }) {
   return <div aria-hidden="true" className={`motion-safe:animate-pulse rounded-md bg-slate-200/80 ${className}`} />
 }
 
-function TaskRows({ count }: { count: number }) {
+function DashboardPlaceholder({ className = '' }: { className?: string }) {
+  return <div aria-hidden="true" className={`dashboard-skeleton-placeholder rounded-md ${className}`} />
+}
+
+function TicketPlaceholder({ className = '' }: { className?: string }) {
+  return <div aria-hidden="true" className={`dashboard-skeleton-placeholder rounded-md ${className}`} />
+}
+
+function DashboardTaskRows({ count }: { count: number }) {
   return (
-    <div aria-hidden="true" className="divide-y divide-slate-100">
-      {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="flex items-center gap-3 px-5 py-3">
-          <Placeholder className="h-4 w-12 shrink-0" />
-          <div className="min-w-0 flex-1 space-y-2">
-            <Placeholder className="h-4 w-3/4" />
-            <Placeholder className="h-3 w-2/5" />
+    <div aria-hidden="true">
+      <div className="hidden grid-cols-[9%_22%_15%_18%_8%_19%_9%] border-b border-slate-100 px-3 py-3 md:grid">
+        {["w-12", "w-20", "w-14", "w-12", "w-10", "w-14", "w-14"].map((width, index) => (
+          <DashboardPlaceholder key={index} className={`mx-auto h-3 ${width}`} />
+        ))}
+      </div>
+      <div className="divide-y divide-slate-100">
+        {Array.from({ length: count }, (_, index) => (
+          <div key={index} className="px-4 py-3 md:grid md:min-h-[5.25rem] md:grid-cols-[9%_22%_15%_18%_8%_19%_9%] md:items-center md:px-3">
+            <div className="hidden justify-center md:flex"><DashboardPlaceholder className="h-3 w-12" /></div>
+            <div className="flex min-w-0 items-start justify-between gap-3 md:block md:px-3">
+              <div className="min-w-0 flex-1 space-y-2">
+                <DashboardPlaceholder className="h-4 w-4/5" />
+                <DashboardPlaceholder className="hidden h-3 w-2/3 md:block" />
+              </div>
+              <DashboardPlaceholder className="h-5 w-10 rounded-full md:hidden" />
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 md:mt-0 md:justify-center md:px-2">
+              <DashboardPlaceholder className="h-5 w-16 rounded-full md:hidden" />
+              <DashboardPlaceholder className="h-5 w-20 rounded-full md:hidden" />
+              <DashboardPlaceholder className="hidden h-4 w-20 md:block" />
+              <DashboardPlaceholder className="ml-auto h-3 w-16 md:hidden" />
+            </div>
+            <div className="hidden justify-center md:flex"><DashboardPlaceholder className="h-5 w-20 rounded-full" /></div>
+            <div className="hidden justify-center md:flex"><DashboardPlaceholder className="h-5 w-10 rounded-full" /></div>
+            <div className="hidden items-center justify-center gap-2 md:flex">
+              <DashboardPlaceholder className="h-7 w-7 shrink-0 rounded-full" />
+              <DashboardPlaceholder className="h-3 w-14" />
+            </div>
+            <div className="hidden justify-center md:flex"><DashboardPlaceholder className="h-3 w-14" /></div>
           </div>
-          <Placeholder className="h-8 w-8 shrink-0 rounded-full" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function DashboardPanelSkeleton({ rows = 3, description = true }: { rows?: number; description?: boolean }) {
+  return (
+    <div className="content-card overflow-hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div className="space-y-2">
+          <DashboardPlaceholder className="h-4 w-28" />
+          {description && <DashboardPlaceholder className="h-3 w-40 max-w-[55vw]" />}
         </div>
-      ))}
+        <DashboardPlaceholder className="h-4 w-12 shrink-0" />
+      </div>
+      <div aria-hidden="true" className="divide-y divide-slate-100">
+        {Array.from({ length: rows }, (_, index) => (
+          <div key={index} className="flex items-center gap-3 px-5 py-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <DashboardPlaceholder className="h-4 w-4/5" />
+              <DashboardPlaceholder className="h-3 w-2/5" />
+            </div>
+            <DashboardPlaceholder className="h-8 w-16 shrink-0 rounded-md" />
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
@@ -30,20 +85,23 @@ function DashboardLoading() {
       <span className="sr-only">Loading dashboard…</span>
 
       <div aria-hidden="true" className="mb-6">
-        <div className="space-y-2">
-          <Placeholder className="h-3 w-32" />
-          <Placeholder className="h-7 w-56 max-w-[60vw]" />
+        <div className="flex items-end justify-between gap-4">
+          <div className="space-y-2">
+            <DashboardPlaceholder className="h-3 w-32" />
+            <DashboardPlaceholder className="h-7 w-56 max-w-[60vw]" />
+          </div>
+          <DashboardPlaceholder className="dashboard-skeleton-header-action hidden h-10 w-28 rounded-lg sm:block" />
         </div>
       </div>
 
-      <div aria-hidden="true" className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div aria-hidden="true" className="dashboard-skeleton-stats mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => (
           <div key={index} className="content-card flex min-h-28 items-center justify-between gap-4 p-5">
-            <div className="space-y-3">
-              <Placeholder className="h-3 w-28" />
-              <Placeholder className="h-7 w-12" />
+            <DashboardPlaceholder className="h-11 w-11 shrink-0 rounded-xl" />
+            <div className="flex-1 space-y-2">
+              <DashboardPlaceholder className="h-7 w-12" />
+              <DashboardPlaceholder className="h-3 w-28 max-w-full" />
             </div>
-            <Placeholder className="h-10 w-10 rounded-xl" />
           </div>
         ))}
       </div>
@@ -52,21 +110,46 @@ function DashboardLoading() {
         <div aria-hidden="true" className="content-card overflow-hidden">
           <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
             <div className="w-full space-y-2">
-              <Placeholder className="h-4 w-28" />
-              <Placeholder className="h-3 w-40 max-w-full" />
+              <DashboardPlaceholder className="h-4 w-28" />
+              <DashboardPlaceholder className="h-3 w-40 max-w-full" />
             </div>
-            <Placeholder className="h-4 w-14 shrink-0" />
+            <DashboardPlaceholder className="h-4 w-14 shrink-0" />
           </div>
-          <TaskRows count={7} />
+          <DashboardTaskRows count={6} />
         </div>
-        <div aria-hidden="true" className="content-card overflow-hidden">
-          <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
-            <Placeholder className="h-4 w-28" />
-            <Placeholder className="h-4 w-14 shrink-0" />
-          </div>
-          <TaskRows count={4} />
+        <div className="space-y-4">
+          <DashboardPanelSkeleton rows={4} description={false} />
+          <div className="dashboard-staff-only-ticket-skeleton"><DashboardPanelSkeleton rows={3} /></div>
         </div>
       </div>
+
+      <div className="dashboard-employee-skeleton mt-4 grid gap-4 sm:grid-cols-2">
+        <DashboardPanelSkeleton rows={4} />
+        <DashboardPanelSkeleton rows={4} />
+        <DashboardPanelSkeleton rows={4} />
+        <DashboardPanelSkeleton rows={4} />
+      </div>
+
+      <div className="dashboard-team-lead-skeleton mt-4 space-y-4">
+        <div className="content-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+            <DashboardPlaceholder className="h-4 w-24" />
+            <DashboardPlaceholder className="h-4 w-16" />
+          </div>
+          <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div key={index} className="space-y-3 rounded-lg border border-slate-100 p-3">
+                <div className="flex items-center gap-2"><DashboardPlaceholder className="h-8 w-8 rounded-full" /><DashboardPlaceholder className="h-3 w-24" /></div>
+                <div className="flex justify-between"><DashboardPlaceholder className="h-3 w-12" /><DashboardPlaceholder className="h-3 w-8" /></div>
+                <DashboardPlaceholder className="h-1.5 w-full rounded-full" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2"><DashboardPanelSkeleton rows={5} /><DashboardPanelSkeleton rows={5} /></div>
+      </div>
+
+      <div className="dashboard-manager-skeleton mt-4"><DashboardPanelSkeleton rows={5} /></div>
     </div>
   )
 }
@@ -90,36 +173,63 @@ function TicketLoading() {
     <div role="status" aria-label="Loading tickets" aria-busy="true" className="ticket-route-loading ticket-search-page flex min-h-full flex-col gap-4">
       <span className="sr-only">Loading tickets…</span>
 
-      <div aria-hidden="true" className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex h-9 items-center gap-2">
-          <Placeholder className="h-8 w-32 rounded-lg" />
-          <Placeholder className="h-8 w-28 rounded-lg" />
-          <Placeholder className="h-8 w-28 rounded-lg" />
+      <div aria-hidden="true" className="ticket-filters-toolbar mb-3 flex min-w-0 flex-col gap-2 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 sm:mb-4">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex h-9 min-w-0 items-center gap-1 overflow-hidden rounded-lg border border-slate-200 bg-white p-0.5 sm:gap-1.5">
+            <TicketPlaceholder className="h-8 w-24 shrink-0 rounded-[7px] sm:w-28" />
+            <TicketPlaceholder className="h-8 w-20 shrink-0 rounded-[7px] sm:w-24" />
+            <TicketPlaceholder className="h-8 w-16 shrink-0 rounded-[7px] sm:w-20" />
+          </div>
+          <TicketPlaceholder className="ticket-loading-new-notice hidden h-8 w-32 shrink-0 rounded-lg" />
         </div>
-        <div className="flex min-w-0 items-center gap-2 sm:ml-auto sm:w-auto">
-          <Placeholder className="h-10 min-w-0 flex-1 rounded-lg sm:w-64 sm:flex-none" />
-          <Placeholder className="h-10 w-32 shrink-0 rounded-lg" />
+        <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
+          <TicketPlaceholder className="h-9 w-60 shrink-0 rounded-lg max-sm:w-[min(28vw,124px)]" />
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <TicketPlaceholder className="h-9 w-24 shrink-0 rounded-xl max-sm:h-8 max-sm:w-20" />
+            <TicketPlaceholder className="h-9 w-24 shrink-0 rounded-xl max-sm:h-8 max-sm:w-20" />
+          </div>
         </div>
       </div>
 
-      <div aria-hidden="true" className="ticket-route-loading-table content-card min-h-[28rem] flex-1 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="hidden items-center gap-4 border-b border-slate-100 px-5 py-3.5 md:flex">
-          {["w-20", "flex-1", "w-24", "w-24", "w-24", "w-16", "w-24"].map((width, index) => (
-            <Placeholder key={index} className={`h-3 ${width}`} />
-          ))}
+      <div className="ticket-route-loading-table content-card min-h-[28rem] flex-1 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div aria-hidden="true" className="hidden overflow-x-auto md:block">
+          <div className="min-w-[58rem]">
+            <div className="grid grid-cols-[7rem_minmax(0,1fr)_9rem_8rem_8rem_6rem_8rem] items-center gap-3 border-b border-slate-100 px-5 py-3.5">
+              {["w-20", "w-24", "w-16", "w-16", "w-16", "w-12", "w-16"].map((width, index) => (
+                <TicketPlaceholder key={index} className={`h-3 ${width}`} />
+              ))}
+            </div>
+            <div className="divide-y divide-slate-100">
+              {Array.from({ length: 7 }, (_, index) => (
+                <div key={index} className="grid min-h-[3.5rem] grid-cols-[7rem_minmax(0,1fr)_9rem_8rem_8rem_6rem_8rem] items-center gap-3 px-5 py-3.5">
+                  <TicketPlaceholder className="h-3 w-16" />
+                  <TicketPlaceholder className="h-4 w-4/5 max-w-80" />
+                  <div className="flex items-center gap-2"><TicketPlaceholder className="h-6 w-6 shrink-0 rounded-full" /><TicketPlaceholder className="h-3 w-16" /></div>
+                  <TicketPlaceholder className="h-3 w-20" />
+                  <TicketPlaceholder className="h-5 w-20 rounded-full" />
+                  <TicketPlaceholder className="h-5 w-10 rounded-full" />
+                  <TicketPlaceholder className="h-3 w-20" />
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
-        <div className="divide-y divide-slate-100">
+        <div aria-hidden="true" className="divide-y divide-slate-100 md:hidden">
           {Array.from({ length: 7 }, (_, index) => (
-            <div key={index} className="flex min-h-[4.5rem] items-center gap-3 px-4 py-3 md:px-5">
-              <Placeholder className="hidden h-3 w-20 shrink-0 md:block" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <Placeholder className="h-4 w-3/4 max-w-80" />
-                <Placeholder className="h-3 w-2/5 max-w-48" />
+            <div key={index} className="block px-3 py-2.5 sm:px-4 sm:py-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <TicketPlaceholder className="h-3 w-10 shrink-0" />
+                  <TicketPlaceholder className="h-4 w-3/4" />
+                </div>
+                <TicketPlaceholder className="h-5 w-10 shrink-0 rounded-full" />
               </div>
-              <Placeholder className="hidden h-6 w-24 shrink-0 rounded-full md:block" />
-              <Placeholder className="hidden h-6 w-20 shrink-0 rounded-full md:block" />
-              <Placeholder className="hidden h-6 w-12 shrink-0 rounded-full md:block" />
-              <Placeholder className="hidden h-3 w-20 shrink-0 md:block" />
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <TicketPlaceholder className="h-5 w-20 rounded-full" />
+                <TicketPlaceholder className="h-3 w-16" />
+                <TicketPlaceholder className="h-6 w-20 rounded-full" />
+                <TicketPlaceholder className="ml-auto h-3 w-16" />
+              </div>
             </div>
           ))}
         </div>

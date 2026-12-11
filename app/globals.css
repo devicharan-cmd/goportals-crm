@@ -1230,9 +1230,54 @@ button[aria-haspopup="listbox"]:focus {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+.dashboard-skeleton-placeholder {
+  background-color: #e2e8f0;
+}
+@keyframes dashboard-skeleton-tone {
+  from { background-color: #e2e8f0; }
+  to { background-color: #f1f5f9; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-skeleton-placeholder {
+    animation: dashboard-skeleton-tone 1.5s linear infinite alternate;
+  }
+}
+.dashboard-employee-skeleton,
+.dashboard-team-lead-skeleton,
+.dashboard-manager-skeleton {
+  display: none;
+}
+.app-shell[data-role="employee"] .dashboard-employee-skeleton {
+  display: grid;
+}
+.app-shell[data-role="employee"] .dashboard-skeleton-stats > :nth-child(4),
+.app-shell[data-role="manager"] .dashboard-skeleton-header-action,
+.app-shell[data-role="super_admin"] .dashboard-skeleton-header-action {
+  display: none;
+}
+.app-shell[data-role="employee"] .dashboard-staff-only-ticket-skeleton {
+  display: none;
+}
+.app-shell[data-role="manager"] .ticket-loading-new-notice,
+.app-shell[data-role="super_admin"] .ticket-loading-new-notice {
+  display: block;
+}
+.app-shell[data-role="team_lead"] .dashboard-team-lead-skeleton {
+  display: block;
+}
+.app-shell[data-role="manager"] .dashboard-manager-skeleton,
+.app-shell[data-role="super_admin"] .dashboard-manager-skeleton {
+  display: block;
+}
 @keyframes task-card-arrive {
-  from { transform: translate3d(0, 4px, 0); }
-  to { transform: translate3d(0, 0, 0); }
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 @keyframes task-board-card-lift {
   from { scale: 1; }
@@ -1272,6 +1317,14 @@ button[aria-haspopup="listbox"]:focus {
 .app-shell[data-role="employee"] .client-route-loading .client-loading-cards {
   display: grid;
 }
+.app-shell[data-role="team_lead"] .client-route-loading .client-loading-view-toggle,
+.app-shell[data-role="team_lead"] .client-route-loading .client-loading-poc-filter,
+.app-shell[data-role="team_lead"] .client-route-loading .client-loading-add-client,
+.app-shell[data-role="employee"] .client-route-loading .client-loading-view-toggle,
+.app-shell[data-role="employee"] .client-route-loading .client-loading-poc-filter,
+.app-shell[data-role="employee"] .client-route-loading .client-loading-add-client {
+  display: none;
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .task-page-entrance > :first-child {
@@ -1291,7 +1344,7 @@ button[aria-haspopup="listbox"]:focus {
   }
 
   .task-board-entrance .task-board-card {
-    animation: task-card-arrive 240ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
+    animation: task-card-arrive 380ms cubic-bezier(0.2, 1.15, 0.35, 1) both;
   }
   .task-board-card-lift {
     animation: task-board-card-lift 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
@@ -1327,13 +1380,6 @@ button[aria-haspopup="listbox"]:focus {
   }
   .ticket-page-entrance > :nth-child(2) {
     animation: dashboard-fade-in 600ms cubic-bezier(0.33, 1, 0.68, 1) 70ms backwards;
-  }
-
-  .ticket-route-loading > :nth-child(2) {
-    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
-  }
-  .ticket-route-loading > :nth-child(3) {
-    animation: dashboard-fade-rise 600ms cubic-bezier(0.33, 1, 0.68, 1) 70ms backwards;
   }
 
   .dashboard-entrance > :nth-child(2) > * {

@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { Clock3, Globe2, LockKeyhole } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth'
-import { assigneeOptionsFor, getTaskPageLookups, nameMap, resolveTaskId, TASK_LIST_SELECT, taskAssigneeOptionsFor } from '@/lib/queries'
+import { assigneeOptionsFor, getTaskPageLookups, nameMap, profileIdsReportingTo, resolveTaskId, TASK_LIST_SELECT, taskAssigneeOptionsFor } from '@/lib/queries'
 import { TaskCode } from '@/components/tasks/TaskCode'
 import { Card, CardHeader } from '@/components/ui/primitives'
 import { Badge, PriorityBadge, StatusBadge, UrgentBadge, DueDatePill } from '@/components/ui/badges'
@@ -180,7 +180,9 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     && task.assignee_id !== me.id
     && task.assigned_by !== me.id
     && assigneeHistory.some(assignee => assignee.profile_id === me.id && !assignee.is_current)
-  if (isFormerAssignee && task.created_by !== me.id) {
+  const canViewThroughHierarchy = task.assignee_id !== null
+    && profileIdsReportingTo(me.id, lookups).has(task.assignee_id)
+  if (isFormerAssignee && task.created_by !== me.id && me.role !== 'super_admin' && !canViewThroughHierarchy) {
     const destination = searchParams.scope === 'mine' || searchParams.scope === 'assigned' || searchParams.scope === 'all'
       ? `/tasks?scope=${searchParams.scope}`
       : '/tasks'

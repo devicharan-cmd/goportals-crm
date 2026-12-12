@@ -1,7 +1,7 @@
 import { CalendarDays, Flag } from 'lucide-react'
 import { cn, dueLabel, dueLabelAtCompletion, dueState, dueStateAtCompletion } from '@/lib/utils'
 import {
-  ACCOUNT_STATUS_STYLES, PRIORITY_STYLES, SERVICE_STATUS_LABELS, SERVICE_STATUS_STYLES,
+  PRIORITY_STYLES, SERVICE_STATUS_LABELS, SERVICE_STATUS_STYLES,
 } from '@/lib/constants'
 import type { AccountStatus, ClientServiceStatus, TaskPriority, TaskStatus } from '@/types/database'
 
@@ -38,8 +38,25 @@ export function UrgentBadge({ className }: { className?: string }) {
   )
 }
 
-export function AccountStatusBadge({ status }: { status: AccountStatus }) {
-  return <Badge className={cn('capitalize', ACCOUNT_STATUS_STYLES[status])}>{status}</Badge>
+const ACCOUNT_STATUS_BADGE_STYLES: Record<AccountStatus, { badge: string; dot: string }> = {
+  active: { badge: 'border-[#d3e896] bg-[#f5fae8] text-[#5b771a]', dot: 'bg-[#8abf24]' },
+  pending: { badge: 'border-[#f2d5a8] bg-[#fff8eb] text-[#9a5b12]', dot: 'bg-[#d97706]' },
+  suspended: { badge: 'border-[#f2d5a8] bg-[#fff8eb] text-[#9a5b12]', dot: 'bg-[#d97706]' },
+  rejected: { badge: 'border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]', dot: 'bg-[#dc2626]' },
+}
+
+export function AccountStatusBadge({ status, label, className }: { status: AccountStatus | string; label?: string; className?: string }) {
+  const statusStyle = ACCOUNT_STATUS_BADGE_STYLES[status as AccountStatus] ?? {
+    badge: 'border-[#d6dad0] bg-[#f2f4ee] text-[#47534d]',
+    dot: 'bg-[#66726c]',
+  }
+
+  return (
+    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize', statusStyle.badge, className)}>
+      <span className={cn('h-1.5 w-1.5 rounded-full', statusStyle.dot)} aria-hidden="true" />
+      {label ?? status}
+    </span>
+  )
 }
 
 export function ClientServiceStatusBadge({ status }: { status: ClientServiceStatus }) {

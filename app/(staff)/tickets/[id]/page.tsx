@@ -110,8 +110,6 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
       full_name: person.full_name,
       avatar_url: person.avatar_url,
       role: person.role,
-      email: person.email,
-      phone: person.phone ?? null,
     }))
   const clientOwner = ticket.client?.owner_id
     ? lookups.people.find(person => person.id === ticket.client?.owner_id && person.role === 'client' && person.status === 'active')

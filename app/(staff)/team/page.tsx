@@ -5,7 +5,7 @@ import { requireRole } from '@/lib/auth'
 import { profileIdsReportingTo, sortPeopleByRoleAndJoiningDate, type DepartmentMember, type Person } from '@/lib/queries'
 import { ButtonLink } from '@/components/ui/button'
 import { Avatar, Card, EmptyState } from '@/components/ui/primitives'
-import { Badge } from '@/components/ui/badges'
+import { AccountStatusBadge, Badge } from '@/components/ui/badges'
 import { ROLE_LABELS } from '@/lib/constants'
 import { capacityColor, capacityTextColor, cn, todayDateKey } from '@/lib/utils'
 import type { Department } from '@/types/database'
@@ -145,9 +145,7 @@ export default async function TeamPage(props: { searchParams: Promise<{ show?: s
                   <p className="truncate font-semibold text-slate-900 group-hover:text-[#034C68]">{m.full_name || m.email} {m.id === me.id && <span className="text-xs font-normal text-slate-400">(you)</span>}</p>
                   {m.job_title && <p className="truncate text-xs text-slate-500">{m.job_title}</p>}
                 </div>
-                {m.active
-                  ? <Badge className="bg-[#F5FAE8] text-[#5B771A] ring-[#D3E896]"><span className="h-1.5 w-1.5 rounded-full bg-[#95C12C]" /> Active</Badge>
-                  : <Badge className="bg-slate-100 text-slate-500 ring-slate-200"><span className="h-1.5 w-1.5 rounded-full bg-slate-400" /> Not active</Badge>}
+                <AccountStatusBadge status={m.status} />
               </div>
               <dl className="mt-3 grid grid-cols-3 divide-x divide-slate-100 rounded-lg bg-slate-50 py-1.5 text-center sm:mt-4 sm:py-2">
                 <div><dt className="text-xs text-slate-500">Open</dt><dd className="font-sans text-lg font-bold text-slate-900">{m.open}</dd></div>

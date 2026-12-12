@@ -49,6 +49,7 @@ type RealtimeWorkChange = {
   eventType?: 'INSERT' | 'UPDATE' | 'DELETE'
   eventKey?: string
   id?: string
+  clientId?: string | null
   ticketId?: string | null
   previousStatus?: string | null
   nextStatus?: string | null
@@ -477,14 +478,16 @@ export function AppShell({
             handleRealtimeChange('ticket_activity')
           })
           .on('postgres_changes', { event: '*', schema: 'public', table: 'tickets' }, payload => {
-            const newTicket = payload.new as { id?: unknown; status?: unknown; is_urgent?: unknown }
-            const oldTicket = payload.old as { id?: unknown; status?: unknown; is_urgent?: unknown }
+            const newTicket = payload.new as { id?: unknown; client_id?: unknown; status?: unknown; is_urgent?: unknown }
+            const oldTicket = payload.old as { id?: unknown; client_id?: unknown; status?: unknown; is_urgent?: unknown }
             handleRealtimeChange('tickets', undefined, {
               eventType: payload.eventType,
               eventKey: typeof payload.commit_timestamp === 'string'
                 ? `${payload.commit_timestamp}:${typeof newTicket.id === 'string' ? newTicket.id : oldTicket.id}:${payload.eventType}`
                 : undefined,
               id: typeof newTicket.id === 'string' ? newTicket.id : typeof oldTicket.id === 'string' ? oldTicket.id : undefined,
+              clientId: typeof newTicket.client_id === 'string' ? newTicket.client_id
+                : typeof oldTicket.client_id === 'string' ? oldTicket.client_id : null,
               previousStatus: typeof oldTicket.status === 'string' ? oldTicket.status : null,
               nextStatus: typeof newTicket.status === 'string' ? newTicket.status : null,
               previousUrgent: oldTicket.is_urgent === true,

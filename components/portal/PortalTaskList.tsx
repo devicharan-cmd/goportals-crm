@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react'
 import { TaskBoard } from '@/components/tasks/TaskBoard'
-import { EmptyTaskBoard } from '@/components/tasks/TaskSearch'
 import { TaskTable } from '@/components/tasks/TaskTable'
 import { TaskFilterToolbar } from '@/components/tasks/TaskFilterToolbar'
 import { Card } from '@/components/ui/primitives'
@@ -63,9 +62,10 @@ export function PortalTaskList({
   }
 
   return (
-    <>
+    <div className="task-search-page task-page-entrance">
       <TaskFilterToolbar
         scope={scope}
+        scopeTabStyle="portal"
         onScopeChange={value => {
           setScope(value)
           if (value === 'mine') setAssignee('')
@@ -108,7 +108,7 @@ export function PortalTaskList({
       />
 
       {view === 'board' ? (
-        visibleTasks.length === 0 ? <EmptyTaskBoard /> : <TaskBoard
+        <TaskBoard
           tasks={visibleTasks}
           names={names}
           assignOptions={people}
@@ -144,6 +144,6 @@ export function PortalTaskList({
           />
         </Card>
       )}
-    </>
+    </div>
   )
 }

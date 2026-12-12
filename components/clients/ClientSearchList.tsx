@@ -10,6 +10,7 @@ import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { Alert, Avatar, CompanyAvatar, EmptyState } from '@/components/ui/primitives'
 import { Card } from '@/components/ui/primitives'
+import { AccountStatusBadge } from '@/components/ui/badges'
 import { ClientFormModal } from '@/components/clients/ClientFormModal'
 import { errorMessage, formatDate, ticketCode } from '@/lib/utils'
 import { formatMobilePhoneForDisplay, getMobilePhoneDisplayParts } from '@/lib/phone-display'
@@ -19,6 +20,8 @@ import type { ClientDirectoryPocOption, ClientDirectoryRow } from '@/lib/queries
 type ClientRow = ClientDirectoryRow
 type ClientStatus = '' | 'active' | 'pending' | 'suspended' | 'rejected'
 type ClientOpenWorkCount = { tasks: number; tickets: number }
+type ClientOpenTicket = { id: string; ticket_number: number }
+type ClientOpenTicketResult = { tickets: ClientOpenTicket[]; error: boolean }
 type ClientStarAnimation = { clientId: string; added: boolean; token: number }
 type ClientSearchContextValue = {
   clients: ClientRow[]
@@ -136,7 +139,7 @@ export function ClientSearchProvider({
       setClients(initialClients)
       setPocOptions(initialPocOptions)
       setImageUrlByPath(initialImageUrlByPath)
-      setOpenWorkCounts(initialOpenWorkCounts)
+      setOpenWorkCounts(current => ({ ...current, ...initialOpenWorkCounts }))
       setHasMoreClients(initialHasMoreClients)
       setNextOffset(initialHasMoreClients ? initialClientOffset : null)
       setSearching(false)
@@ -462,15 +465,7 @@ function ReadOnlyClientField({ label, value }: { label: string; value: string | 
 }
 
 function ClientStatusBadge({ status }: { status: string }) {
-  const statusStyles: Record<string, { badge: string; dot: string }> = {
-    active: { badge: 'border-[#d3e896] bg-[#f5fae8] text-[#5b771a]', dot: 'bg-[#8abf24]' },
-    suspended: { badge: 'border-[#f2d5a8] bg-[#fff8eb] text-[#9a5b12]', dot: 'bg-[#d97706]' },
-    pending: { badge: 'border-[#f2d5a8] bg-[#fff8eb] text-[#9a5b12]', dot: 'bg-[#d97706]' },
-    rejected: { badge: 'border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]', dot: 'bg-[#dc2626]' },
-  }
-  const statusStyle = statusStyles[status] ?? { badge: 'border-[#d6dad0] bg-[#f2f4ee] text-[#47534d]', dot: 'bg-[#66726c]' }
-
-  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${statusStyle.badge}`}><span className={`h-1.5 w-1.5 rounded-full ${statusStyle.dot}`} aria-hidden="true" />{status}</span>
+  return <AccountStatusBadge status={status} />
 }
 
 function ClientCardLocation({ client }: { client: ClientRow }) {
@@ -488,19 +483,27 @@ function ClientCardLocation({ client }: { client: ClientRow }) {
 
 export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView: boolean; initialView: 'list' | 'cards' }) {
   const { clients, imageUrlByPath, names, avatarUrls, openWorkCounts, error, searching, hasMoreClients, loadingMoreClients, loadMoreClients, query, status, pocId } = useClientSearch()
-  const [view, setView] = useState<'list' | 'cards'>(canSwitchView ? initialView : 'cards')
+  const searchParams = useSearchParams()
+  const urlView = searchParams.get('view')
+  const view: 'list' | 'cards' = !canSwitchView
+    ? 'cards'
+    : urlView === 'list' || urlView === 'cards' ? urlView : initialView
   const [starred, setStarred] = useState<string[]>([])
   const [starAnimation, setStarAnimation] = useState<ClientStarAnimation | null>(null)
   const [starToast, setStarToast] = useState<{ message: string; phase: 'enter' | 'exit' } | null>(null)
   const [starredOnly, setStarredOnly] = useState(false)
   const [page, setPage] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [ticketChangeVersion, setTicketChangeVersion] = useState(0)
+  const handledTicketChangeVersion = useRef(0)
   const [selectedOpenTickets, setSelectedOpenTickets] = useState<{
     clientId: string
-    tickets: { id: string; ticket_number: number }[]
+    tickets: ClientOpenTicket[]
     loading: boolean
     error: boolean
   } | null>(null)
+  const openTicketsCache = useRef(new Map<string, ClientOpenTicketResult>())
+  const openTicketRequests = useRef(new Map<string, Promise<ClientOpenTicketResult>>())
   const starAnimationTokenRef = useRef(0)
   const starAnimationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const starToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -518,14 +521,12 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
     try { setStarred(JSON.parse(localStorage.getItem('gp-starred-clients') ?? '[]')) } catch { setStarred([]) }
   }, [])
   useEffect(() => {
-    if (!canSwitchView) return
+    if (!canSwitchView || urlView === 'list' || urlView === 'cards') return
     const params = new URLSearchParams(window.location.search)
-    if (params.get('view') === view) return
-    params.set('view', view)
+    params.set('view', initialView)
     window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}`)
-  }, [canSwitchView, view])
+  }, [canSwitchView, initialView, urlView])
   const changeView = (nextView: 'list' | 'cards') => {
-    setView(nextView)
     if (canSwitchView) {
       localStorage.setItem('gp-client-directory-view', nextView)
       document.cookie = `gp-client-directory-view=${nextView}; Path=/; Max-Age=31536000; SameSite=Lax`
@@ -575,32 +576,75 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   const selectedTeam = selected ? Array.from(new Map(selected.client_handling_team.map(member => [member.profile_id, member])).values()) : []
   const selectedWork = selected ? openWorkCounts[selected.id] : null
 
+  const selectedClientId = selected?.id ?? null
   useEffect(() => {
-    if (!selected) {
-      setSelectedOpenTickets(null)
+    if (!selectedClientId) return
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null
+    const onTicketChange = (event: Event) => {
+      const changedClientId = (event as CustomEvent<{ clientId?: string | null }>).detail?.clientId
+      if (changedClientId && changedClientId !== selectedClientId) return
+      if (refreshTimer) clearTimeout(refreshTimer)
+      refreshTimer = setTimeout(() => {
+        openTicketsCache.current.delete(selectedClientId)
+        openTicketRequests.current.delete(selectedClientId)
+        setTicketChangeVersion(version => version + 1)
+      }, 150)
+    }
+    window.addEventListener('gp:ticket-count-change', onTicketChange)
+    return () => {
+      window.removeEventListener('gp:ticket-count-change', onTicketChange)
+      if (refreshTimer) clearTimeout(refreshTimer)
+    }
+  }, [selectedClientId])
+
+  useEffect(() => {
+    if (!selectedClientId) return
+    const refreshRequested = ticketChangeVersion !== handledTicketChangeVersion.current
+    handledTicketChangeVersion.current = ticketChangeVersion
+    const cached = openTicketsCache.current.get(selectedClientId)
+    if (cached && !refreshRequested) {
+      setSelectedOpenTickets({ clientId: selectedClientId, ...cached, loading: false })
       return
     }
-
     let active = true
-    setSelectedOpenTickets({ clientId: selected.id, tickets: [], loading: true, error: false })
-    void createClient()
-      .from('tickets')
-      .select('id, ticket_number')
-      .eq('client_id', selected.id)
-      .neq('status', 'closed')
-      .order('created_at', { ascending: false })
-      .then(({ data, error }) => {
+    setSelectedOpenTickets(current => current?.clientId === selectedClientId && !current.error
+      ? current
+      : { clientId: selectedClientId, tickets: [], loading: true, error: false })
+    let request = openTicketRequests.current.get(selectedClientId)
+    if (!request) {
+      request = (async () => {
+        try {
+          const { data, error } = await createClient()
+            .from('tickets')
+            .select('id, ticket_number')
+            .eq('client_id', selectedClientId)
+            .neq('status', 'closed')
+            .order('created_at', { ascending: false })
+          return {
+            tickets: (data ?? []).map(ticket => ({ id: ticket.id, ticket_number: ticket.ticket_number })),
+            error: !!error,
+          }
+        } catch {
+          return { tickets: [], error: true }
+        }
+      })()
+      openTicketRequests.current.set(selectedClientId, request)
+    }
+    void request.then(result => {
         if (!active) return
+        if (!result.error) openTicketsCache.current.set(selectedClientId, result)
         setSelectedOpenTickets({
-          clientId: selected.id,
-          tickets: (data ?? []).map(ticket => ({ id: ticket.id, ticket_number: ticket.ticket_number })),
+          clientId: selectedClientId,
+          ...result,
           loading: false,
-          error: !!error,
         })
+      })
+      .finally(() => {
+        if (openTicketRequests.current.get(selectedClientId) === request) openTicketRequests.current.delete(selectedClientId)
       })
 
     return () => { active = false }
-  }, [selected])
+  }, [selectedClientId, ticketChangeVersion])
 
   return (
     <div className="client-directory-page flex min-h-full flex-col">
@@ -701,7 +745,7 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
               </div>
             </section>
             <section className="grid gap-[10px]">
-              <h3 className="flex items-center gap-2 text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Open work <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#e9ece4] px-1.5 text-[11px] font-semibold tabular-nums text-[#66726c]">{selectedWork ? selectedWork.tickets : selectedOpenTickets?.clientId === selected.id && !selectedOpenTickets.loading ? selectedOpenTickets.tickets.length : '…'}</span></h3>
+              <h3 className="flex items-center gap-2 text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Open work <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#e9ece4] px-1.5 text-[11px] font-semibold tabular-nums text-[#66726c]">{selectedOpenTickets?.clientId === selected.id && !selectedOpenTickets.loading && !selectedOpenTickets.error ? selectedOpenTickets.tickets.length : selectedWork ? selectedWork.tickets : '…'}</span></h3>
               {selectedOpenTickets?.clientId !== selected.id || selectedOpenTickets.loading ? (
                 <p className="text-[13px] leading-[19.5px] text-[#66726c]">Loading tickets…</p>
               ) : selectedOpenTickets.error ? (

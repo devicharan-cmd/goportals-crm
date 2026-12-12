@@ -2,15 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
 import { Calendar, ImagePlus, MapPin, Pencil, Trash2, Upload } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
-import { Alert, Field } from '@/components/ui/primitives'
+import { Alert, CompanyAvatar, Field } from '@/components/ui/primitives'
 import { Modal } from '@/components/ui/modal'
 import { AddressPicker, type AddressValue } from '@/components/shared/AddressPicker'
 import { ProfileImageControl } from '@/components/shared/ProfileImageControl'
-import { errorMessage, formatDate, getInitials } from '@/lib/utils'
+import { errorMessage, formatDate } from '@/lib/utils'
 import type { Client } from '@/types/database'
 import { InternationalPhoneField } from '@/components/shared/InternationalPhoneField'
 import { TimezoneSelect } from '@/components/shared/TimezoneSelect'
@@ -217,18 +216,21 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
     <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
       <section className="content-card self-start overflow-visible" aria-labelledby="brand-logo-title">
         {/* Brand banner with the square logo overlapping its bottom edge */}
-        <div className="h-24 rounded-t-xl bg-gradient-to-br from-[#0A6F94] via-[#034C68] to-[#022B3B]" />
+        <div className="h-24 rounded-t-xl bg-transparent" />
         <div className="-mt-14 flex flex-col items-center px-5 pb-6 text-center">
             <div className="relative">
             <ProfileImageControl
               busy={imageBusy}
               onClick={openImageDialog}
               label={currentImage ? 'Change company logo' : 'Add company logo'}
-            className="flex h-28 w-28 items-center justify-center rounded-xl bg-gradient-to-br from-[#0A6F94] to-[#022B3B] text-4xl font-bold text-white shadow-lg ring-4 ring-white transition"
+              className="h-28 w-28 rounded-xl bg-transparent"
             >
-              {currentImage
-                ? <Image src={currentImage} alt={`${form.company_name} logo`} width={112} height={112} sizes="112px" quality={80} unoptimized={currentImage.startsWith('blob:')} className="h-full w-full object-cover" />
-                : getInitials(form.company_name)}
+              <CompanyAvatar
+                name={form.company_name}
+                src={currentImage}
+                size="lg"
+                className="!h-28 !w-28 !rounded-xl !text-4xl shadow-lg ring-4 ring-white transition"
+              />
             </ProfileImageControl>
 
             <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1}
@@ -259,21 +261,21 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
       <form onSubmit={event => void runOnce('save-profile', () => submit(event))} className="content-card min-w-0 space-y-6 p-5 sm:p-6">
         {error && <Alert>{error}</Alert>}
         {saved && <Alert tone="success">Saved.</Alert>}
-        <fieldset disabled={!editing} className="space-y-6">
+        <fieldset disabled={!editing} className="staff-profile-fields client-profile-fields space-y-6">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Company / brand name" required className="sm:col-span-2">
-            <input className="form-field disabled:!bg-slate-50/70 disabled:!text-slate-700" required value={form.company_name} onChange={e => setForm({ ...form, company_name: e.target.value })} />
+          <Field label="Company name" required className="sm:col-span-2">
+            <input className="form-field" required value={form.company_name} onChange={e => setForm({ ...form, company_name: e.target.value })} />
           </Field>
-          <Field label="Contact name" required><input className="form-field disabled:!bg-slate-50/70 disabled:!text-slate-700" required value={form.contact_name} onChange={e => setForm({ ...form, contact_name: e.target.value })} /></Field>
-          <Field label="Contact email" required><input className="form-field disabled:!bg-slate-50/70 disabled:!text-slate-700" type="email" required value={form.contact_email} onChange={e => setForm({ ...form, contact_email: e.target.value })} /></Field>
+          <Field label="Contact name" required><input className="form-field" required value={form.contact_name} onChange={e => setForm({ ...form, contact_name: e.target.value })} /></Field>
+          <Field label="Contact email" required><input className="form-field" type="email" required value={form.contact_email} onChange={e => setForm({ ...form, contact_email: e.target.value })} /></Field>
           <Field label="Mobile number" required>
             <InternationalPhoneField value={form.contact_phone} disabled={!editing} onChange={value => setForm({ ...form, contact_phone: value })} />
           </Field>
           <Field label="Timezone" required>
             <TimezoneSelect value={form.timezone} onChange={value => setForm({ ...form, timezone: value })} disabled={!editing} />
           </Field>
-          <Field label="GSTIN"><input className="form-field uppercase disabled:!bg-slate-50/70 disabled:!text-slate-700" value={form.gstin} onChange={e => setForm({ ...form, gstin: e.target.value })} /></Field>
-          <Field label="WhatsApp group link" className="sm:col-span-2"><input className="form-field disabled:!bg-slate-50/70 disabled:!text-slate-700" value={form.whatsapp_group_link} onChange={e => setForm({ ...form, whatsapp_group_link: e.target.value })} /></Field>
+          <Field label="GSTIN"><input className="form-field uppercase" value={form.gstin} onChange={e => setForm({ ...form, gstin: e.target.value })} /></Field>
+          <Field label="WhatsApp group link" className="sm:col-span-2"><input className="form-field" value={form.whatsapp_group_link} onChange={e => setForm({ ...form, whatsapp_group_link: e.target.value })} /></Field>
         </div>
 
         <div className="border-t border-slate-100 pt-5">
@@ -311,11 +313,12 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
       >
         <div className="space-y-5">
           <div className="flex items-center gap-5 rounded-2xl border-2 border-dashed border-[#9FCCDE] bg-gradient-to-r from-[#EAF4F8]/70 to-white p-5 transition hover:border-[#63A9C4] sm:gap-6 sm:p-6">
-            <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#0A6F94] to-[#022B3B] text-3xl font-bold text-white shadow-lg ring-4 ring-white sm:h-24 sm:w-24 sm:text-4xl">
-              {selectedImagePreview || currentImage
-                ? <Image src={selectedImagePreview ?? currentImage ?? ''} alt={selectedImage ? 'Selected company logo preview' : 'Current company logo'} width={96} height={96} sizes="96px" quality={80} unoptimized={Boolean(selectedImagePreview?.startsWith('blob:') || currentImage?.startsWith('blob:'))} className="h-full w-full object-cover" />
-                : getInitials(form.company_name) }
-            </div>
+            <CompanyAvatar
+              name={form.company_name}
+              src={selectedImagePreview ?? currentImage}
+              size="lg"
+              className="!h-20 !w-20 !rounded-xl !text-3xl shadow-lg ring-4 ring-white sm:!h-24 sm:!w-24 sm:!text-4xl"
+            />
             <div className="min-w-0 flex-1">
               <p className="break-all text-base font-semibold text-slate-900">{selectedImage?.name ?? (currentImage ? 'Current company logo' : 'No image selected')}</p>
               <p className="mt-1 text-sm text-slate-500">{selectedImage ? `${(selectedImage.size / 1024 / 1024).toFixed(2)} MB` : currentImage ? 'Choose a new image to replace this logo' : 'PNG, JPG, or WebP · Max 5 MB'}</p>

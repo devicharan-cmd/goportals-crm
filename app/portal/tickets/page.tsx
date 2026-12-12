@@ -41,10 +41,14 @@ export default async function PortalTicketsPage(props: { searchParams: Promise<{
       audience="client"
       status={tab}
     >
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <PortalTicketTabs activeStatus={tab} />
-        <TicketSearchField className="min-w-[220px] flex-1 sm:max-w-xs" />
-        <ButtonLink href="/portal/tickets/new" size="sm" className="ml-auto"><Plus className="h-3.5 w-3.5" /> New ticket</ButtonLink>
+      <div className="ticket-filters-toolbar mb-3 flex min-w-0 flex-col gap-2 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 sm:mb-4">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <PortalTicketTabs activeStatus={tab} />
+          <ButtonLink href="/portal/tickets/new" size="sm" className="shrink-0"><Plus className="h-3.5 w-3.5" /> New ticket</ButtonLink>
+        </div>
+        <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
+          <TicketSearchField className="w-60 shrink-0 max-sm:w-[min(28vw,124px)] max-sm:min-w-[104px]" />
+        </div>
       </div>
       <TicketSearchResults />
     </TicketSearchProvider>

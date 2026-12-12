@@ -43,20 +43,20 @@ export function PortalTicketTabs({ activeStatus }: { activeStatus: PortalTicketS
   }, [])
 
   return (
-    <div className="grid h-9 min-w-0 grid-cols-2 gap-px rounded-xl border border-slate-200 bg-white p-0.5 [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)]">
+    <div className="inline-flex h-9 gap-px rounded-lg border border-slate-200 bg-white p-0">
       {TABS.map(item => (
         <Link key={item.key} href={item.key === 'open' ? '/portal/tickets' : `/portal/tickets?status=${item.key}`}
           aria-current={activeStatus === item.key ? 'page' : undefined}
           className={cn(
-            'relative flex h-full min-w-0 items-center gap-2 rounded-lg px-3 pr-7 text-xs transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none',
+            'relative z-[1] flex h-full min-w-max shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none',
             activeStatus === item.key
-              ? 'bg-[#034C68] font-semibold text-white shadow-[0_2px_5px_rgba(2,43,59,0.2)]'
+              ? 'bg-[#034C68] font-semibold text-white'
               : 'bg-white font-medium text-slate-800 hover:bg-slate-50',
           )}>
           <item.icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', activeStatus === item.key ? 'text-white' : 'text-slate-800')} />
-          <span className="min-w-0 truncate">{item.label}</span>
+          <span className="shrink-0">{item.label}</span>
           <span className={cn(
-            'absolute right-1 top-1/2 inline-grid aspect-square min-w-5 -translate-y-1/2 place-items-center rounded-full p-0.5 text-center text-[10px] font-semibold leading-none tabular-nums',
+            'ml-1 inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full p-0.5 text-[9px] font-semibold leading-none tabular-nums',
             counts?.[item.key] ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
           )}>
             {counts ? (counts[item.key] > 99 ? '99+' : counts[item.key]) : '·'}

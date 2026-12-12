@@ -111,6 +111,7 @@ export function TaskSearchProvider({
   initialTaskCursor,
   initialBoardState,
   initialScopeCounts,
+  initialScopeCountError,
   assignOptions,
   editableTaskActorId,
   editableTaskRole,
@@ -136,6 +137,7 @@ export function TaskSearchProvider({
     statusCounts: TaskBoardStatusCounts
   }
   initialScopeCounts: { mine: number | null; assigned: number | null; all: number | null }
+  initialScopeCountError: string
   assignOptions?: AssigneeOption[]
   editableTaskActorId?: string
   editableTaskRole?: AppRole
@@ -172,7 +174,7 @@ export function TaskSearchProvider({
   const [loadingMoreTasks, setLoadingMoreTasks] = useState(false)
   const [serverScopeCounts, setServerScopeCounts] = useState(initialScopeCounts)
   const [pendingMyTaskCountDelta, setPendingMyTaskCountDelta] = useState(0)
-  const [scopeCountError, setScopeCountError] = useState('')
+  const [scopeCountError, setScopeCountError] = useState(initialScopeCountError)
   const [searching, setSearching] = useState(false)
   const [scopeChanging, setScopeChanging] = useState(false)
   const [error, setError] = useState('')
@@ -230,6 +232,7 @@ export function TaskSearchProvider({
     let workflowRefreshTimer: ReturnType<typeof setTimeout> | null = null
     const onTaskChange = (event: Event) => {
       scopeCache.current.clear()
+      void refreshScopeCounts()
       const changedTask = (event as CustomEvent<{ nextStatus?: string | null; taskGroupId?: string | null }>).detail
       // Completing a grouped copy also activates the next copy in a
       // database trigger. Realtime can deliver the completion event before
@@ -248,7 +251,7 @@ export function TaskSearchProvider({
       window.removeEventListener('gp:tasks-changed', onTaskChange)
       if (workflowRefreshTimer) clearTimeout(workflowRefreshTimer)
     }
-  }, [router])
+  }, [refreshScopeCounts, router])
 
   useEffect(() => {
     setServerScopeCounts(current => ({
@@ -267,9 +270,10 @@ export function TaskSearchProvider({
   }, [initialAllCount, initialAssignedCount, initialMineCount, pendingMyTaskCountDelta])
 
   useEffect(() => {
+    if (initialMineCount !== null && initialAssignedCount !== null && initialAllCount !== null) return
     void refreshScopeCounts()
     return () => { scopeCountRequestId.current += 1 }
-  }, [initialScopeCounts, refreshScopeCounts])
+  }, [initialAllCount, initialAssignedCount, initialMineCount, refreshScopeCounts])
 
   useEffect(() => {
     if (scope === activeScope && board === activeBoard && scopeFilterOverrides) setScopeFilterOverrides(null)

@@ -792,21 +792,16 @@ export function StaffProfileSettings({
                   <label className="mb-1.5 block text-sm font-semibold text-slate-700">
                     Mobile number <span className="text-red-500">*</span>
                   </label>
-                  {isEditing && (isOwnProfile || isSuperAdmin) ? (
-                    <InternationalPhoneField
-                      value={phone}
-                      onChange={value => {
-                        setPhone(value)
-                        if (phoneError) setPhoneError('')
-                      }}
-                      invalid={!!phoneError}
-                      ariaDescribedBy={phoneError ? 'profile-phone-error' : undefined}
-                    />
-                  ) : (
-                    <div className="flex h-[42px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-700">
-                      {formatMobilePhoneForDisplay(phone)}
-                    </div>
-                  )}
+                  <InternationalPhoneField
+                    value={phone}
+                    disabled={!(isEditing && (isOwnProfile || isSuperAdmin))}
+                    onChange={value => {
+                      setPhone(value)
+                      if (phoneError) setPhoneError('')
+                    }}
+                    invalid={!!phoneError}
+                    ariaDescribedBy={phoneError ? 'profile-phone-error' : undefined}
+                  />
                   {phoneError && (
                     <p id="profile-phone-error" role="alert" className="field-error">{phoneError}</p>
                   )}

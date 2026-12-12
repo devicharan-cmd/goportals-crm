@@ -23,6 +23,7 @@ function dateDigitsToDisplay(digits: string) {
 
 export function TaskFilterToolbar({
   scope, onScopeChange, onScopePrefetch, scopeCounts, scopeLoading = false, showScope = true, showAssignedScope = false, view, onViewChange, onViewPrefetch, status, onStatusChange,
+  scopeTabStyle = 'default',
   clients = [], client = '', onClientChange, showClientFilter = false,
   onClientFilterOpen,
   people = [], assignee = '', onAssigneeChange, showAssigneeFilter = false,
@@ -37,6 +38,7 @@ export function TaskFilterToolbar({
   scopeLoading?: boolean
   showScope?: boolean
   showAssignedScope?: boolean
+  scopeTabStyle?: 'default' | 'portal'
   view: 'board' | 'list'
   onViewChange: (view: 'board' | 'list') => void
   onViewPrefetch?: (view: 'board' | 'list') => void
@@ -197,7 +199,9 @@ export function TaskFilterToolbar({
   }, [scope, showAssignedScope, scopeCounts.mine, scopeCounts.assigned, scopeCounts.all])
 
   const toggle = 'task-filter-toggle inline-flex h-9 items-center gap-0.5 rounded-[12px] border border-[#e5e8e0] bg-[var(--crm-panel)] p-[3px]'
-  const scopeToggle = 'task-filter-scope-toggle relative inline-flex h-9 gap-px rounded-lg border border-slate-200 bg-white p-0 sm:max-lg:h-8 max-sm:h-8 max-sm:min-w-0 max-sm:flex-1 max-sm:rounded-lg'
+  const scopeToggle = scopeTabStyle === 'portal'
+    ? 'task-filter-scope-toggle relative inline-grid h-9 min-w-0 grid-cols-3 gap-px rounded-xl border border-slate-200 !bg-white p-0.5 [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)] sm:max-lg:h-8 max-sm:h-8 max-sm:min-w-0 max-sm:flex-1'
+    : 'task-filter-scope-toggle relative inline-flex h-9 gap-px rounded-lg border border-slate-200 bg-white p-0 sm:max-lg:h-8 max-sm:h-8 max-sm:min-w-0 max-sm:flex-1 max-sm:rounded-lg'
   const select = 'task-filter-select h-9 w-full !justify-start rounded-xl px-2.5 pr-2 py-1 !text-xs [&>span]:!flex-none sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-xl max-sm:px-1.5 max-sm:!text-[10px]'
   const selectedOptionClassName = 'bg-[var(--crm-panel)] text-[var(--crm-ink)]'
   const selectedCheckClassName = 'text-[var(--crm-review)]'
@@ -283,7 +287,7 @@ export function TaskFilterToolbar({
     <div ref={toolbarRef} className="task-filters-toolbar sticky top-0 z-50 mb-4 space-y-3 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 max-sm:mb-2 max-sm:space-y-2 max-sm:rounded-lg max-sm:p-2">
       <div className="flex flex-wrap items-center gap-2 max-sm:gap-1.5">
         {showScope && <div ref={scopeTabsRef} aria-busy={scopeLoading || undefined} className={scopeToggle}>
-          {scopePill && <span aria-hidden="true" className="task-scope-active-pill" style={{ transform: `translate(${scopePill.x}px, ${scopePill.y}px)`, width: scopePill.width, height: scopePill.height }} />}
+          {scopePill && scopeTabStyle !== 'portal' && <span aria-hidden="true" className="task-scope-active-pill" style={{ transform: `translate(${scopePill.x}px, ${scopePill.y}px)`, width: scopePill.width, height: scopePill.height }} />}
           {([
             { value: 'mine', label: 'My tasks', icon: UserRound },
             { value: 'assigned', label: 'Assigned by me', icon: Send },
@@ -297,16 +301,24 @@ export function TaskFilterToolbar({
               onFocus={() => onScopePrefetch?.(option.value)}
               onClick={() => onScopeChange(option.value)}
               className={cn(
-                'relative z-[1] flex h-full min-w-max shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:max-lg:gap-1 sm:max-lg:px-2 sm:max-lg:text-[11px] max-sm:gap-1 max-sm:px-1.5 max-sm:text-[10px]',
-                scope === option.value
-                  ? cn('font-semibold text-white', !scopePill && 'bg-[#034C68]')
-                  : 'bg-white font-medium text-slate-800',
+                scopeTabStyle === 'portal'
+                  ? 'relative z-[1] flex h-full min-w-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 pr-7 text-xs transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:max-lg:px-3 sm:max-lg:pr-7 sm:max-lg:text-[11px] max-sm:gap-1 max-sm:px-1.5 max-sm:pr-6 max-sm:text-[10px]'
+                  : 'relative z-[1] flex h-full min-w-max shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:max-lg:gap-1 sm:max-lg:px-2 sm:max-lg:text-[11px] max-sm:gap-1 max-sm:px-1.5 max-sm:text-[10px]',
+                scopeTabStyle === 'portal'
+                  ? scope === option.value
+                    ? 'bg-[#034C68] font-semibold text-white shadow-[0_2px_5px_rgba(2,43,59,0.2)]'
+                  : '!bg-white font-medium text-slate-800 hover:!bg-slate-50'
+                  : scope === option.value
+                    ? cn('font-semibold text-white', !scopePill && 'bg-[#034C68]')
+                    : 'bg-white font-medium text-slate-800',
               )}
             >
               <option.icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0 max-sm:h-3 max-sm:w-3', scope === option.value ? 'text-white' : 'text-slate-800')} />
-              <span className="shrink-0">{option.label}</span>
+              <span className={scopeTabStyle === 'portal' ? 'min-w-0 truncate' : 'shrink-0'}>{option.label}</span>
               <span className={cn(
-                'ml-1 inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full p-0.5 text-[9px] font-semibold leading-none tabular-nums',
+                scopeTabStyle === 'portal'
+                  ? 'absolute right-1 top-1/2 inline-grid aspect-square min-w-5 -translate-y-1/2 place-items-center rounded-full p-0.5 text-center text-[10px] font-semibold leading-none tabular-nums'
+                  : 'ml-1 inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full p-0.5 text-[9px] font-semibold leading-none tabular-nums',
                 (scopeCounts[option.value] ?? 0) > 0 ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
               )}>
                 {scopeCounts[option.value] ?? '…'}

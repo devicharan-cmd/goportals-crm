@@ -19,6 +19,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
 
   // RLS limits each role to the tasks they are allowed to see.
   const defaultScope = 'mine'
+  const scopeCountsPromise = supabase.rpc('staff_task_scope_counts')
   const scope = searchParams.scope === 'assigned' || searchParams.scope === 'all' || searchParams.scope === 'mine'
     ? searchParams.scope
     : defaultScope
@@ -96,11 +97,12 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
   // The list keeps its single, global 50-row page for table pagination.
   const taskResultPromise = board ? null : profilePromise.then(me => taskQuery(me.id))
   const boardResultPromise = board ? searchTaskBoard('', taskFilters) : null
-  const [me, lookups, taskResult, boardResult] = await Promise.all([
+  const [me, lookups, taskResult, boardResult, scopeCountsResult] = await Promise.all([
     profilePromise,
     lookupsPromise,
     taskResultPromise,
     boardResultPromise,
+    scopeCountsPromise,
   ])
   if (taskResult?.error) throw taskResult.error
   const canSeeMore = me.role !== 'employee'
@@ -123,6 +125,8 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
       : needsExactPageCount
         ? Number(taskResult?.count ?? 0)
         : null
+  const scopeCountRow = scopeCountsResult.data?.[0]
+  const initialScopeCountError = scopeCountsResult.error?.message ?? ''
   const lastTask = tasks[tasks.length - 1]
   const initialTaskCursor = !board && hasMoreTasks && lastTask
     ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }
@@ -164,10 +168,11 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
       initialNames={{ ...names, ...(boardResult?.names ?? {}) }}
       initialTaskAssigners={{ ...taskAssigners, ...(boardResult?.taskAssigners ?? {}) }}
       initialScopeCounts={{
-        mine: null,
-        assigned: null,
-        all: allTaskCount,
+        mine: scopeCountRow ? Number(scopeCountRow.mine_active_count) : null,
+        assigned: scopeCountRow ? Number(scopeCountRow.assigned_by_me_count) : null,
+        all: allTaskCount ?? (scopeCountRow ? Number(scopeCountRow.all_visible_count) : null),
       }}
+      initialScopeCountError={initialScopeCountError}
       assignOptions={assignOptions}
       editableTaskActorId={me.id}
       editableTaskRole={me.role}

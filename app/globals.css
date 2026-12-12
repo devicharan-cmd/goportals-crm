@@ -980,6 +980,9 @@ h3 {
 .staff-profile-fields .international-phone-field {
   border-radius: 0.75rem;
 }
+.client-profile-fields .form-field {
+  padding: 0.625rem 0.875rem;
+}
 .staff-profile-fields input:disabled,
 .staff-profile-fields textarea:disabled,
 .staff-profile-fields select:disabled,

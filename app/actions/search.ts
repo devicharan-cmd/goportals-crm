@@ -4,7 +4,7 @@ import { requireClient, requireRole, requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { CLIENT_PAGE_SIZE, TASK_BOARD_STATUS_PAGE_SIZE, TASK_PAGE_SIZE, TASK_STATUS_OPTIONS, TICKET_PAGE_SIZE } from '@/lib/constants'
 import { addAuthorizedClientPhones, nameMap, normalizeTaskSummaryRows, STAFF_TICKET_LIST_SELECT, TASK_SUMMARY_SELECT, type ClientDirectoryPageData, type ClientDirectoryRow, type TaskAssignerInfo, type TaskPageCursor } from '@/lib/queries'
-import { parseTaskCode, parseTicketCode } from '@/lib/utils'
+import { codeSearchPrefix, numberPrefixOrFilter } from '@/lib/utils'
 import type { TaskStatus, TaskSummary, Ticket } from '@/types/database'
 
 type TicketStatusFilter = 'unassigned' | 'assigned' | 'closed'
@@ -77,19 +77,19 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
   taskAssigners: Record<string, TaskAssignerInfo>
   hasMore: boolean
   nextCursor: TaskPageCursor | null
+  totalCount: number | null
 }> {
   if (cursor && !isValidTaskPageCursor(cursor)) throw new Error('Invalid task page cursor')
   const supabase = await createClient()
   const queryText = safeSearchText(value)
-  const taskNumber = parseTaskCode(queryText)
-  const isExactTaskSearch = taskNumber !== null
+  const taskCodePrefix = codeSearchPrefix(queryText, 'GP')
   const taskStatus = TASK_STATUS_OPTIONS.find(option => option.value === filters.status)?.value
   if (!['mine', 'assigned', 'all'].includes(filters.scope)) throw new Error('Invalid task scope filter')
   if (!['active', 'all'].includes(filters.status) && !taskStatus) throw new Error('Invalid task status filter')
   const assignedAssignee = filters.scope === 'assigned' && !!filters.assignee
   const assigningActorId = assignedAssignee ? (await requireStaff()).id : null
 
-  const fastPageResult = await supabase.rpc('staff_task_list_page', {
+  const fastPageRequest = supabase.rpc('staff_task_list_page', {
     p_scope: assignedAssignee ? 'all' : filters.scope,
     p_status: filters.status,
     p_assignee_id: filters.assignee || null,
@@ -98,14 +98,33 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
     p_department_id: filters.department || null,
     p_due_date: filters.due || null,
     p_date_by: filters.dateBy,
-    p_task_number: taskNumber,
-    p_query: taskNumber === null && queryText ? queryText : null,
+    p_task_number: null,
+    p_query: queryText || null,
     p_cursor_id: cursor?.id ?? null,
     p_cursor_is_urgent: cursor?.is_urgent ?? null,
     p_cursor_due_date: cursor?.due_date ?? null,
     p_cursor_created_at: cursor?.created_at ?? null,
     p_page_size: TASK_PAGE_SIZE,
   })
+  const countRequest = filters.scope === 'all' && cursor === null
+    ? supabase.rpc('staff_task_board_status_counts', {
+        p_scope: filters.scope,
+        p_assignee_id: filters.assignee || null,
+        p_assigned_by: filters.assignedBy || null,
+        p_client_id: filters.client || null,
+        p_department_id: filters.department || null,
+        p_due_date: filters.due || null,
+        p_date_by: filters.dateBy,
+        p_task_number: null,
+        p_query: queryText || null,
+      })
+    : null
+  const [fastPageResult, countResult] = await Promise.all([fastPageRequest, countRequest])
+  if (countResult?.error) throw new Error(countResult.error.message)
+  const totalCount = countResult ? (countResult.data ?? []).reduce((total: number, row: { status: TaskStatus; task_count: number | string }) =>
+    total + (filters.status === 'all' || row.status === filters.status
+      || (filters.status === 'active' && row.status !== 'completed' && row.status !== 'cancelled')
+      ? Number(row.task_count) || 0 : 0), 0) : null
   if (!fastPageResult.error) {
     const payload = (fastPageResult.data?.[0] ?? {}) as { tasks?: unknown }
     const rows = Array.isArray(payload.tasks) ? payload.tasks : []
@@ -119,6 +138,7 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
       names: {},
       taskAssigners: {},
       hasMore,
+      totalCount,
       nextCursor: hasMore && lastTask
         ? { id: lastTask.id, is_urgent: lastTask.is_urgent, due_date: lastTask.due_date, created_at: lastTask.created_at }
         : null,
@@ -141,13 +161,13 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
 
   if (cursor) query = query.or(taskCursorFilter(cursor))
 
-  if (filters.scope === 'mine' && !isExactTaskSearch) query = query.eq('assignee_id', me.id)
+  if (filters.scope === 'mine') query = query.eq('assignee_id', me.id)
   else if (filters.scope === 'assigned') {
     query = query.eq('assigned_by', me.id)
     if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
   } else if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
 
-  if (!filters.board && !isExactTaskSearch) {
+  if (!filters.board) {
     if (filters.status === 'active') query = query.not('status', 'in', '(completed,cancelled)')
     else if (taskStatus) query = query.eq('status', taskStatus)
   }
@@ -167,8 +187,12 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
       query = query.eq('due_date', filters.due)
     }
   }
-  if (taskNumber !== null) query = query.eq('task_number', taskNumber)
-  else if (queryText) query = query.ilike('title', `%${queryText}%`)
+  if (queryText) {
+    const taskNumberFilter = taskCodePrefix ? numberPrefixOrFilter('task_number', taskCodePrefix) : null
+    query = taskNumberFilter
+      ? query.or(`${taskNumberFilter},title.ilike.%${queryText}%`)
+      : query.ilike('title', `%${queryText}%`)
+  }
 
   const { data, error } = await query
   if (error) throw new Error(error.message)
@@ -197,7 +221,7 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
     person.id,
     { name: person.full_name || person.email, role: person.role, avatarUrl: person.avatar_url },
   ]))
-  return { tasks, names: nameMap(peopleResult.data ?? []), taskAssigners, hasMore, nextCursor }
+  return { tasks, names: nameMap(peopleResult.data ?? []), taskAssigners, hasMore, nextCursor, totalCount }
 }
 
 /**
@@ -213,8 +237,7 @@ export async function searchTaskBoard(
 ): Promise<TaskBoardSearchResult> {
   const supabase = await createClient()
   const queryText = safeSearchText(value)
-  const taskNumber = parseTaskCode(queryText)
-  const isExactTaskSearch = taskNumber !== null
+  const taskCodePrefix = codeSearchPrefix(queryText, 'GP')
   const validStatuses = new Set<TaskStatus>(TASK_STATUS_OPTIONS.map(option => option.value))
   const statuses = requestedStatuses.filter(status => validStatuses.has(status))
 
@@ -246,8 +269,8 @@ export async function searchTaskBoard(
     p_department_id: filters.department || null,
     p_due_date: filters.due || null,
     p_date_by: filters.dateBy,
-    p_task_number: taskNumber,
-    p_query: taskNumber === null && queryText ? queryText : null,
+    p_task_number: null,
+    p_query: queryText || null,
     p_page_size: TASK_BOARD_STATUS_PAGE_SIZE,
   }
   const pagesPromise: Promise<BoardPage[]> = useCombinedInitialPages
@@ -300,7 +323,7 @@ export async function searchTaskBoard(
       const cursor = cursors[status]
       if (cursor) query = query.or(taskCursorFilter(cursor))
 
-      if (filters.scope === 'mine' && !isExactTaskSearch) query = query.eq('assignee_id', me!.id)
+      if (filters.scope === 'mine') query = query.eq('assignee_id', me!.id)
       else if (filters.scope === 'assigned') {
         query = query.eq('assigned_by', me!.id)
         if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
@@ -322,8 +345,12 @@ export async function searchTaskBoard(
         query = query.eq('due_date', filters.due)
       }
       }
-      if (taskNumber !== null) query = query.eq('task_number', taskNumber)
-      else if (queryText) query = query.ilike('title', `%${queryText}%`)
+      if (queryText) {
+        const taskNumberFilter = taskCodePrefix ? numberPrefixOrFilter('task_number', taskCodePrefix) : null
+        query = taskNumberFilter
+          ? query.or(`${taskNumberFilter},title.ilike.%${queryText}%`)
+          : query.ilike('title', `%${queryText}%`)
+      }
 
       const { data, error } = await query
       if (error) throw new Error(error.message)
@@ -350,8 +377,8 @@ export async function searchTaskBoard(
       p_department_id: filters.department || null,
       p_due_date: filters.due || null,
       p_date_by: filters.dateBy,
-      p_task_number: taskNumber,
-      p_query: taskNumber === null && queryText ? queryText : null,
+      p_task_number: null,
+      p_query: queryText || null,
     })
     : Promise.resolve({ data: null, error: null })
   const [pages, initialStatusCountsResult] = await Promise.all([pagesPromise, statusCountsPromise])
@@ -367,8 +394,8 @@ export async function searchTaskBoard(
       p_department_id: filters.department || null,
       p_due_date: filters.due || null,
       p_date_by: filters.dateBy,
-      p_task_number: taskNumber,
-      p_query: taskNumber === null && queryText ? queryText : null,
+      p_task_number: null,
+      p_query: queryText || null,
     })
     : initialStatusCountsResult
   if (statusCountsResult.error) throw new Error(statusCountsResult.error.message)
@@ -414,12 +441,21 @@ export async function searchPortalTickets(value: string, status: 'open' | 'done'
     .order('created_at', { ascending: false })
     .order('id', { ascending: true })
     .range(0, TICKET_PAGE_SIZE)
-  if (cursor) {
-    query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`)
+  if (queryText) {
+    const ticketCodeDigits = codeSearchPrefix(queryText, 'TK')
+    const ticketNumberFilter = ticketCodeDigits ? numberPrefixOrFilter('ticket_number', ticketCodeDigits) : null
+    if (ticketNumberFilter) {
+      const searchFilter = `or(${ticketNumberFilter},subject.ilike.%${queryText}%)`
+      query = query.or(cursor
+        ? `and(or(${ticketCursorFilter(cursor)}),${searchFilter})`
+        : `${ticketNumberFilter},subject.ilike.%${queryText}%`)
+    } else {
+      if (cursor) query = query.or(ticketCursorFilter(cursor))
+      query = query.ilike('subject', `%${queryText}%`)
+    }
+  } else if (cursor) {
+    query = query.or(ticketCursorFilter(cursor))
   }
-  const ticketNumber = parseTicketCode(queryText)
-  if (ticketNumber) query = query.eq('ticket_number', ticketNumber)
-  else if (queryText) query = query.ilike('subject', `%${queryText}%`)
 
   if (status === 'open') query = query.neq('status', 'closed')
   else query = query.eq('status', 'closed')
@@ -441,6 +477,10 @@ function isValidTicketPageCursor(cursor: StaffTicketCursor) {
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cursor.id)
     && typeof cursor.created_at === 'string'
     && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(cursor.created_at)
+}
+
+function ticketCursorFilter(cursor: StaffTicketCursor) {
+  return `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`
 }
 
 export async function searchStaffTickets(value: string, status: TicketStatusFilter, cursor: StaffTicketCursor | null = null, filters: { clientId?: string; pocId?: string } = {}): Promise<{
@@ -470,14 +510,23 @@ export async function searchStaffTickets(value: string, status: TicketStatusFilt
     .order('created_at', { ascending: false })
     .order('id', { ascending: true })
     .range(0, TICKET_PAGE_SIZE)
-  if (cursor) {
-    query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`)
-  }
   if (filters.clientId) query = query.eq('client_id', filters.clientId)
   else if (pocClientIds) query = query.in('client_id', pocClientIds)
-  const ticketNumber = parseTicketCode(queryText)
-  if (ticketNumber) query = query.eq('ticket_number', ticketNumber)
-  else if (queryText) query = query.ilike('subject', `%${queryText}%`)
+  if (queryText) {
+    const ticketCodeDigits = codeSearchPrefix(queryText, 'TK')
+    const ticketNumberFilter = ticketCodeDigits ? numberPrefixOrFilter('ticket_number', ticketCodeDigits) : null
+    if (ticketNumberFilter) {
+      const searchFilter = `or(${ticketNumberFilter},subject.ilike.%${queryText}%)`
+      query = query.or(cursor
+        ? `and(or(${ticketCursorFilter(cursor)}),${searchFilter})`
+        : `${ticketNumberFilter},subject.ilike.%${queryText}%`)
+    } else {
+      if (cursor) query = query.or(ticketCursorFilter(cursor))
+      query = query.ilike('subject', `%${queryText}%`)
+    }
+  } else if (cursor) {
+    query = query.or(ticketCursorFilter(cursor))
+  }
   query = query.eq('status', status)
 
   const { data, error } = await query

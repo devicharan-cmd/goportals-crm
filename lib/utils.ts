@@ -243,6 +243,27 @@ export function parseTicketCode(s: string | null | undefined): number | null {
   return m ? Number(m[1]) : null
 }
 
+/** Digits from a complete or partial task/ticket ID. Null means ordinary text. */
+export function codeSearchPrefix(value: string, code: 'GP' | 'TK'): string | null {
+  const query = value.trim()
+  if (!query) return null
+  const match = query.match(new RegExp(`^(?:${code}-?|#)?(\\d{0,9})$`, 'i'))
+  return match ? match[1] : null
+}
+
+/** PostgREST numeric ranges that match every ID beginning with the typed digits. */
+export function numberPrefixOrFilter(column: string, digits: string): string | null {
+  if (!digits || digits.startsWith('0')) return null
+  const maxAdditionalDigits = 10 - digits.length
+  const ranges = Array.from({ length: maxAdditionalDigits + 1 }, (_, index) => {
+    if (index === 0) return `${column}.eq.${Number(digits)}`
+    const factor = 10 ** index
+    const lower = Number(digits) * factor
+    return `and(${column}.gte.${lower},${column}.lt.${lower + factor})`
+  })
+  return ranges.join(',')
+}
+
 /**
  * Splits "GoPortals team (Manager)" into the name and its qualifier, so the
  * qualifier can be said quieter than the name wherever a client reads it.

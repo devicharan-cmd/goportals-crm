@@ -5,7 +5,7 @@ import { TaskBoard } from '@/components/tasks/TaskBoard'
 import { TaskTable } from '@/components/tasks/TaskTable'
 import { TaskFilterToolbar } from '@/components/tasks/TaskFilterToolbar'
 import { Card } from '@/components/ui/primitives'
-import { parseTaskCode } from '@/lib/utils'
+import { codeSearchPrefix } from '@/lib/utils'
 import type { AssigneeOption, TaskAssignerInfo } from '@/lib/queries'
 import type { TaskSummary } from '@/types/database'
 
@@ -36,7 +36,7 @@ export function PortalTaskList({
   const assignedByMeTasks = useMemo(() => tasks.filter(task => task.assigned_by === meId), [meId, tasks])
   const visibleTasks = useMemo(() => {
     const availableTasks = scope === 'mine' ? myTasks : scope === 'assigned' ? assignedByMeTasks : tasks
-    const taskNumber = parseTaskCode(search)
+    const taskNumberPrefix = codeSearchPrefix(search, 'GP')
     const query = search.trim().toLowerCase()
 
     return availableTasks.filter(task => {
@@ -45,8 +45,9 @@ export function PortalTaskList({
       if (assignee && task.assignee_id !== assignee) return false
       if (assignedBy && task.assigned_by !== assignedBy) return false
       if (due && task.due_date !== due) return false
-      if (taskNumber !== null && task.task_number !== taskNumber) return false
-      if (query && taskNumber === null && !task.title.toLowerCase().includes(query)) return false
+      const taskNumberMatches = !!taskNumberPrefix && String(task.task_number).startsWith(taskNumberPrefix)
+      const titleMatches = !!query && task.title.toLowerCase().includes(query)
+      if (query && !taskNumberMatches && !titleMatches) return false
       return true
     })
   }, [assignee, assignedBy, assignedByMeTasks, due, myTasks, search, scope, status, tasks, view])

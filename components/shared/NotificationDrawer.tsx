@@ -38,6 +38,7 @@ export function NotificationDrawer({ open, userId, role, isClient, onClose, onUn
   const [filter, setFilter] = useState<Filter>('all')
   const [loading, setLoading] = useState(false)
   const [markingAll, setMarkingAll] = useState(false)
+  const drawerRef = useRef<HTMLElement>(null)
   const onUnreadCountChangeRef = useRef(onUnreadCountChange)
   onUnreadCountChangeRef.current = onUnreadCountChange
 
@@ -79,6 +80,10 @@ export function NotificationDrawer({ open, userId, role, isClient, onClose, onUn
   const visible = useMemo(() => items.filter(n => filter === 'all' || (filter === 'unread' ? !n.is_read : n.is_read)), [items, filter])
 
   function closeDrawer() {
+    const activeElement = document.activeElement
+    if (activeElement instanceof HTMLElement && drawerRef.current?.contains(activeElement)) {
+      activeElement.blur()
+    }
     setFilter('all')
     onClose()
   }
@@ -117,7 +122,7 @@ export function NotificationDrawer({ open, userId, role, isClient, onClose, onUn
   return (
     <>
       <div className={cn('notification-drawer-backdrop notification-drawer-backdrop-blur', open && 'notification-drawer-backdrop-open')} onClick={closeDrawer} aria-hidden="true" />
-        <aside className={cn('notification-drawer max-[520px]:w-[100vw] max-[520px]:rounded-[18px_0_0_18px]', open && 'notification-drawer-open')} aria-label="Notifications" aria-hidden={!open}>
+        <aside ref={drawerRef} className={cn('notification-drawer max-[520px]:w-[100vw] max-[520px]:rounded-[18px_0_0_18px]', open && 'notification-drawer-open')} aria-label="Notifications" aria-hidden={!open}>
           <header className="notification-drawer-header flex items-center justify-between max-[520px]:px-4">
           <h2>Notifications</h2>
           <button type="button" className="notification-drawer-close" onClick={closeDrawer} aria-label="Close notifications"><X /></button>

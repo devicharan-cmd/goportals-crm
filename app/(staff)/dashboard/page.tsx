@@ -64,12 +64,22 @@ function todayInIndia() {
 }
 
 export default async function DashboardPage() {
-  const profilePromise = requireStaff()
+  const pageStartedAt = performance.now()
+  let profileReadyAt = pageStartedAt
+  const profilePromise = requireStaff().then(profile => {
+    profileReadyAt = performance.now()
+    return profile
+  })
   const supabase = await createClient()
   const today = todayDateKey()
   // This starts alongside the profile guard so the dashboard does not pay for
   // authentication and all dashboard data as two serial network waits.
-  const dashboardInitialPromise = supabase.rpc('staff_dashboard_initial', { p_today: today })
+  const rpcStartedAt = performance.now()
+  let rpcReadyAt = rpcStartedAt
+  const dashboardInitialPromise = supabase.rpc('staff_dashboard_initial', { p_today: today }).then(result => {
+    rpcReadyAt = performance.now()
+    return result
+  })
   const me = await profilePromise
   const isManager = ['super_admin', 'manager'].includes(me.role)
   // Approving a client is the super admin's call alone.
@@ -241,6 +251,16 @@ export default async function DashboardPage() {
                  pct: Math.round((hours / (person.weekly_capacity_hours || 40)) * 100) }
       }).sort((a, b) => b.pct - a.pct)
     : []
+
+  // Vercel logs correlate this line with the invocation. Time the existing
+  // awaits without logging user data or changing the rendered response.
+  if (process.env.VERCEL_ENV === 'production') {
+    console.info('dashboard timing', {
+      profileWaitMs: Math.round(profileReadyAt - pageStartedAt),
+      initialRpcMs: Math.round(rpcReadyAt - rpcStartedAt),
+      pageReadyMs: Math.round(performance.now() - pageStartedAt),
+    })
+  }
 
   return (
     <div className="dashboard-entrance">

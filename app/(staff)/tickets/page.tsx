@@ -6,7 +6,6 @@ import type { TicketListItem } from '@/components/shared/TicketTable'
 import { STAFF_TICKET_LIST_SELECT } from '@/lib/queries'
 import { StaffTicketTabs } from '@/components/tickets/StaffTicketTabs'
 import { StaffTicketFilters, type StaffTicketFilterOption } from '@/components/tickets/StaffTicketFilters'
-import { StaffNewTicketNotice } from '@/components/tickets/StaffNewTicketNotice'
 
 export const metadata = { title: 'Tickets' }
 
@@ -44,7 +43,6 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
     assigned_count: number | string
     closed_count: number | string
   }
-  let role: TicketPageBundle['actor_role']
   let rows: TicketListItem[]
   let initialCounts: { unassigned: number; assigned: number; closed: number } | undefined
   const missingBundle = bundleResult.error?.code === 'PGRST202'
@@ -52,7 +50,6 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
     || Boolean(bundleResult.error?.message?.includes('staff_ticket_page_bundle') && bundleResult.error.message.includes('schema cache'))
   const bundle = bundleResult.data?.[0] as TicketPageBundle | undefined
   if (!bundleResult.error && bundle) {
-    role = bundle.actor_role
     rows = (Array.isArray(bundle.tickets) ? bundle.tickets : []) as TicketListItem[]
     initialCounts = {
       unassigned: Number(bundle.unassigned_count) || 0,
@@ -67,12 +64,11 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
       .order('created_at', { ascending: false })
       .order('id', { ascending: true })
       .range(0, TICKET_PAGE_SIZE)
-    const [me, ticketResult] = await Promise.all([
+    const [, ticketResult] = await Promise.all([
       requireRole(['super_admin', 'manager', 'team_lead', 'employee']),
       ticketQueryPromise,
     ])
     if (ticketResult.error) throw ticketResult.error
-    role = me.role as TicketPageBundle['actor_role']
     rows = (ticketResult.data ?? []) as unknown as TicketListItem[]
   } else {
     throw bundleResult.error
@@ -126,11 +122,8 @@ export default async function StaffTicketsPage(props: { searchParams: Promise<{ 
     >
       <div className="ticket-search-page ticket-page-entrance">
         <div className="ticket-filters-toolbar mb-3 flex min-w-0 flex-col gap-2 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 sm:mb-4">
-          <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <div className="min-w-0 overflow-x-auto"><StaffTicketTabs activeStatus={tab} initialCounts={initialCounts} clientId={clientId} pocId={pocId} /></div>
-            {(role === 'super_admin' || role === 'manager') && (
-              <StaffNewTicketNotice />
-            )}
           </div>
           <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
             <TicketSearchField className="w-60 shrink-0 max-sm:w-[min(28vw,124px)]" />

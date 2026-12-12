@@ -20,6 +20,8 @@ import type { ClientDirectoryPocOption, ClientDirectoryRow } from '@/lib/queries
 type ClientRow = ClientDirectoryRow
 type ClientStatus = '' | 'active' | 'pending' | 'suspended' | 'rejected'
 type ClientOpenWorkCount = { tasks: number; tickets: number }
+type ClientOpenTicket = { id: string; ticket_number: number }
+type ClientOpenTicketResult = { tickets: ClientOpenTicket[]; error: boolean }
 type ClientStarAnimation = { clientId: string; added: boolean; token: number }
 type ClientSearchContextValue = {
   clients: ClientRow[]
@@ -137,7 +139,7 @@ export function ClientSearchProvider({
       setClients(initialClients)
       setPocOptions(initialPocOptions)
       setImageUrlByPath(initialImageUrlByPath)
-      setOpenWorkCounts(initialOpenWorkCounts)
+      setOpenWorkCounts(current => ({ ...current, ...initialOpenWorkCounts }))
       setHasMoreClients(initialHasMoreClients)
       setNextOffset(initialHasMoreClients ? initialClientOffset : null)
       setSearching(false)
@@ -492,12 +494,16 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   const [starredOnly, setStarredOnly] = useState(false)
   const [page, setPage] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [ticketChangeVersion, setTicketChangeVersion] = useState(0)
+  const handledTicketChangeVersion = useRef(0)
   const [selectedOpenTickets, setSelectedOpenTickets] = useState<{
     clientId: string
-    tickets: { id: string; ticket_number: number }[]
+    tickets: ClientOpenTicket[]
     loading: boolean
     error: boolean
   } | null>(null)
+  const openTicketsCache = useRef(new Map<string, ClientOpenTicketResult>())
+  const openTicketRequests = useRef(new Map<string, Promise<ClientOpenTicketResult>>())
   const starAnimationTokenRef = useRef(0)
   const starAnimationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const starToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -570,32 +576,75 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   const selectedTeam = selected ? Array.from(new Map(selected.client_handling_team.map(member => [member.profile_id, member])).values()) : []
   const selectedWork = selected ? openWorkCounts[selected.id] : null
 
+  const selectedClientId = selected?.id ?? null
   useEffect(() => {
-    if (!selected) {
-      setSelectedOpenTickets(null)
+    if (!selectedClientId) return
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null
+    const onTicketChange = (event: Event) => {
+      const changedClientId = (event as CustomEvent<{ clientId?: string | null }>).detail?.clientId
+      if (changedClientId && changedClientId !== selectedClientId) return
+      if (refreshTimer) clearTimeout(refreshTimer)
+      refreshTimer = setTimeout(() => {
+        openTicketsCache.current.delete(selectedClientId)
+        openTicketRequests.current.delete(selectedClientId)
+        setTicketChangeVersion(version => version + 1)
+      }, 150)
+    }
+    window.addEventListener('gp:ticket-count-change', onTicketChange)
+    return () => {
+      window.removeEventListener('gp:ticket-count-change', onTicketChange)
+      if (refreshTimer) clearTimeout(refreshTimer)
+    }
+  }, [selectedClientId])
+
+  useEffect(() => {
+    if (!selectedClientId) return
+    const refreshRequested = ticketChangeVersion !== handledTicketChangeVersion.current
+    handledTicketChangeVersion.current = ticketChangeVersion
+    const cached = openTicketsCache.current.get(selectedClientId)
+    if (cached && !refreshRequested) {
+      setSelectedOpenTickets({ clientId: selectedClientId, ...cached, loading: false })
       return
     }
-
     let active = true
-    setSelectedOpenTickets({ clientId: selected.id, tickets: [], loading: true, error: false })
-    void createClient()
-      .from('tickets')
-      .select('id, ticket_number')
-      .eq('client_id', selected.id)
-      .neq('status', 'closed')
-      .order('created_at', { ascending: false })
-      .then(({ data, error }) => {
+    setSelectedOpenTickets(current => current?.clientId === selectedClientId && !current.error
+      ? current
+      : { clientId: selectedClientId, tickets: [], loading: true, error: false })
+    let request = openTicketRequests.current.get(selectedClientId)
+    if (!request) {
+      request = (async () => {
+        try {
+          const { data, error } = await createClient()
+            .from('tickets')
+            .select('id, ticket_number')
+            .eq('client_id', selectedClientId)
+            .neq('status', 'closed')
+            .order('created_at', { ascending: false })
+          return {
+            tickets: (data ?? []).map(ticket => ({ id: ticket.id, ticket_number: ticket.ticket_number })),
+            error: !!error,
+          }
+        } catch {
+          return { tickets: [], error: true }
+        }
+      })()
+      openTicketRequests.current.set(selectedClientId, request)
+    }
+    void request.then(result => {
         if (!active) return
+        if (!result.error) openTicketsCache.current.set(selectedClientId, result)
         setSelectedOpenTickets({
-          clientId: selected.id,
-          tickets: (data ?? []).map(ticket => ({ id: ticket.id, ticket_number: ticket.ticket_number })),
+          clientId: selectedClientId,
+          ...result,
           loading: false,
-          error: !!error,
         })
+      })
+      .finally(() => {
+        if (openTicketRequests.current.get(selectedClientId) === request) openTicketRequests.current.delete(selectedClientId)
       })
 
     return () => { active = false }
-  }, [selected])
+  }, [selectedClientId, ticketChangeVersion])
 
   return (
     <div className="client-directory-page flex min-h-full flex-col">
@@ -696,7 +745,7 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
               </div>
             </section>
             <section className="grid gap-[10px]">
-              <h3 className="flex items-center gap-2 text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Open work <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#e9ece4] px-1.5 text-[11px] font-semibold tabular-nums text-[#66726c]">{selectedWork ? selectedWork.tickets : selectedOpenTickets?.clientId === selected.id && !selectedOpenTickets.loading ? selectedOpenTickets.tickets.length : '…'}</span></h3>
+              <h3 className="flex items-center gap-2 text-[13px] font-[650] leading-[19.5px] text-[#15201c]">Open work <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#e9ece4] px-1.5 text-[11px] font-semibold tabular-nums text-[#66726c]">{selectedOpenTickets?.clientId === selected.id && !selectedOpenTickets.loading && !selectedOpenTickets.error ? selectedOpenTickets.tickets.length : selectedWork ? selectedWork.tickets : '…'}</span></h3>
               {selectedOpenTickets?.clientId !== selected.id || selectedOpenTickets.loading ? (
                 <p className="text-[13px] leading-[19.5px] text-[#66726c]">Loading tickets…</p>
               ) : selectedOpenTickets.error ? (

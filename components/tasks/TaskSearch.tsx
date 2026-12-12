@@ -79,6 +79,7 @@ type TaskSearchSnapshot = {
   boardHasMoreByStatus: Record<TaskStatus, boolean>
   boardCursorsByStatus: TaskBoardCursors
   boardStatusCounts: TaskBoardStatusCounts
+  listTotalCount: number | null
 }
 
 type TaskSearchResult = Awaited<ReturnType<typeof searchTaskBoard>> | Awaited<ReturnType<typeof searchTasks>>
@@ -171,6 +172,7 @@ export function TaskSearchProvider({
   const [boardHasMoreByStatus, setBoardHasMoreByStatus] = useState<Record<TaskStatus, boolean>>(initialBoardState?.hasMoreByStatus ?? emptyBoardHasMore)
   const [boardCursorsByStatus, setBoardCursorsByStatus] = useState<TaskBoardCursors>(initialBoardState?.cursorsByStatus ?? {})
   const [boardStatusCounts, setBoardStatusCounts] = useState<TaskBoardStatusCounts>(initialBoardState?.statusCounts ?? emptyBoardStatusCounts)
+  const [listTotalCount, setListTotalCount] = useState<number | null>(null)
   const [loadingMoreTasks, setLoadingMoreTasks] = useState(false)
   const [serverScopeCounts, setServerScopeCounts] = useState(initialScopeCounts)
   const [pendingMyTaskCountDelta, setPendingMyTaskCountDelta] = useState(0)
@@ -297,6 +299,7 @@ export function TaskSearchProvider({
         boardHasMoreByStatus: initialBoardState?.hasMoreByStatus ?? emptyBoardHasMore,
         boardCursorsByStatus: initialBoardState?.cursorsByStatus ?? {},
         boardStatusCounts: initialBoardState?.statusCounts ?? emptyBoardStatusCounts,
+        listTotalCount: null,
       }
       scopeCache.current.set(cacheKey, snapshot)
       setTasks(snapshot.tasks)
@@ -307,6 +310,7 @@ export function TaskSearchProvider({
       setBoardHasMoreByStatus(snapshot.boardHasMoreByStatus)
       setBoardCursorsByStatus(snapshot.boardCursorsByStatus)
       setBoardStatusCounts(snapshot.boardStatusCounts)
+      setListTotalCount(snapshot.listTotalCount)
       setSearching(false)
       setScopeChanging(false)
       setError('')
@@ -326,6 +330,7 @@ export function TaskSearchProvider({
       setBoardHasMoreByStatus(cached.boardHasMoreByStatus)
       setBoardCursorsByStatus(cached.boardCursorsByStatus)
       setBoardStatusCounts(cached.boardStatusCounts)
+      setListTotalCount(cached.listTotalCount)
       setSearching(false)
       setScopeChanging(false)
       setError('')
@@ -349,6 +354,7 @@ export function TaskSearchProvider({
       setBoardHasMoreByStatus(emptyBoardHasMore)
       setBoardCursorsByStatus({})
       setBoardStatusCounts(emptyBoardStatusCounts)
+      setListTotalCount(null)
     }
     setError('')
     let search = scopeRequests.current.get(cacheKey)
@@ -385,6 +391,7 @@ export function TaskSearchProvider({
           boardHasMoreByStatus: emptyBoardHasMore,
           boardCursorsByStatus: {},
           boardStatusCounts: emptyBoardStatusCounts,
+          listTotalCount: null,
         }
         if (activeBoard) {
           const boardResult = result as Awaited<ReturnType<typeof searchTaskBoard>>
@@ -396,6 +403,7 @@ export function TaskSearchProvider({
           const listResult = result as Awaited<ReturnType<typeof searchTasks>>
           snapshot.hasMoreTasks = listResult.hasMore
           snapshot.nextTaskCursor = listResult.nextCursor
+          snapshot.listTotalCount = listResult.totalCount
         }
         scopeCache.current.set(cacheKey, snapshot)
         setTasks(snapshot.tasks)
@@ -406,6 +414,7 @@ export function TaskSearchProvider({
         setBoardHasMoreByStatus(snapshot.boardHasMoreByStatus)
         setBoardCursorsByStatus(snapshot.boardCursorsByStatus)
         setBoardStatusCounts(snapshot.boardStatusCounts)
+        setListTotalCount(snapshot.listTotalCount)
       })
       .catch(searchError => {
         if (active) setError(errorMessage(searchError))
@@ -454,6 +463,7 @@ export function TaskSearchProvider({
       setBoardHasMoreByStatus(cached.boardHasMoreByStatus)
       setBoardCursorsByStatus(cached.boardCursorsByStatus)
       setBoardStatusCounts(cached.boardStatusCounts)
+      setListTotalCount(cached.listTotalCount)
     } else {
       setTasks([])
       setHasMoreTasks(false)
@@ -461,6 +471,7 @@ export function TaskSearchProvider({
       setBoardHasMoreByStatus(emptyBoardHasMore)
       setBoardCursorsByStatus({})
       setBoardStatusCounts(emptyBoardStatusCounts)
+      setListTotalCount(null)
     }
     setError('')
   }, [activeBoard, activeScope, board, scope, query, status, client, assignee, assignedBy, department, due, dateBy])
@@ -489,6 +500,7 @@ export function TaskSearchProvider({
         boardHasMoreByStatus: emptyBoardHasMore,
         boardCursorsByStatus: {},
         boardStatusCounts: emptyBoardStatusCounts,
+        listTotalCount: null,
       }
       if (filters.board) {
         const boardResult = result as Awaited<ReturnType<typeof searchTaskBoard>>
@@ -500,6 +512,7 @@ export function TaskSearchProvider({
         const listResult = result as Awaited<ReturnType<typeof searchTasks>>
         snapshot.hasMoreTasks = listResult.hasMore
         snapshot.nextTaskCursor = listResult.nextCursor
+        snapshot.listTotalCount = listResult.totalCount
       }
       scopeCache.current.set(cacheKey, snapshot)
     }).catch(() => {}).finally(() => {
@@ -531,6 +544,7 @@ export function TaskSearchProvider({
       setBoardHasMoreByStatus(cached.boardHasMoreByStatus)
       setBoardCursorsByStatus(cached.boardCursorsByStatus)
       setBoardStatusCounts(cached.boardStatusCounts)
+      setListTotalCount(cached.listTotalCount)
     } else {
       setTasks([])
       setHasMoreTasks(false)
@@ -538,6 +552,7 @@ export function TaskSearchProvider({
       setBoardHasMoreByStatus(emptyBoardHasMore)
       setBoardCursorsByStatus({})
       setBoardStatusCounts(emptyBoardStatusCounts)
+      setListTotalCount(null)
     }
     setError('')
   }, [activeBoard, activeScope, board, scope, query, status, client, assignee, assignedBy, department, due, dateBy])
@@ -675,8 +690,8 @@ export function TaskSearchProvider({
   const filteredBoardTaskCount = Object.values(boardStatusCounts).reduce((total, count) => total + count, 0)
   const scopeCounts = {
     ...serverScopeCounts,
-    all: activeScope === 'all' && activeBoard && hasBoardFilters
-      ? filteredBoardTaskCount
+    all: activeScope === 'all' && hasBoardFilters
+      ? activeBoard ? filteredBoardTaskCount : listTotalCount
       : serverScopeCounts.all,
     mine: serverScopeCounts.mine === null
       ? null

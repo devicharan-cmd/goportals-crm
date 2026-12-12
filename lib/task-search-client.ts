@@ -3,7 +3,6 @@
 import { TASK_BOARD_STATUS_PAGE_SIZE, TASK_PAGE_SIZE, TASK_STATUS_OPTIONS } from '@/lib/constants'
 import type { TaskAssignerInfo, TaskPageCursor } from '@/lib/queries'
 import { createClient } from '@/lib/supabase/client'
-import { parseTaskCode } from '@/lib/utils'
 import type { TaskStatus, TaskSummary } from '@/types/database'
 import type { TaskBoardCursors, TaskBoardStatusCounts, TaskSearchFilters } from '@/app/actions/search'
 
@@ -13,6 +12,7 @@ type TaskListSearchResult = {
   taskAssigners: Record<string, TaskAssignerInfo>
   hasMore: boolean
   nextCursor: TaskPageCursor | null
+  totalCount: number | null
 }
 
 type TaskBoardSearchResult = {
@@ -80,7 +80,6 @@ export async function searchTasksClient(
   actorId?: string,
 ): Promise<TaskListSearchResult> {
   const queryText = safeSearchText(value)
-  const taskNumber = parseTaskCode(queryText)
   const statusValues = new Set(TASK_STATUS_OPTIONS.map(option => option.value))
   if (!['mine', 'assigned', 'all'].includes(filters.scope)) throw new Error('Invalid task scope filter')
   if (!['active', 'all'].includes(filters.status) && !statusValues.has(filters.status as TaskStatus)) {
@@ -90,7 +89,7 @@ export async function searchTasksClient(
   if (assignedAssignee && !actorId) throw new Error('Current staff member is required for assignee filtering')
 
   const supabase = createClient()
-  const { data, error } = await supabase.rpc('staff_task_list_page', {
+  const pageRequest = supabase.rpc('staff_task_list_page', {
     p_scope: assignedAssignee ? 'all' : filters.scope,
     p_status: filters.status,
     p_assignee_id: filters.assignee || null,
@@ -99,15 +98,30 @@ export async function searchTasksClient(
     p_department_id: filters.department || null,
     p_due_date: filters.due || null,
     p_date_by: filters.dateBy,
-    p_task_number: taskNumber,
-    p_query: taskNumber === null && queryText ? queryText : null,
+    p_task_number: null,
+    p_query: queryText || null,
     p_cursor_id: cursor?.id ?? null,
     p_cursor_is_urgent: cursor?.is_urgent ?? null,
     p_cursor_due_date: cursor?.due_date ?? null,
     p_cursor_created_at: cursor?.created_at ?? null,
     p_page_size: TASK_PAGE_SIZE,
   })
+  const countRequest = filters.scope === 'all' && cursor === null
+    ? supabase.rpc('staff_task_board_status_counts', {
+        p_scope: filters.scope,
+        p_assignee_id: filters.assignee || null,
+        p_assigned_by: filters.assignedBy || null,
+        p_client_id: filters.client || null,
+        p_department_id: filters.department || null,
+        p_due_date: filters.due || null,
+        p_date_by: filters.dateBy,
+        p_task_number: null,
+        p_query: queryText || null,
+      })
+    : null
+  const [{ data, error }, countResult] = await Promise.all([pageRequest, countRequest])
   if (error) throw Object.assign(new Error(error.message), { code: error.code })
+  if (countResult?.error) throw Object.assign(new Error(countResult.error.message), { code: countResult.error.code })
 
   const payload = (data?.[0] ?? {}) as { tasks?: unknown }
   const rows = Array.isArray(payload.tasks) ? payload.tasks : []
@@ -119,6 +133,10 @@ export async function searchTasksClient(
     taskAssigners: {},
     hasMore,
     nextCursor: nextCursorFor(tasks, hasMore),
+    totalCount: countResult ? (countResult.data ?? []).reduce((total: number, row: { status: TaskStatus; task_count: number | string }) =>
+      total + (filters.status === 'all' || row.status === filters.status
+        || (filters.status === 'active' && row.status !== 'completed' && row.status !== 'cancelled')
+        ? Number(row.task_count) || 0 : 0), 0) : null,
   }
 }
 
@@ -128,7 +146,6 @@ export async function searchTaskBoardClient(
   actorId?: string,
 ): Promise<TaskBoardSearchResult> {
   const queryText = safeSearchText(value)
-  const taskNumber = parseTaskCode(queryText)
   if (!['mine', 'assigned', 'all'].includes(filters.scope)) throw new Error('Invalid task scope filter')
   const assignedAssignee = filters.scope === 'assigned' && !!filters.assignee
   if (assignedAssignee && !actorId) throw new Error('Current staff member is required for assignee filtering')
@@ -142,8 +159,8 @@ export async function searchTaskBoardClient(
     p_department_id: filters.department || null,
     p_due_date: filters.due || null,
     p_date_by: filters.dateBy,
-    p_task_number: taskNumber,
-    p_query: taskNumber === null && queryText ? queryText : null,
+    p_task_number: null,
+    p_query: queryText || null,
     p_page_size: TASK_BOARD_STATUS_PAGE_SIZE,
   })
   if (error) throw Object.assign(new Error(error.message), { code: error.code })

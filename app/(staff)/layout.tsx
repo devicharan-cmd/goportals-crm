@@ -2,7 +2,11 @@ import { AppShell } from '@/components/layout/AppShell'
 import { requireStaff } from '@/lib/auth'
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
+  const profileStartedAt = performance.now()
   const me = await requireStaff()
+  if (process.env.VERCEL_ENV === 'production') {
+    console.info('staff layout timing', { profileMs: Math.round(performance.now() - profileStartedAt) })
+  }
 
   return (
     <AppShell

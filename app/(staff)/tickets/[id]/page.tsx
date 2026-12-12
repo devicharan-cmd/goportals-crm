@@ -8,7 +8,7 @@ import { assigneeOptionsFor, getTicketAttachments, getTicketDetailLookups, nameM
 import { TICKET_CATEGORY_BY_VALUE, TICKET_CATEGORY_LABELS, type TicketFieldDef } from '@/lib/ticket-categories'
 import { DeleteButton } from '@/components/shared/DeleteButton'
 import { TaskTable } from '@/components/tasks/TaskTable'
-import { Avatar, Card, CardHeader } from '@/components/ui/primitives'
+import { Card, CardHeader } from '@/components/ui/primitives'
 import { SignedClientAvatar } from '@/components/shared/SignedClientAvatar'
 import { RevealableValue } from '@/components/shared/RevealableValue'
 import { MarketplaceAccountLabel } from '@/components/shared/Marketplace'
@@ -18,7 +18,6 @@ import { ReopenTicketButton } from '@/components/tickets/ReopenTicketButton'
 import { ActivityPanel } from '@/components/tasks/ActivityPanel'
 import { formatDate, formatDateTime, ticketCode } from '@/lib/utils'
 import type { AppRole, TaskListItem, Ticket, TicketActivity } from '@/types/database'
-import { ROLE_LABELS } from '@/lib/constants'
 import { TicketOverviewCard } from '@/components/tickets/TicketOverviewCard'
 import { TicketHandlingTeam, TicketPointsOfContact, type TicketHandlingContact } from '@/components/tickets/TicketHandlingTeam'
 import type { TicketPointOfContact } from '@/types/database'
@@ -142,18 +141,8 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
   const raisedByProfile = ticket.created_by
     ? ticket.created_by === me.id ? me : lookups.people.find(person => person.id === ticket.created_by)
     : undefined
-  const raisedByIsClient = Boolean(
-    ticket.created_by
-      && (
-        ticket.created_by === ticket.client?.owner_id
-        || raisedByProfile?.role === 'client'
-      ),
-  )
   const createdByName = ticket.created_by ? names[ticket.created_by] ?? '—' : '—'
-  const raisedByName = raisedByIsClient
-    ? ticket.client?.contact_name?.trim() || raisedByProfile?.full_name?.trim() || createdByName
-    : raisedByProfile?.full_name?.trim() || createdByName
-  const raisedByAvatar = raisedByProfile?.avatar_url
+  const raisedByName = ticket.client?.contact_name?.trim() || raisedByProfile?.full_name?.trim() || createdByName
   const { data: mayManageTicket, error: manageTicketError } = manageResult
   const missingManageFunction = manageTicketError?.code === 'PGRST202' || manageTicketError?.code === '42883'
   if (manageTicketError && !missingManageFunction) throw manageTicketError
@@ -162,21 +151,14 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
     : Boolean(mayManageTicket)
   const raisedByValue = (
     <span className="inline-flex min-w-0 items-center justify-end gap-2">
-      {!raisedByIsClient && <Avatar name={raisedByName} src={raisedByAvatar} role={raisedByProfile?.role} size="xs" />}
       <span className="min-w-0 text-right">
         <span className="block whitespace-normal break-words font-semibold leading-5">{raisedByName}</span>
-        {raisedByIsClient
-          ? <span className="block text-[11px] leading-4 text-slate-500">Client</span>
-          : raisedByProfile?.role && <span className="block text-[11px] leading-4 text-slate-500">{ROLE_LABELS[raisedByProfile.role]}</span>}
+        <span className="block text-[11px] leading-4 text-slate-500">Client</span>
       </span>
     </span>
   )
   const assignees = assigneeOptionsFor(me, lookups)
-  const canDelete = (
-    ((me.role === 'super_admin' || me.role === 'manager') || (raisedByIsClient && canManageTicket))
-    && tasksFromTicket.length === 0
-    && (!raisedByIsClient || ticket.status === 'closed')
-  )
+  const canDelete = canManageTicket && tasksFromTicket.length === 0 && ticket.status === 'closed'
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -250,7 +232,7 @@ export default async function StaffTicketDetailPage(props: { params: Promise<{ i
               ].map(([k, v]) => (
                 <div key={k as string} className="flex justify-between gap-3 px-5 py-2"><dt className="shrink-0 text-slate-500">{k}</dt><dd className="min-w-0 text-right text-slate-800">{v}</dd></div>
               ))}
-              {ticket.status !== 'closed' && (['super_admin', 'manager'].includes(me.role) || (raisedByIsClient && canManageTicket)) && (
+              {ticket.status !== 'closed' && canManageTicket && (
                 <div className="flex items-center justify-between gap-3 px-5 py-2">
                   <dt className="text-slate-500">Action</dt>
                   <dd className="text-right">

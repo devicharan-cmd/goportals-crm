@@ -10,6 +10,7 @@ import { DebouncedSearchInput } from '@/components/shared/DebouncedSearchInput'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { Alert, Avatar, CompanyAvatar, EmptyState } from '@/components/ui/primitives'
 import { Card } from '@/components/ui/primitives'
+import { AccountStatusBadge } from '@/components/ui/badges'
 import { ClientFormModal } from '@/components/clients/ClientFormModal'
 import { errorMessage, formatDate, ticketCode } from '@/lib/utils'
 import { formatMobilePhoneForDisplay, getMobilePhoneDisplayParts } from '@/lib/phone-display'
@@ -462,15 +463,7 @@ function ReadOnlyClientField({ label, value }: { label: string; value: string | 
 }
 
 function ClientStatusBadge({ status }: { status: string }) {
-  const statusStyles: Record<string, { badge: string; dot: string }> = {
-    active: { badge: 'border-[#d3e896] bg-[#f5fae8] text-[#5b771a]', dot: 'bg-[#8abf24]' },
-    suspended: { badge: 'border-[#f2d5a8] bg-[#fff8eb] text-[#9a5b12]', dot: 'bg-[#d97706]' },
-    pending: { badge: 'border-[#f2d5a8] bg-[#fff8eb] text-[#9a5b12]', dot: 'bg-[#d97706]' },
-    rejected: { badge: 'border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]', dot: 'bg-[#dc2626]' },
-  }
-  const statusStyle = statusStyles[status] ?? { badge: 'border-[#d6dad0] bg-[#f2f4ee] text-[#47534d]', dot: 'bg-[#66726c]' }
-
-  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${statusStyle.badge}`}><span className={`h-1.5 w-1.5 rounded-full ${statusStyle.dot}`} aria-hidden="true" />{status}</span>
+  return <AccountStatusBadge status={status} />
 }
 
 function ClientCardLocation({ client }: { client: ClientRow }) {
@@ -488,7 +481,11 @@ function ClientCardLocation({ client }: { client: ClientRow }) {
 
 export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView: boolean; initialView: 'list' | 'cards' }) {
   const { clients, imageUrlByPath, names, avatarUrls, openWorkCounts, error, searching, hasMoreClients, loadingMoreClients, loadMoreClients, query, status, pocId } = useClientSearch()
-  const [view, setView] = useState<'list' | 'cards'>(canSwitchView ? initialView : 'cards')
+  const searchParams = useSearchParams()
+  const urlView = searchParams.get('view')
+  const view: 'list' | 'cards' = !canSwitchView
+    ? 'cards'
+    : urlView === 'list' || urlView === 'cards' ? urlView : initialView
   const [starred, setStarred] = useState<string[]>([])
   const [starAnimation, setStarAnimation] = useState<ClientStarAnimation | null>(null)
   const [starToast, setStarToast] = useState<{ message: string; phase: 'enter' | 'exit' } | null>(null)
@@ -518,14 +515,12 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
     try { setStarred(JSON.parse(localStorage.getItem('gp-starred-clients') ?? '[]')) } catch { setStarred([]) }
   }, [])
   useEffect(() => {
-    if (!canSwitchView) return
+    if (!canSwitchView || urlView === 'list' || urlView === 'cards') return
     const params = new URLSearchParams(window.location.search)
-    if (params.get('view') === view) return
-    params.set('view', view)
+    params.set('view', initialView)
     window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}`)
-  }, [canSwitchView, view])
+  }, [canSwitchView, initialView, urlView])
   const changeView = (nextView: 'list' | 'cards') => {
-    setView(nextView)
     if (canSwitchView) {
       localStorage.setItem('gp-client-directory-view', nextView)
       document.cookie = `gp-client-directory-view=${nextView}; Path=/; Max-Age=31536000; SameSite=Lax`

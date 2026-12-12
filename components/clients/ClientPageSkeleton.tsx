@@ -107,10 +107,11 @@ export function ClientPageSkeleton({ initialView }: { initialView: 'list' | 'car
         </div>
       </div>
 
-      <div aria-hidden="true" className="client-loading-cards grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 8 }, (_, index) => <ClientCardSkeleton key={index} />)}
-      </div>
-      <ClientTableSkeleton />
+      {view === 'cards' ? (
+        <div aria-hidden="true" className="client-loading-cards grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 8 }, (_, index) => <ClientCardSkeleton key={index} />)}
+        </div>
+      ) : <ClientTableSkeleton />}
     </div>
   )
 }

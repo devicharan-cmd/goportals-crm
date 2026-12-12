@@ -9,9 +9,9 @@ import { createClient } from '@/lib/supabase/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Alert, Avatar, EmptyState, Field } from '@/components/ui/primitives'
-import { Badge } from '@/components/ui/badges'
+import { AccountStatusBadge, Badge } from '@/components/ui/badges'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
-import { ACCOUNT_STATUS_STYLES, ROLE_LABELS, ROLE_STYLES } from '@/lib/constants'
+import { ROLE_LABELS, ROLE_STYLES } from '@/lib/constants'
 import { rafThrottle } from '@/lib/raf-throttle'
 import { cn, errorMessage, formatRelative } from '@/lib/utils'
 import { showErrorToast, showSuccessToast } from '@/lib/ui-toast'
@@ -498,10 +498,7 @@ export function StaffProfileCard({ row, departments, canEdit, actorId }: {
     >
         <div className="pointer-events-none relative z-30 h-20 overflow-hidden rounded-t-xl bg-gradient-to-br from-sky-400 via-sky-300 to-blue-400 transition-[filter] duration-300 group-hover:brightness-105 sm:h-32 sm:rounded-t-2xl">
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-8 left-[-10%] h-24 w-[120%] rounded-[50%] bg-white" />
-          <Badge className={cn('absolute left-2 top-2 z-10 px-1.5 py-0.5 text-[10px] capitalize sm:left-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-xs', ACCOUNT_STATUS_STYLES[row.status])}>
-            <span className={cn('h-1.5 w-1.5 rounded-full', row.status === 'active' ? 'bg-[#95C12C]' : row.status === 'pending' ? 'bg-amber-500' : row.status === 'rejected' ? 'bg-red-500' : 'bg-slate-400')} />
-            {row.status}
-          </Badge>
+          <AccountStatusBadge status={row.status} className="absolute left-2 top-2 z-10 sm:left-3 sm:top-3" />
           <Avatar name={row.full_name || row.email} src={row.avatar_url} role={row.role} size="lg"
             className={cn('absolute left-1/2 top-4 z-10 h-14 w-14 -translate-x-1/2 border-[3px] border-white text-lg shadow-sm transition-transform duration-500 ease-out group-hover:scale-[1.03] sm:top-8 sm:h-20 sm:w-20 sm:border-4 sm:text-2xl', row.status !== 'active' && 'grayscale')} />
         </div>
@@ -723,9 +720,7 @@ export function StaffRowEditor({ row, departments, isMe, actorRole }: {
               <option value="suspended">Suspended</option>
             </SearchableSelect>
           ) : (
-            <span className={cn('rounded-md px-2 py-1 text-xs font-medium capitalize', ACCOUNT_STATUS_STYLES[row.status])}>
-              {row.status}
-            </span>
+            <AccountStatusBadge status={row.status} />
           )}
         </div>
       </div>

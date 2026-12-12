@@ -9,8 +9,9 @@ import {
   Check, ImagePlus, Lock, Mail, Pencil, Phone, Trash2, Upload, Loader2, ChevronDown, Search
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { ACCOUNT_STATUS_STYLES, ROLE_LABELS } from '@/lib/constants'
+import { ROLE_LABELS } from '@/lib/constants'
 import { Alert, Avatar } from '@/components/ui/primitives'
+import { AccountStatusBadge } from '@/components/ui/badges'
 import { Button } from '@/components/ui/button'
 import { cn, errorMessage, formatDate } from '@/lib/utils'
 import { Modal } from '@/components/ui/modal'
@@ -722,13 +723,7 @@ export function StaffProfileSettings({
                     {imageError && !imageDialogOpen && <p role="alert" className="field-error">{imageError}</p>}
                   </div>
                 </div>
-                <span className={cn(
-                  'inline-flex shrink-0 items-center gap-1.5 self-center rounded-full px-2.5 py-1 text-xs font-medium sm:self-start',
-                  ACCOUNT_STATUS_STYLES[employmentStatus],
-                )}>
-                  <span className={cn('h-1.5 w-1.5 rounded-full', employmentStatus === 'active' ? 'bg-[#95C12C]' : employmentStatus === 'pending' ? 'bg-amber-500' : employmentStatus === 'rejected' ? 'bg-red-500' : 'bg-slate-400')} />
-                  <span className="capitalize">{employmentStatus}</span>
-                </span>
+                <AccountStatusBadge status={employmentStatus} className="self-center sm:self-start" />
               </div>
 
               {/* Form Fields Grid */}
@@ -973,30 +968,27 @@ export function StaffProfileSettings({
                   )}
                 </div>
 
-                {!isOwnProfile && (
-                  <div>
-                    <label className="mb-1.5 flex items-center justify-between text-sm font-semibold text-slate-700">
-                      <span>Employment status</span>
-                      {!canChangeStatus || !isEditing ? (
-                        <span className="flex items-center gap-1 text-xs font-normal text-slate-400 lowercase">
-                          <Lock className="h-3 w-3" /> Managed by Super Admin
-                        </span>
-                      ) : null}
-                    </label>
-                    <SearchableSelect
-                      value={employmentStatus}
-                      disabled={!canChangeStatus || !isEditing}
-                      onChange={event => setEmploymentStatus(event.target.value as AccountStatus)}
-                      className="h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900"
-                    >
-                      {employmentStatus === 'pending' && <option value="pending">Pending</option>}
-                      {employmentStatus === 'rejected' && <option value="rejected">Rejected</option>}
-                      <option value="active">Active</option>
-                      <option value="suspended">Suspended</option>
-                    </SearchableSelect>
-                  </div>
-                )}
-                {isOwnProfile && <div className="hidden sm:block" />}
+                <div>
+                  <label className="mb-1.5 flex items-center justify-between text-sm font-semibold text-slate-700">
+                    <span>Employment status</span>
+                    {!isOwnProfile && (!canChangeStatus || !isEditing) ? (
+                      <span className="flex items-center gap-1 text-xs font-normal text-slate-400 lowercase">
+                        <Lock className="h-3 w-3" /> Managed by Super Admin
+                      </span>
+                    ) : null}
+                  </label>
+                  <SearchableSelect
+                    value={employmentStatus}
+                    disabled={!canChangeStatus || !isEditing}
+                    onChange={event => setEmploymentStatus(event.target.value as AccountStatus)}
+                    className="h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900"
+                  >
+                    {employmentStatus === 'pending' && <option value="pending">Pending</option>}
+                    {employmentStatus === 'rejected' && <option value="rejected">Rejected</option>}
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                  </SearchableSelect>
+                </div>
 
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-slate-700">Current address</label>

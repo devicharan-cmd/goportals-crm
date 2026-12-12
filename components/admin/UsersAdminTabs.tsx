@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, useTransition, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ContactRound, Mail, UsersRound } from 'lucide-react'
 import { Card, CardHeader } from '@/components/ui/primitives'
@@ -11,6 +11,43 @@ import { PendingInvites, StaffDirectory, UnlinkedClientAccounts } from '@/compon
 import { ChangePocTab } from '@/components/admin/ChangePocTab'
 
 type Tab = 'users' | 'invites' | 'change-poc'
+
+function InviteTabLoading() {
+  const placeholder = (className: string) => <span aria-hidden="true" className={`block animate-pulse rounded-md bg-slate-200/80 ${className}`} />
+
+  return (
+    <div role="status" aria-label="Loading invitations" aria-busy="true" className="content-card overflow-hidden">
+      <span className="sr-only">Loading invitations…</span>
+      <div aria-hidden="true" className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 sm:gap-4 sm:px-5 sm:py-4">
+        <div className="min-w-0 flex-1 space-y-2">
+          {placeholder('h-4 w-20')}
+          {placeholder('h-3 w-72 max-w-full')}
+        </div>
+        {placeholder('h-8 w-24 shrink-0 rounded-lg sm:h-9 sm:w-36')}
+      </div>
+      <div aria-hidden="true" className="divide-y divide-slate-100">
+        {Array.from({ length: 5 }, (_, index) => (
+          <div key={index} className="flex flex-col gap-2.5 px-3 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-5">
+            <div className="min-w-0 flex-1 space-y-2">
+              {placeholder('h-4 w-44 max-w-[75%]')}
+              {placeholder('h-3 w-60 max-w-full')}
+              <div className="flex items-center gap-1.5">
+                {placeholder('h-3 w-14')}
+                {placeholder('h-5 w-5 !rounded-full')}
+                {placeholder('h-3 w-24')}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+              {placeholder('h-6 w-20 !rounded-full')}
+              {placeholder('h-6 w-20 !rounded-full')}
+              {placeholder('h-8 w-16 rounded-lg')}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export function UsersAdminTabs({ rows, departments, invites, inviteButton, unlinkedClientAccounts = [], actorId, actorRole, initialTab = 'users', initialSelectedIds = [] }: {
   rows: StaffRow[]
@@ -26,6 +63,7 @@ export function UsersAdminTabs({ rows, departments, invites, inviteButton, unlin
   const searchParams = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()
+  const [isPending, startTransition] = useTransition()
   const [tab, setTab] = useState<Tab>(initialTab)
   const people = rows.map(({ id, full_name, email, avatar_url, role, status, reporting_to }) => ({ id, full_name, email, avatar_url, role, status, reporting_to }))
 
@@ -43,7 +81,7 @@ export function UsersAdminTabs({ rows, departments, invites, inviteButton, unlin
     if (nextTab === 'users') next.delete('tab')
     else next.set('tab', nextTab)
     const query = next.toString()
-    router.replace(query ? `${pathname}?${query}` : pathname)
+    startTransition(() => router.replace(query ? `${pathname}?${query}` : pathname))
   }
 
   const tabs: { id: Tab; label: string; Icon: typeof UsersRound }[] = [
@@ -81,15 +119,17 @@ export function UsersAdminTabs({ rows, departments, invites, inviteButton, unlin
       )}
 
       {tab === 'invites' && actorRole !== 'team_lead' && (
-        <Card className="overflow-hidden">
-          <CardHeader
-            className="items-center gap-2 px-3 py-3 sm:gap-4 sm:px-5 sm:py-4"
-            title="Invites"
-            description="Send invitations and track acceptance, role, and who sent each one."
-            action={<div className="shrink-0 whitespace-nowrap [&_button]:h-8 [&_button]:gap-1.5 [&_button]:px-2.5 [&_button]:text-xs sm:[&_button]:h-9 sm:[&_button]:gap-2 sm:[&_button]:px-4 sm:[&_button]:text-sm">{inviteButton}</div>}
-          />
-          <PendingInvites invites={invites} canReject={actorRole === 'super_admin'} />
-        </Card>
+        isPending ? <InviteTabLoading /> : (
+          <Card className="overflow-hidden">
+            <CardHeader
+              className="items-center gap-2 px-3 py-3 sm:gap-4 sm:px-5 sm:py-4"
+              title="Invites"
+              description="Send invitations and track acceptance, role, and who sent each one."
+              action={<div className="shrink-0 whitespace-nowrap [&_button]:h-8 [&_button]:gap-1.5 [&_button]:px-2.5 [&_button]:text-xs sm:[&_button]:h-9 sm:[&_button]:gap-2 sm:[&_button]:px-4 sm:[&_button]:text-sm">{inviteButton}</div>}
+            />
+            <PendingInvites invites={invites} canReject={actorRole === 'super_admin'} />
+          </Card>
+        )
       )}
 
       {tab === 'change-poc' && actorRole === 'super_admin' && (

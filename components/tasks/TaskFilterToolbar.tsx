@@ -347,7 +347,7 @@ export function TaskFilterToolbar({
           <DebouncedSearchInput
             placeholder="Search title or GP-1024…"
             className="w-full"
-            inputClassName="w-full !text-xs max-sm:h-8 max-sm:pl-7 max-sm:pr-1.5 max-sm:!text-[10px]"
+            inputClassName="w-full !text-[13px] !leading-[19.5px] max-sm:h-8 max-sm:pl-7 max-sm:pr-1.5 max-sm:!text-[10px]"
             ariaLabel="Search tasks"
             value={searchInput}
             onValueChange={onSearchInput}

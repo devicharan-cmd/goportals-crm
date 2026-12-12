@@ -987,7 +987,7 @@ export function TaskForm(p: TaskFormProps) {
               <ChevronDown aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 text-slate-500" />
             </button>
             {assigneeOpen && (
-              <div className="absolute bottom-full z-30 mb-1 w-full rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+              <div className="absolute top-full z-30 mt-1 w-full rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
                 <p className="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Assigned to</p>
                 <div className="relative mb-1.5 px-1">
                   <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

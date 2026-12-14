@@ -243,6 +243,39 @@ export function TaskBoard({
     && (!editableTaskActorId || task.assignee_id === editableTaskActorId)
   useEffect(() => setTasks(initial), [initial])
   useEffect(() => {
+    const tasksMissingStatusTime = tasks.filter(task => !task.status_entered_at)
+    if (tasksMissingStatusTime.length === 0) return
+
+    let active = true
+    const taskStatuses = new Map(tasksMissingStatusTime.map(task => [task.id, task.status]))
+    void createClient()
+      .from('task_activity')
+      .select('task_id, new_value, created_at')
+      .in('task_id', tasksMissingStatusTime.map(task => task.id))
+      .eq('action', 'status_changed')
+      .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (!active || error || !data) return
+
+        const latestStatusTimes = new Map<string, string>()
+        for (const activity of data) {
+          if (taskStatuses.get(activity.task_id) === activity.new_value && !latestStatusTimes.has(activity.task_id)) {
+            latestStatusTimes.set(activity.task_id, activity.created_at)
+          }
+        }
+
+        setTasks(current => current.map(task => {
+          if (task.status_entered_at || taskStatuses.get(task.id) !== task.status) return task
+          return {
+            ...task,
+            status_entered_at: latestStatusTimes.get(task.id) ?? task.created_at,
+          }
+        }))
+      })
+
+    return () => { active = false }
+  }, [tasks])
+  useEffect(() => {
     if (statusCounts) setColumnCounts(statusCounts)
   }, [statusCounts])
 

@@ -1,11 +1,20 @@
 import type { MetadataRoute } from 'next'
 
-/** This is a private staff CRM and client portal, not a public search site. */
+/** Let Google discover the favicon without opening private CRM routes to crawlers. */
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: {
-      userAgent: '*',
-      disallow: '/',
-    },
+    rules: [
+      {
+        userAgent: 'Googlebot',
+        allow: ['/$', '/login', '/favicon.ico', '/icon.png'],
+        disallow: '/',
+      },
+      {
+        userAgent: 'Googlebot-Image',
+        allow: ['/favicon.ico', '/icon.png'],
+        disallow: '/',
+      },
+      { userAgent: '*', disallow: '/' },
+    ],
   }
 }

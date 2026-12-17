@@ -1094,18 +1094,19 @@ export function StaffProfileSettings({
                       <button
                         key={dept.id}
                         type="button"
+                        aria-pressed={isSelected}
                         disabled={!isSuperAdmin || !isEditing}
                         onClick={() => toggleDepartment(dept.id)}
                         className={cn(
-                          'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition',
+                          'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition',
                           isSelected
-                            ? 'bg-[#045E80] text-white shadow-sm ring-1 ring-[#034C68]'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80',
+                            ? 'border-[#034C68] bg-[#045E80] text-white shadow-sm'
+                            : 'border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200/80',
                           (!isSuperAdmin || !isEditing) && !isSelected && 'opacity-40 cursor-not-allowed',
                           (!isSuperAdmin || !isEditing) && isSelected && 'cursor-default'
                         )}
                       >
-                        {isSelected && <Check className="h-3.5 w-3.5" />}
+                        <Check aria-hidden="true" className={cn('h-3.5 w-3.5', !isSelected && 'invisible')} />
                         {dept.name}
                       </button>
                     )

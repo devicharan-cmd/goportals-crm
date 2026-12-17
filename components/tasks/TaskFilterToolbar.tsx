@@ -12,6 +12,7 @@ import { CompanyAvatar } from '@/components/ui/primitives'
 import { ROLE_LABELS, TASK_STATUS_OPTIONS } from '@/lib/constants'
 import { rafThrottle } from '@/lib/raf-throttle'
 import { cn } from '@/lib/utils'
+import { useSlidingTabPill } from '@/lib/use-sliding-tab-pill'
 import type { AppRole } from '@/types/database'
 
 type Option = { value: string; label: string; avatarUrl?: string | null; role?: AppRole }
@@ -87,6 +88,7 @@ export function TaskFilterToolbar({
   const toolbarRef = useRef<HTMLDivElement | null>(null)
   const scopeTabsRef = useRef<HTMLDivElement | null>(null)
   const [scopePill, setScopePill] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
+  const { containerRef: viewTabsRef, pill: viewPill } = useSlidingTabPill(view)
 
   const closeCalendar = useCallback(() => {
     if (!calendarOpen) return
@@ -310,7 +312,7 @@ export function TaskFilterToolbar({
                   : '!bg-white font-medium text-slate-800 hover:!bg-slate-50'
                   : scope === option.value
                     ? cn('font-semibold text-white', !scopePill && 'bg-[#034C68]')
-                    : 'bg-white font-medium text-slate-800',
+                    : 'bg-transparent font-medium text-slate-800',
               )}
             >
               <option.icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0 max-sm:h-3 max-sm:w-3', scope === option.value ? 'text-white' : 'text-slate-800')} />
@@ -326,7 +328,8 @@ export function TaskFilterToolbar({
             </button>
           ))}
         </div>}
-        <div className={toggle}>
+        <div ref={viewTabsRef} className={cn(toggle, 'relative')}>
+          {viewPill && <span aria-hidden="true" className="sliding-tab-pill sliding-tab-pill-light" style={{ transform: `translate(${viewPill.x}px, ${viewPill.y}px)`, width: viewPill.width, height: viewPill.height }} />}
           {([
             { value: 'board', icon: KanbanSquare, label: 'Kanban' },
             { value: 'list', icon: List, label: 'List' },
@@ -334,15 +337,16 @@ export function TaskFilterToolbar({
             <button
               key={option.value}
               type="button"
+              data-pill-value={option.value}
               onPointerEnter={() => onViewPrefetch?.(option.value)}
               onFocus={() => onViewPrefetch?.(option.value)}
               onClick={() => onViewChange(option.value)}
               aria-label={`${option.label} view`}
               title={`${option.label} view`}
               className={cn(
-                'flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px]',
+                'relative z-[1] flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px]',
                 view === option.value
-                  ? 'bg-[#fdfdfa] text-[#15201c] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]'
+                  ? cn('text-[#15201c]', !viewPill && 'bg-[#fdfdfa] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]')
                   : 'bg-transparent text-[#66726c]',
               )}
             >

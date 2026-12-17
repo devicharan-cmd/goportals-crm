@@ -15,6 +15,7 @@ import { ClientFormModal } from '@/components/clients/ClientFormModal'
 import { errorMessage, formatDate, ticketCode } from '@/lib/utils'
 import { formatMobilePhoneForDisplay, getMobilePhoneDisplayParts } from '@/lib/phone-display'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
+import { useSlidingTabPill } from '@/lib/use-sliding-tab-pill'
 import type { ClientDirectoryPocOption, ClientDirectoryRow } from '@/lib/queries'
 
 type ClientRow = ClientDirectoryRow
@@ -485,9 +486,12 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   const { clients, imageUrlByPath, names, avatarUrls, openWorkCounts, error, searching, hasMoreClients, loadingMoreClients, loadMoreClients, query, status, pocId } = useClientSearch()
   const searchParams = useSearchParams()
   const urlView = searchParams.get('view')
-  const view: 'list' | 'cards' = !canSwitchView
-    ? 'cards'
-    : urlView === 'list' || urlView === 'cards' ? urlView : initialView
+  const [selectedView, setSelectedView] = useState<'list' | 'cards'>(urlView === 'list' || urlView === 'cards' ? urlView : initialView)
+  const view: 'list' | 'cards' = canSwitchView ? selectedView : 'cards'
+  const { containerRef: viewTabsRef, pill: viewPill } = useSlidingTabPill(view)
+  useEffect(() => {
+    setSelectedView(urlView === 'list' || urlView === 'cards' ? urlView : initialView)
+  }, [urlView, initialView])
   const [starred, setStarred] = useState<string[]>([])
   const [starAnimation, setStarAnimation] = useState<ClientStarAnimation | null>(null)
   const [starToast, setStarToast] = useState<{ message: string; phase: 'enter' | 'exit' } | null>(null)
@@ -528,6 +532,7 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   }, [canSwitchView, initialView, urlView])
   const changeView = (nextView: 'list' | 'cards') => {
     if (canSwitchView) {
+      setSelectedView(nextView)
       localStorage.setItem('gp-client-directory-view', nextView)
       document.cookie = `gp-client-directory-view=${nextView}; Path=/; Max-Age=31536000; SameSite=Lax`
       const params = new URLSearchParams(window.location.search)
@@ -651,9 +656,10 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--crm-border)] bg-[var(--crm-sidebar-bg)] p-3">
         <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
           <ClientSearchField />
-          <div className="client-view-toggle inline-flex h-9 shrink-0 items-center gap-0.5 rounded-[12px] border border-[#e5e8e0] bg-[var(--crm-panel)] p-[3px]" role="group" aria-label="Client view">
-            {canSwitchView && <button type="button" onClick={() => changeView('list')} aria-pressed={view === 'list'} aria-label="Table view" title="Table view" className={`flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] ${view === 'list' ? 'bg-[#fdfdfa] text-[#15201c] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]' : 'bg-transparent text-[#66726c]'}`}><List size={16} /><span>Table</span></button>}
-            <button type="button" onClick={() => changeView('cards')} aria-pressed={view === 'cards'} aria-label="Cards view" title="Cards view" className={`flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] ${view === 'cards' ? 'bg-[#fdfdfa] text-[#15201c] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]' : 'bg-transparent text-[#66726c]'}`}><LayoutGrid size={16} /><span>Cards</span></button>
+          <div ref={viewTabsRef} className="client-view-toggle relative inline-flex h-9 shrink-0 items-center gap-0.5 rounded-[12px] border border-[#e5e8e0] bg-[var(--crm-panel)] p-[3px]" role="group" aria-label="Client view">
+            {viewPill && <span aria-hidden="true" className="sliding-tab-pill sliding-tab-pill-light" style={{ transform: `translate(${viewPill.x}px, ${viewPill.y}px)`, width: viewPill.width, height: viewPill.height }} />}
+            {canSwitchView && <button type="button" data-pill-value="list" onClick={() => changeView('list')} aria-pressed={view === 'list'} aria-label="Table view" title="Table view" className={`relative z-[1] flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] ${view === 'list' ? `text-[#15201c] ${viewPill ? '' : 'bg-[#fdfdfa] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]'}` : 'bg-transparent text-[#66726c]'}`}><List size={16} /><span>Table</span></button>}
+            <button type="button" data-pill-value="cards" onClick={() => changeView('cards')} aria-pressed={view === 'cards'} aria-label="Cards view" title="Cards view" className={`relative z-[1] flex h-7 w-auto items-center justify-center gap-[7px] rounded-[9px] border border-transparent px-3 text-[13px] leading-[19.5px] ${view === 'cards' ? `text-[#15201c] ${viewPill ? '' : 'bg-[#fdfdfa] shadow-[0_1px_2px_#15201c1a,0_0_0_1px_#d6dad0]'}` : 'bg-transparent text-[#66726c]'}`}><LayoutGrid size={16} /><span>Cards</span></button>
           </div>
         </div>
         <div className="ml-auto flex items-center gap-2" role="group" aria-label="Client filters">

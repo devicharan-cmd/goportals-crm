@@ -107,6 +107,19 @@ const CLIENT_NAV: NavGroup[] = [
 
 const COLLAPSE_KEY = 'gp.sidebar.collapsed'
 
+// Spring's shared card entrance uses 60 ms between cards. Reports and
+// Settings specify their own stagger in the reference.
+const STAFF_PAGE_STAGGERS: Record<string, number | undefined> = {
+  '/urgent': 60,
+  '/team': 60,
+  '/reports': 80,
+  '/settings': 70,
+  '/admin/approvals': 60,
+  '/admin/users': 60,
+  '/admin/settings': 60,
+  '/admin/agreement': 60,
+}
+
 export type ShellUser = { id?: string; name: string; email: string; role: AppRole; jobTitle: string | null; avatarUrl?: string | null }
 export type ShellCounts = { notifications: number; urgent?: number; approvals?: number }
 
@@ -916,8 +929,8 @@ export function AppShell({
               <Suspense fallback={<span role="status" className="sr-only">Loading page…</span>}>
                 <SidebarRouteLoading destination={navigation.to} isClient={isClient} />
               </Suspense>
-            ) : !isClient && !['/dashboard', '/tickets', '/tasks', '/clients'].includes(pathname) ? (
-              <ReferencePageMotion key={pathname} stagger={pathname === '/reports' ? 80 : 70}>
+            ) : !isClient && STAFF_PAGE_STAGGERS[pathname] !== undefined ? (
+              <ReferencePageMotion key={pathname} stagger={STAFF_PAGE_STAGGERS[pathname]}>
                 {children}
               </ReferencePageMotion>
             ) : children}

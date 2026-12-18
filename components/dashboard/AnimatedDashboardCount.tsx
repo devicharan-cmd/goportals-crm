@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 const visitedCounts = new Set<string>()
 
 /** Animate the initial dashboard counters with Spring's power3.out timing. */
-export function AnimatedDashboardCount({ name, value, index }: { name: string; value: number; index: number }) {
+export function AnimatedDashboardCount({ name, value }: { name: string; value: number }) {
   const [display, setDisplay] = useState(value)
   const current = useRef(value)
   const firstVisit = useRef<boolean | null>(null)
@@ -25,10 +25,9 @@ export function AnimatedDashboardCount({ name, value, index }: { name: string; v
     }
 
     const from = changed ? current.current : 0
-    const delay = changed ? 0 : 150 + index * 80
     current.current = from
     setDisplay(from)
-    const start = performance.now() + delay
+    const start = performance.now()
     let frame = 0
     const tick = (now: number) => {
       const progress = Math.max(0, Math.min(1, (now - start) / 1400))
@@ -39,7 +38,7 @@ export function AnimatedDashboardCount({ name, value, index }: { name: string; v
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [name, value, index])
+  }, [name, value])
 
   return <><span aria-hidden="true">{display}</span><span className="sr-only">{value}</span></>
 }

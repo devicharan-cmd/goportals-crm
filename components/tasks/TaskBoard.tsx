@@ -96,7 +96,7 @@ function Card({ task, names, overlay, linked, dragCursor, assignOptions, hrefBas
   )
 }
 
-function DraggableCard({ task, names, assignOptions, hrefBase, scope, disabled }: CardProps & { disabled: boolean }) {
+function DraggableCard({ task, names, assignOptions, hrefBase, scope, disabled, entranceDelay }: CardProps & { disabled: boolean; entranceDelay?: number }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, disabled })
   const suppressClickRef = useRef(false)
 
@@ -124,6 +124,7 @@ function DraggableCard({ task, names, assignOptions, hrefBase, scope, disabled }
         suppressClickRef.current = false
       }}
       data-task-card-id={task.id}
+      style={entranceDelay === undefined ? undefined : { animationDelay: `${entranceDelay}ms` }}
       className={cn('task-board-card', !disabled && 'touch-none cursor-grab active:cursor-grabbing', isDragging && 'task-board-card-source-hidden')}
     >
       <Card task={task} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} linked dragCursor={!disabled} />
@@ -164,7 +165,7 @@ function ColumnHeader({ status, label, totalCount }: { status: TaskStatus; label
   )
 }
 
-function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop, canEditTask, activeTaskId, dropPreview }: {
+function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop, canEditTask, activeTaskId, dropPreview, columnIndex }: {
   status: TaskStatus
   tasks: TaskSummary[]
   names: Record<string, string>
@@ -175,6 +176,7 @@ function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop,
   canEditTask: (task: TaskSummary) => boolean
   activeTaskId: string | null
   dropPreview: TaskDropPreview | null
+  columnIndex: number
 }) {
   const { setNodeRef } = useDroppable({ id: status, disabled: !canDrop })
   const visibleTasks = tasks.filter(task => task.id !== activeTaskId)
@@ -182,7 +184,7 @@ function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop,
     ? Math.min(dropPreview.index, visibleTasks.length)
     : -1
   return (
-    <div className="task-board-column flex min-w-0 flex-1 flex-col px-[11px] pb-2.5 max-sm:px-[9px] max-sm:pb-2 sm:max-lg:px-[9px] sm:max-lg:pb-2">
+    <div style={{ animationDelay: `${columnIndex * 80}ms` }} className="task-board-column task-board-column-enter flex min-w-0 flex-1 flex-col px-[11px] pb-2.5 max-sm:px-[9px] max-sm:pb-2 sm:max-lg:px-[9px] sm:max-lg:pb-2">
       <div ref={setNodeRef}
            data-task-status={status}
            className="box-border flex w-full flex-1 flex-col gap-2 pt-2 max-sm:gap-1.5 max-sm:pt-1.5">
@@ -192,7 +194,7 @@ function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop,
             <Fragment key={`task-board-slot-${status}-${index}`}>
               {index === previewIndex && dropPreview && <TaskDropPlaceholder height={dropPreview.height} />}
               {index < visibleTasks.length && (
-                <DraggableCard key={visibleTasks[index].id} task={visibleTasks[index]} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(visibleTasks[index])} />
+                <DraggableCard key={visibleTasks[index].id} task={visibleTasks[index]} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(visibleTasks[index])} entranceDelay={200 + columnIndex * 80 + index * 70} />
               )}
             </Fragment>
           ))}
@@ -505,8 +507,8 @@ export function TaskBoard({
         <div ref={stickyHeaderRef} className="sticky z-40" style={{ top: 'var(--task-board-sticky-top, 0px)' }}>
           <div className="overflow-hidden bg-[var(--crm-app-bg)]">
             <div ref={stickyHeaderTrackRef} className="grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 will-change-transform max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 2xl:auto-cols-[minmax(240px,1fr)]">
-              {TASK_STATUS_OPTIONS.map(status => (
-                <div key={status.value} className="task-board-column min-w-0 overflow-hidden rounded-t-xl border border-b-0 border-slate-200 bg-white px-2.5 pt-2.5 max-sm:rounded-t-lg max-sm:px-2 max-sm:pt-2 sm:max-lg:px-2 sm:max-lg:pt-2">
+              {TASK_STATUS_OPTIONS.map((status, index) => (
+                <div key={status.value} style={{ animationDelay: `${index * 80}ms` }} className="task-board-column task-board-column-enter min-w-0 overflow-hidden rounded-t-xl border border-b-0 border-slate-200 bg-white px-2.5 pt-2.5 max-sm:rounded-t-lg max-sm:px-2 max-sm:pt-2 sm:max-lg:px-2 sm:max-lg:pt-2">
                   <ColumnHeader status={status.value} label={status.label} totalCount={columnCounts[status.value]} />
                 </div>
               ))}
@@ -532,9 +534,10 @@ export function TaskBoard({
             ...(tasks.length === 0 ? { height: 'var(--task-board-body-height, 200px)' } : {}),
           }}
         >
-          {TASK_STATUS_OPTIONS.map(status => (
+          {TASK_STATUS_OPTIONS.map((status, index) => (
             <Column
               key={status.value}
+              columnIndex={index}
               status={status.value}
               names={names}
               assignOptions={assignOptions}

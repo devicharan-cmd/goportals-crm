@@ -346,7 +346,7 @@ export function ClientSearchResults({ clients, starred, onToggleStar, starAnimat
               </tr>
             </thead>
             <tbody>
-              {clients.map(client => {
+              {clients.map((client, index) => {
                 const team = Array.from(new Map(client.client_handling_team.map(member => [member.profile_id, member])).values())
                 const isStarred = starred.includes(client.id)
                 const location = [client.city, client.state, client.country]
@@ -356,7 +356,7 @@ export function ClientSearchResults({ clients, starred, onToggleStar, starAnimat
                 const primaryPoc = client.client_pocs?.[0]
                 const phoneParts = getMobilePhoneDisplayParts(client.contact_phone)
                 return (
-                  <tr key={client.id} onClick={() => router.push(`/clients/${client.id}?view=list`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
+                  <tr key={client.id} style={{ animationDelay: `calc(200ms + ${index * 35}ms)` }} onClick={() => router.push(`/clients/${client.id}?view=list`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
                     <td className="max-w-0 px-3.5 py-[9px]">
                       <Link href={`/clients/${client.id}?view=list`} onClick={event => event.stopPropagation()} className="flex min-w-0 items-center gap-2.5 font-semibold text-[#15201c] hover:text-[#034c68]">
                         <CompanyAvatar name={client.company_name} src={client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null} size="sm" className="!h-[26px] !w-[26px] !shrink-0 !rounded-[8px] !text-[13px] !bg-[#d8edc3] !text-[#1f5630]" />
@@ -676,10 +676,10 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
         {searching && <span role="status" className="sr-only">Searching clients</span>}
         {visible.length === 0 ? <Card className="flex min-h-[240px] flex-1 items-center justify-center"><EmptyState icon={<Building2 className="h-6 w-6" />} title="No clients found" description={starredOnly ? 'Star a client to see them here.' : 'Clients added to the portal will appear here.'} /></Card> :
           <div className="client-cards-entrance grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {visiblePage.map(client => {
+            {visiblePage.map((client, index) => {
               const image = client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null
               const isStarred = starred.includes(client.id)
-              return <article key={client.id} onClick={canSwitchView ? () => setSelectedId(client.id) : undefined} className={`client-directory-card relative grid min-w-0 content-start gap-3.5 rounded-2xl border border-[#e5e8e0] bg-[#fdfdfa] p-[18px] text-[#15201c] shadow-[0_1px_2px_#15201c0d] transition-[border-color,box-shadow] duration-200 hover:border-[#d6dad0] hover:shadow-[0_2px_6px_#15201c12] ${canSwitchView ? 'cursor-pointer' : ''}`}>
+              return <article key={client.id} style={{ animationDelay: `calc(150ms + ${index * 35}ms)` }} onClick={canSwitchView ? () => setSelectedId(client.id) : undefined} className={`client-directory-card relative grid min-w-0 content-start gap-3.5 rounded-2xl border border-[#e5e8e0] bg-[#fdfdfa] p-[18px] text-[#15201c] shadow-[0_1px_2px_#15201c0d] transition-[border-color,box-shadow] duration-200 hover:border-[#d6dad0] hover:shadow-[0_2px_6px_#15201c12] ${canSwitchView ? 'cursor-pointer' : ''}`}>
                 <div className="flex h-14 items-start justify-between">
                   <CompanyAvatar name={client.company_name} src={image} size="md" className="!h-14 !w-14 !rounded-[15px] !text-xl !bg-[#d8edc3] !text-[#1f5630]" />
                   <button type="button" aria-label={isStarred ? `Unstar ${client.company_name}` : `Star ${client.company_name}`} aria-pressed={isStarred} onClick={event => { event.stopPropagation(); toggleStar(client.id) }} className="relative grid h-[34px] w-[34px] cursor-pointer place-items-center rounded-[10px] text-[#66726c] transition-colors duration-200 hover:bg-[#f2f4ee] hover:text-[#15201c]">

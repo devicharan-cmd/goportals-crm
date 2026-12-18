@@ -274,13 +274,13 @@ export default async function DashboardPage() {
       </div>
 
       <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="My open tasks" value={<AnimatedDashboardCount name="open" value={myOpenCount} index={0} />} icon={<CheckSquare className="h-5 w-5" />} href="/tasks" prefetch={false} />
-        <StatCard label="Due today" value={<AnimatedDashboardCount name="due" value={dueTodayCount} index={1} />} icon={<AlarmClock className="h-5 w-5" />} tone={dueTodayCount ? 'amber' : 'lime'} href="/tasks" prefetch={false} />
-        <StatCard label="Urgent waiting" value={<AnimatedDashboardCount name="urgent" value={urgentCount} index={2} />} icon={<Flag className="h-5 w-5" />} tone={urgentCount ? 'red' : 'lime'} href="/urgent" prefetch={false} />
+        <StatCard label="My open tasks" value={<AnimatedDashboardCount name="open" value={myOpenCount} />} icon={<CheckSquare className="h-5 w-5" />} href="/tasks" prefetch={false} />
+        <StatCard label="Due today" value={<AnimatedDashboardCount name="due" value={dueTodayCount} />} icon={<AlarmClock className="h-5 w-5" />} tone={dueTodayCount ? 'amber' : 'lime'} href="/tasks" prefetch={false} />
+        <StatCard label="Urgent waiting" value={<AnimatedDashboardCount name="urgent" value={urgentCount} />} icon={<Flag className="h-5 w-5" />} tone={urgentCount ? 'red' : 'lime'} href="/urgent" prefetch={false} />
         {isSuperAdmin
-          ? <StatCard label="Clients awaiting approval" value={<AnimatedDashboardCount name="approvals" value={Number(dashboardCounts?.pending_client_count ?? 0)} index={3} />} icon={<ShieldCheck className="h-5 w-5" />} tone={dashboardCounts?.pending_client_count ? 'amber' : 'lime'} href="/admin/approvals" prefetch={false} />
+          ? <StatCard label="Clients awaiting approval" value={<AnimatedDashboardCount name="approvals" value={Number(dashboardCounts?.pending_client_count ?? 0)} />} icon={<ShieldCheck className="h-5 w-5" />} tone={dashboardCounts?.pending_client_count ? 'amber' : 'lime'} href="/admin/approvals" prefetch={false} />
           : canSeeTickets
-            ? <StatCard label="New client tickets" value={<AnimatedDashboardCount name="tickets" value={requestCount} index={3} />} icon={<Inbox className="h-5 w-5" />} tone="brand" href="/tickets" prefetch={false} />
+            ? <StatCard label="New client tickets" value={<AnimatedDashboardCount name="tickets" value={requestCount} />} icon={<Inbox className="h-5 w-5" />} tone="brand" href="/tickets" prefetch={false} />
             : null}
       </div>
 

@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
 /** Apply the shared entrance to cards on pages without their own entrance. */
-export function ReferencePageMotion({ children, stagger = 70 }: { children: ReactNode; stagger?: number }) {
+export function ReferencePageMotion({ children, stagger = 60 }: { children: ReactNode; stagger?: number }) {
   const root = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -18,7 +18,7 @@ export function ReferencePageMotion({ children, stagger = 70 }: { children: Reac
         .filter(card => !seen.has(card))
       cards.forEach((card, index) => {
         seen.add(card)
-        card.style.setProperty('--spring-card-delay', `${Math.min(index, 8) * stagger}ms`)
+        card.style.setProperty('--spring-card-delay', `${index * stagger}ms`)
         card.setAttribute('data-spring-card', '')
       })
     }

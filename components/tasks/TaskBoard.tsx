@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, CalendarClock, Globe2, LockKeyhole, X } from 'lucide-react'
+import { AlertTriangle, CalendarClock, Check, Globe2, LockKeyhole, X } from 'lucide-react'
 import {
   DndContext, DragOverlay, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragMoveEvent, type DragStartEvent,
@@ -229,7 +229,10 @@ export function TaskBoard({
   )
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dropPreview, setDropPreview] = useState<TaskDropPreview | null>(null)
+  const [statusToast, setStatusToast] = useState<{ taskId: string; title: string; from: TaskStatus; to: TaskStatus; phase: 'enter' | 'exit'; busy: boolean } | null>(null)
   const dragPointerOffsetYRef = useRef(0)
+  const statusToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const statusToastExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [error, setError] = useState('')
   const boardRootRef = useRef<HTMLDivElement | null>(null)
   const boardScrollRef = useRef<HTMLDivElement | null>(null)
@@ -241,6 +244,10 @@ export function TaskBoard({
   const canEditTask = (task: TaskSummary) =>
     !readOnly
     && (!editableTaskActorId || task.assignee_id === editableTaskActorId)
+  useEffect(() => () => {
+    if (statusToastTimerRef.current) clearTimeout(statusToastTimerRef.current)
+    if (statusToastExitTimerRef.current) clearTimeout(statusToastExitTimerRef.current)
+  }, [])
   useEffect(() => setTasks(initial), [initial])
   useEffect(() => {
     const tasksMissingStatusTime = tasks.filter(task => !task.status_entered_at)
@@ -370,8 +377,13 @@ export function TaskBoard({
       ? willBeCountedInMyTasks ? 1 : -1
       : 0
     onMyTasksCountChange?.(myTaskCountDelta)
-    const { error } = await createClient().from('tasks').update({ status: to }).eq('id', id)
-    if (error) {
+    const { data: updatedTask, error } = await createClient()
+      .from('tasks')
+      .update({ status: to })
+      .eq('id', id)
+      .select('id')
+      .maybeSingle()
+    if (error || !updatedTask) {
       setTasks(prev)
       setColumnCounts(counts => ({
         ...counts,
@@ -379,14 +391,49 @@ export function TaskBoard({
         [to]: Math.max(0, counts[to] - 1),
       }))
       onMyTasksCountChange?.(-myTaskCountDelta)
-      setError(errorMessage(error).replace(
+      setError((error ? errorMessage(error) : 'The task status was not updated. Refresh and try again.').replace(
         'Move the task to In review before Client review',
         'Move the task to Company review before Client review',
       ))
     } else {
       setError('')
+      if (statusToastTimerRef.current) clearTimeout(statusToastTimerRef.current)
+      if (statusToastExitTimerRef.current) clearTimeout(statusToastExitTimerRef.current)
+      setStatusToast({ taskId: task.id, title: task.title, from: previousStatus, to, phase: 'enter', busy: false })
+      statusToastTimerRef.current = setTimeout(() => {
+        setStatusToast(current => current ? { ...current, phase: 'exit' } : null)
+        statusToastExitTimerRef.current = setTimeout(() => setStatusToast(null), 300)
+      }, 3000)
       router.refresh()
     }
+  }
+
+  async function undoStatusChange() {
+    const change = statusToast
+    if (!change || change.busy) return
+    setStatusToast(current => current ? { ...current, busy: true } : null)
+    const { data: restoredTask, error: undoError } = await createClient()
+      .from('tasks')
+      .update({ status: change.from })
+      .eq('id', change.taskId)
+      .select('id')
+      .maybeSingle()
+    if (undoError || !restoredTask) {
+      setStatusToast(current => current ? { ...current, busy: false } : null)
+      setError(undoError ? errorMessage(undoError) : 'The task status could not be restored. Refresh and try again.')
+      return
+    }
+    const movedTask = tasks.find(item => item.id === change.taskId)
+    if (movedTask) {
+      setTasks(current => current.map(item => item.id === change.taskId ? { ...item, status: change.from, status_entered_at: movedTask.status_entered_at } : item))
+      setColumnCounts(current => ({ ...current, [change.to]: Math.max(0, current[change.to] - 1), [change.from]: current[change.from] + 1 }))
+      const wasCounted = !TASK_TERMINAL_STATUSES.includes(change.to)
+      const becomesCounted = !TASK_TERMINAL_STATUSES.includes(change.from)
+      if (scope === 'mine' && wasCounted !== becomesCounted) onMyTasksCountChange?.(becomesCounted ? 1 : -1)
+    }
+    setStatusToast(null)
+    setError('')
+    router.refresh()
   }
 
   const active = tasks.find(t => t.id === activeId)
@@ -505,6 +552,15 @@ export function TaskBoard({
           {active && <Card task={active} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} overlay />}
         </DragOverlay>
       </DndContext>
+      {statusToast && (
+        <div key={`${statusToast.taskId}-${statusToast.to}`} role="status" aria-live="polite" aria-atomic="true" className={`task-status-toast task-status-toast--${statusToast.phase}`}>
+          <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[#95C12C]" strokeWidth={2.75} />
+          <span className="min-w-0 truncate">{statusToast.title} → {TASK_STATUS_LABELS[statusToast.to]}</span>
+          <button type="button" disabled={statusToast.busy} onClick={() => void undoStatusChange()} className="task-status-toast-undo" aria-label={`Undo move to ${TASK_STATUS_LABELS[statusToast.to]}`}>
+            {statusToast.busy ? 'Undoing…' : 'Undo'}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

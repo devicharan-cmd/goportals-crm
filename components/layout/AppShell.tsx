@@ -668,29 +668,32 @@ export function AppShell({
       title={collapsed ? 'Show sidebar (Ctrl+B)' : 'Hide sidebar (Ctrl+B)'}
       aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}
       aria-expanded={!collapsed}
-      className="app-sidebar-toggle absolute -right-3 top-5 z-40 flex h-6 w-6 items-center justify-center rounded-full [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)]"
+      className="app-sidebar-toggle sidebar-intro-top absolute -right-3 top-5 z-40 flex h-6 w-6 items-center justify-center rounded-full [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)]"
+      style={{ animationDelay: '50ms' }}
     >
       {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
     </button>
   )
 
-  const renderSidebar = (compact: boolean, desktop: boolean) => (
+  const renderSidebar = (compact: boolean, desktop: boolean) => {
+    let sidebarIntroIndex = 0
+    return (
     <div className="sidebar-content-clip flex h-full flex-col">
       {compact ? (
-        <div className="flex h-16 items-center justify-center px-2">
+        <div className="sidebar-intro-top flex h-16 items-center justify-center px-2">
           <Link href={isClient ? '/portal' : '/dashboard'} prefetch={false} title="GoPortals">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#045E80] font-sans text-sm font-extrabold text-white">G<span className="text-[#A5CD3F]">P</span></span>
           </Link>
         </div>
       ) : (
-        <div className="flex h-16 items-center justify-between gap-2 pl-5 pr-3">
+        <div className="sidebar-intro-top flex h-16 items-center justify-between gap-2 pl-5 pr-3">
           <Link href={isClient ? '/portal' : '/dashboard'} prefetch={false} title="GoPortals"><Logo priority /></Link>
           {!desktop && <button className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-[var(--crm-panel)]" onClick={closeMobileDrawer} aria-label="Close menu"><CloseIcon className="h-[18px] w-[18px]" /></button>}
         </div>
       )}
 
       {companyName && !compact && (
-        <div className="mx-4 mb-2 rounded-lg bg-[#EAF4F8] px-3 py-2">
+        <div className="sidebar-intro-top mx-4 mb-2 rounded-lg bg-[#EAF4F8] px-3 py-2" style={{ animationDelay: '50ms' }}>
           <p className="text-xs font-medium uppercase tracking-wide text-[#0A6F94]">Client portal</p>
           <p className="truncate text-sm font-semibold text-[#022B3B]">{companyName}</p>
         </div>
@@ -702,9 +705,10 @@ export function AppShell({
           <div key={gi}>
             {group.label && (compact
               ? <div className="mx-2 mb-3 border-t border-slate-100" />
-              : <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">{group.label}</p>)}
+              : <p className="sidebar-intro-nav mb-1.5 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400" style={{ animationDelay: `${100 + sidebarIntroIndex++ * 30}ms` }}>{group.label}</p>)}
             <ul className="space-y-0.5">
               {group.items.map(item => {
+                const introDelay = 100 + sidebarIntroIndex++ * 30
                 const active = isActive(item.href)
                 const count = item.badge === 'urgent' ? liveCounts.urgent : item.badge === 'approvals' ? liveCounts.approvals : 0
                 return (
@@ -741,10 +745,11 @@ export function AppShell({
                       title={compact ? item.label + (count ? ` (${count})` : '') : undefined}
                       aria-label={compact ? item.label : undefined}
                       className={cn(
-                        'sidebar-nav-link relative flex h-10 items-center overflow-hidden rounded-lg font-[var(--font-jakarta)] text-sm font-medium leading-6 [font-feature-settings:"cv11","ss01"] transition-[background-color,color] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--crm-ink-09)]',
+                        'sidebar-intro-nav sidebar-nav-link relative flex h-10 items-center overflow-hidden rounded-lg font-[var(--font-jakarta)] text-sm font-medium leading-6 [font-feature-settings:"cv11","ss01"] transition-[background-color,color] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--crm-ink-09)]',
                         compact ? 'sidebar-nav-link-compact justify-center px-2' : 'sidebar-nav-link-expanded gap-3 px-3',
                         active ? 'sidebar-nav-active sidebar-nav-item-active' : 'sidebar-nav-item-inactive',
                       )}
+                      style={{ animationDelay: `${introDelay}ms` }}
                     >
                       <item.icon
                         className={cn('sidebar-nav-icon h-[19px] w-[19px] shrink-0 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] transition-colors duration-200', active ? 'sidebar-nav-icon-active text-[var(--sidebar-active-accent,#86A83A)]' : 'sidebar-nav-icon-inactive text-[var(--crm-muted)]')}
@@ -766,7 +771,7 @@ export function AppShell({
       </nav>
 
       {/* Sidebar Footer: User details (not clickable as link) */}
-      <div className="sidebar-profile-footer relative border-t border-slate-200 p-2" ref={profileMenuRef}>
+      <div className="sidebar-intro-bottom sidebar-profile-footer relative border-t border-slate-200 p-2" ref={profileMenuRef}>
         {signOutError && !compact && <p role="alert" className="mb-2 px-2 text-xs text-red-600">Could not sign out. Please try again.</p>}
         <div className={cn('flex min-w-0 items-center', compact && 'flex-col gap-2')}>
           <button
@@ -827,7 +832,8 @@ export function AppShell({
         </div>
       </div>
     </div>
-  )
+    )
+  }
 
   return (
     <div className="app-shell fixed inset-0 overflow-hidden" data-role={user.role}>
@@ -866,7 +872,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setNotificationDrawerOpen(true)}
-              className="app-navbar-notification relative inline-flex h-9 w-9 items-center justify-center rounded-xl shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#045E80] focus-visible:ring-offset-2"
+              className="app-navbar-tool-intro app-navbar-notification relative inline-flex h-9 w-9 items-center justify-center rounded-xl shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#045E80] focus-visible:ring-offset-2"
               aria-label="Notifications"
               aria-expanded={notificationDrawerOpen}
             >

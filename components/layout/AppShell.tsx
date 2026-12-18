@@ -30,6 +30,7 @@ import { createClient } from '@/lib/supabase/client'
 import { rafThrottle } from '@/lib/raf-throttle'
 import { Logo } from '@/components/layout/Logo'
 import { SidebarRouteLoading } from '@/components/layout/SidebarRouteLoading'
+import { ReferencePageMotion } from '@/components/layout/ReferencePageMotion'
 import { Avatar, CompanyAvatar } from '@/components/ui/primitives'
 import { NotificationIcon as SprigNotificationIcon } from '@/components/shared/NotificationIcon'
 import { ROLE_LABELS } from '@/lib/constants'
@@ -173,6 +174,7 @@ export function AppShell({
   useLayoutEffect(() => {
     const syncActivePill = () => {
       document.querySelectorAll<HTMLElement>('.sidebar-nav-scroll').forEach(nav => {
+        if (!nav.getClientRects().length) return
         const active = nav.querySelector<HTMLElement>('.sidebar-nav-item-active')
         const pill = nav.querySelector<HTMLElement>('.sidebar-nav-active-pill')
         if (!active || !pill) return
@@ -186,7 +188,14 @@ export function AppShell({
           pill.style.transform = `translateY(${y}px)`
           pill.dataset.positioned = 'true'
           pill.dataset.targetY = `${y}`
-          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const mobile = mobileDrawerRef.current?.contains(nav)
+          if (mobile) {
+            const top = activeBox.top - navBox.top + nav.scrollTop
+            const bottom = top + activeBox.height
+            if (top < nav.scrollTop) nav.scrollTop = top
+            else if (bottom > nav.scrollTop + nav.clientHeight) nav.scrollTop = bottom - nav.clientHeight
+          }
+          if (mobile || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             pill.style.opacity = '1'
             pill.classList.add('is-ready')
           } else {
@@ -214,7 +223,7 @@ export function AppShell({
       scheduleActivePill.cancel()
       window.removeEventListener('resize', scheduleActivePill)
     }
-  }, [displayPathname, collapsed, isClient, open])
+  }, [displayPathname, collapsed, isClient, open, drawerMounted])
 
   useEffect(() => {
     if (!isClient) setLiveAvatarUrl(user.avatarUrl ?? null)
@@ -689,13 +698,13 @@ export function AppShell({
     return (
     <div className="sidebar-content-clip flex h-full flex-col">
       {compact ? (
-        <div className="sidebar-intro-top flex h-16 items-center justify-center px-2">
+        <div className="sidebar-intro-top flex h-16 shrink-0 items-center justify-center px-2">
           <Link href={isClient ? '/portal' : '/dashboard'} prefetch={false} title="GoPortals">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#045E80] font-sans text-sm font-extrabold text-white">G<span className="text-[#A5CD3F]">P</span></span>
           </Link>
         </div>
       ) : (
-        <div className="sidebar-intro-top flex h-16 items-center justify-between gap-2 pl-5 pr-3">
+        <div className="sidebar-intro-top flex h-16 shrink-0 items-center justify-between gap-2 pl-5 pr-3">
           <Link href={isClient ? '/portal' : '/dashboard'} prefetch={false} title="GoPortals"><Logo priority /></Link>
           {!desktop && <button className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-[var(--crm-panel)]" onClick={closeMobileDrawer} aria-label="Close menu"><CloseIcon className="h-[18px] w-[18px]" /></button>}
         </div>
@@ -708,7 +717,7 @@ export function AppShell({
         </div>
       )}
 
-      <nav className={cn('sidebar-nav-scroll flex-1 overflow-y-auto py-3', compact ? 'sidebar-nav-compact space-y-3 px-2' : 'space-y-6 px-3')}>
+      <nav className={cn('sidebar-nav-scroll min-h-0 flex-1 overflow-y-auto py-3', compact ? 'sidebar-nav-compact space-y-3 px-2' : 'space-y-6 px-3')}>
         <span className="sidebar-nav-active-pill" aria-hidden="true" />
         {groups.map((group, gi) => (
           <div key={gi}>
@@ -762,7 +771,7 @@ export function AppShell({
       </nav>
 
       {/* Sidebar Footer: User details (not clickable as link) */}
-      <div className="sidebar-intro-bottom sidebar-profile-footer relative border-t border-slate-200 p-2" ref={profileMenuRef}>
+      <div className="sidebar-intro-bottom sidebar-profile-footer relative shrink-0 border-t border-slate-200 p-2" ref={profileMenuRef}>
         {signOutError && !compact && <p role="alert" className="mb-2 px-2 text-xs text-red-600">Could not sign out. Please try again.</p>}
         <div className={cn('flex min-w-0 items-center', compact && 'flex-col gap-2')}>
           <button
@@ -852,7 +861,11 @@ export function AppShell({
           <div className="relative top-1 inline-flex shrink-0 items-center min-[961px]:hidden sm:top-0"><Logo className="h-6 sm:h-6" priority /></div>
           {pageTitle && (
             <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
-              <p className="app-navbar-title truncate font-sans text-xl">{pageTitle}</p>
+              <p key={pageTitle} className="app-navbar-title truncate font-sans text-xl">
+                {pageTitle.split(' ').map((word, index) => (
+                  <span key={index}>{index > 0 ? ' ' : ''}<span className="app-navbar-title-word" style={{ animationDelay: `${index * 60}ms` }}>{word}</span></span>
+                ))}
+              </p>
             </div>
           )}
           <div className="min-h-0 flex-1" />
@@ -903,6 +916,10 @@ export function AppShell({
               <Suspense fallback={<span role="status" className="sr-only">Loading page…</span>}>
                 <SidebarRouteLoading destination={navigation.to} isClient={isClient} />
               </Suspense>
+            ) : !isClient && !['/dashboard', '/tickets', '/tasks', '/clients'].includes(pathname) ? (
+              <ReferencePageMotion key={pathname} stagger={pathname === '/reports' ? 80 : 70}>
+                {children}
+              </ReferencePageMotion>
             ) : children}
           </main>
         </div>

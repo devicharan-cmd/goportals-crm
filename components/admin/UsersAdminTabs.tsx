@@ -9,6 +9,7 @@ import type { AppRole, Department, InviteListItem } from '@/types/database'
 import type { StaffRow, UnlinkedClientAccount } from '@/components/admin/UserAdmin'
 import { PendingInvites, StaffDirectory, UnlinkedClientAccounts } from '@/components/admin/UserAdmin'
 import { ChangePocTab } from '@/components/admin/ChangePocTab'
+import { SlidingTabGroup } from '@/components/layout/SlidingTabGroup'
 
 type Tab = 'users' | 'invites' | 'change-poc'
 
@@ -93,15 +94,15 @@ export function UsersAdminTabs({ rows, departments, invites, inviteButton, unlin
 
   return (
     <div className="w-full min-w-0">
-      <div role="tablist" aria-label="Users and invites" className="mb-3 flex flex-wrap gap-2">
+      <SlidingTabGroup active={tab} label="Users and invites" className="admin-tab-group mb-3 flex flex-wrap gap-2">
         {tabs.map(({ id, label, Icon }) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => selectTab(id)}
-            className={cn('inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#63A9C4] focus-visible:ring-offset-2 sm:h-10 sm:gap-1.5 sm:px-3.5 sm:text-sm',
+          <button key={id} type="button" role="tab" data-pill-value={id} data-selected={tab === id} aria-selected={tab === id} onClick={() => selectTab(id)}
+            className={cn('relative z-[1] inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#63A9C4] focus-visible:ring-offset-2 sm:h-10 sm:gap-1.5 sm:px-3.5 sm:text-sm',
               tab === id ? 'bg-[#045E80] text-white shadow-sm' : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:text-slate-900')}>
             <Icon aria-hidden="true" className="h-3.5 w-3.5 sm:h-4 sm:w-4" />{label}
           </button>
         ))}
-      </div>
+      </SlidingTabGroup>
 
       {tab === 'users' && (
         <div className={cn('w-full min-w-0', actorRole === 'super_admin' && unlinkedClientAccounts.length > 0 ? 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_380px]' : '')}>

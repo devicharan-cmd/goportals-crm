@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -29,6 +29,7 @@ import { IoLogOutOutline as SignOutIcon, IoSettingsOutline as Settings } from 'r
 import { createClient } from '@/lib/supabase/client'
 import { rafThrottle } from '@/lib/raf-throttle'
 import { Logo } from '@/components/layout/Logo'
+import { SidebarRouteLoading } from '@/components/layout/SidebarRouteLoading'
 import { Avatar, CompanyAvatar } from '@/components/ui/primitives'
 import { NotificationIcon as SprigNotificationIcon } from '@/components/shared/NotificationIcon'
 import { ROLE_LABELS } from '@/lib/constants'
@@ -124,6 +125,8 @@ export function AppShell({
   const [liveCounts, setLiveCounts] = useState(counts)
   const [isOffline, setIsOffline] = useState(false)
   const [networkRevision, setNetworkRevision] = useState(0)
+  const [navigation, setNavigation] = useState<{ from: string; to: string } | null>(null)
+  const [isNavigating, startNavigation] = useTransition()
   const realtimeUnavailableRef = useRef(false)
   const realtimeConnectedRef = useRef(false)
   const realtimeRecoveryPendingRef = useRef(false)
@@ -133,8 +136,18 @@ export function AppShell({
   const profileMenuRef = useRef<HTMLDivElement>(null)
   const mobileDrawerRef = useRef<HTMLDivElement>(null)
   const pathnameRef = useRef(pathname)
-  const pendingNavigationRef = useRef<string | null>(null)
   pathnameRef.current = pathname
+  const displayPathname = navigation?.from === pathname ? navigation.to : pathname
+
+  useLayoutEffect(() => {
+    if (navigation && (!isNavigating || pathname !== navigation.from)) setNavigation(null)
+  }, [isNavigating, navigation, pathname])
+
+  useEffect(() => {
+    const onHistoryNavigation = () => setNavigation(null)
+    window.addEventListener('popstate', onHistoryNavigation)
+    return () => window.removeEventListener('popstate', onHistoryNavigation)
+  }, [])
 
   // Move focus out of the drawer before it becomes aria-hidden. Without this,
   // Chromium reports a warning every time the drawer closes while a nav link
@@ -144,10 +157,6 @@ export function AppShell({
     if (active instanceof HTMLElement && mobileDrawerRef.current?.contains(active)) active.blur()
     setOpen(false)
   }
-
-  useEffect(() => {
-    if (pendingNavigationRef.current === pathname) pendingNavigationRef.current = null
-  }, [pathname])
 
   useEffect(() => {
     if (open) {
@@ -205,7 +214,7 @@ export function AppShell({
       scheduleActivePill.cancel()
       window.removeEventListener('resize', scheduleActivePill)
     }
-  }, [pathname, collapsed, isClient, open])
+  }, [displayPathname, collapsed, isClient, open])
 
   useEffect(() => {
     if (!isClient) setLiveAvatarUrl(user.avatarUrl ?? null)
@@ -636,10 +645,10 @@ export function AppShell({
 
   const isActive = (href: string) =>
     href === '/portal' || href === '/dashboard'
-      ? pathname === href
+      ? displayPathname === href
       : href === '/portal/tickets'
-        ? pathname.startsWith(href) && pathname !== '/portal/tickets/new'
-        : pathname === href || pathname.startsWith(href + '/')
+        ? displayPathname.startsWith(href) && displayPathname !== '/portal/tickets/new'
+        : displayPathname === href || displayPathname.startsWith(href + '/')
 
   // Current page name for the top bar: the active nav item, longest match first.
   const activeItem = groups.flatMap(g => g.items)
@@ -715,33 +724,14 @@ export function AppShell({
                   <li key={item.href}>
                     <Link
                       href={item.href}
-                      // CRM routes perform authenticated database work. Do not run that
-                      // work in the background merely because a sidebar link is visible.
                       prefetch={false}
-                      onClick={event => {
-                        // Clicking the already-active sidebar route should be a
-                        // no-op. This avoids an unnecessary RSC navigation and
-                        // server data reload while preserving normal navigation
-                        // between different routes. Also coalesce repeated
-                        // clicks while the first navigation is still pending.
-                        if (active || pendingNavigationRef.current === item.href) {
-                          event.preventDefault()
-                          return
-                        }
-                        pendingNavigationRef.current = item.href
-                        const target = event.currentTarget
-                        const nav = target.closest<HTMLElement>('.sidebar-nav-scroll')
-                        const pill = nav?.querySelector<HTMLElement>('.sidebar-nav-active-pill')
-                        if (nav && pill) {
-                          const y = target.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop
-                          pill.classList.remove('is-entering')
-                          pill.classList.add('is-ready')
-                          pill.style.height = `${target.getBoundingClientRect().height}px`
-                          pill.style.transform = `translateY(${y}px)`
-                          pill.style.opacity = '1'
-                          pill.dataset.targetY = `${y}`
-                        }
+                      onNavigate={event => {
+                        event.preventDefault()
+                        if (pathname === item.href && !navigation) return
+                        setNavigation(pathname === item.href ? null : { from: pathname, to: item.href })
+                        startNavigation(() => router.push(item.href))
                       }}
+                      aria-current={active ? 'page' : undefined}
                       title={compact ? item.label + (count ? ` (${count})` : '') : undefined}
                       aria-label={compact ? item.label : undefined}
                       className={cn(
@@ -752,6 +742,7 @@ export function AppShell({
                       style={{ animationDelay: `${introDelay}ms` }}
                     >
                       <item.icon
+                        aria-hidden="true"
                         className={cn('sidebar-nav-icon h-[19px] w-[19px] shrink-0 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] transition-colors duration-200', active ? 'sidebar-nav-icon-active text-[var(--sidebar-active-accent,#86A83A)]' : 'sidebar-nav-icon-inactive text-[var(--crm-muted)]')}
                       />
                       {!compact && <span className="sidebar-nav-label flex-1 text-sm leading-6">{item.label}</span>}
@@ -908,7 +899,11 @@ export function AppShell({
         )}
         <div className="app-main min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:#9aa8b8_transparent] [scrollbar-width:thin]">
           <main className="app-page-main mx-auto w-full overflow-x-clip p-3 print:p-0 sm:p-4 lg:px-6 lg:pb-4 lg:pt-4">
-            {children}
+            {navigation?.from === pathname ? (
+              <Suspense fallback={<div role="status" aria-label="Loading page" aria-busy="true" className="motion-safe:animate-pulse h-24 rounded-xl bg-slate-200/80" />}>
+                <SidebarRouteLoading destination={navigation.to} isClient={isClient} />
+              </Suspense>
+            ) : children}
           </main>
         </div>
       </div>

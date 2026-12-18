@@ -397,8 +397,9 @@ function ApprovalsLoading() {
   )
 }
 
-function UsersAdminLoading() {
-  const searchParams = useSearchParams()
+function UsersAdminLoading({ fresh = false }: { fresh?: boolean }) {
+  const currentParams = useSearchParams()
+  const searchParams = fresh ? new URLSearchParams() : currentParams
   const tab = searchParams.get('tab')
 
   return (
@@ -727,8 +728,9 @@ function TicketLoading() {
   )
 }
 
-function TaskLoading() {
-  const searchParams = useSearchParams()
+function TaskLoading({ fresh = false }: { fresh?: boolean }) {
+  const currentParams = useSearchParams()
+  const searchParams = fresh ? new URLSearchParams() : currentParams
   const board = searchParams.get('view') !== 'list'
   const scope = searchParams.get('scope') === 'all' || searchParams.get('scope') === 'assigned'
     ? searchParams.get('scope') as 'all' | 'assigned'
@@ -839,17 +841,18 @@ function TaskDetailLoading() {
   )
 }
 
-export function StaffRouteLoading({ dashboard = false }: { dashboard?: boolean }) {
-  const pathname = usePathname()
+export function StaffRouteLoading({ dashboard = false, destination }: { dashboard?: boolean; destination?: string }) {
+  const currentPathname = usePathname()
+  const pathname = destination ?? currentPathname
   if (dashboard || pathname === '/dashboard') return <DashboardLoading />
-  if (pathname === '/tasks') return <TaskLoading />
+  if (pathname === '/tasks') return <TaskLoading fresh={!!destination} />
   if (pathname !== '/tasks/new' && /^\/tasks\/[^/]+$/.test(pathname)) return <TaskDetailLoading />
   if (pathname === '/tickets') return <TicketLoading />
   if (pathname === '/team') return <TeamLoading />
   if (pathname === '/reports') return <ReportsLoading />
   if (pathname === '/settings') return <SettingsLoading />
   if (pathname === '/admin/approvals') return <ApprovalsLoading />
-  if (pathname === '/admin/users') return <UsersAdminLoading />
+  if (pathname === '/admin/users') return <UsersAdminLoading fresh={!!destination} />
   if (/^\/admin\/users\/[^/]+$/.test(pathname)) return <SettingsLoading staffProfile />
   if (pathname === '/admin/settings') return <MasterDataLoading />
   if (pathname === '/admin/agreement') return <AgreementLoading />

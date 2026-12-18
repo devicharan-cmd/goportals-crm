@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { CircleCheck, Layers3, UsersRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
+import { useSlidingTabPill } from '@/lib/use-sliding-tab-pill'
 
 type StaffTicketStatus = 'unassigned' | 'assigned' | 'closed'
 const TABS: { key: StaffTicketStatus; label: string; icon: typeof Layers3 }[] = [
@@ -30,9 +31,12 @@ export function StaffTicketTabs({ activeStatus, initialCounts, clientId = '', po
   const pendingDeltas = useRef<Partial<Counts>>({})
   const countsLoaded = useRef(Boolean(initialCounts))
   const pendingTabRef = useRef<StaffTicketStatus | null>(null)
+  const [visualStatus, setVisualStatus] = useState(activeStatus)
+  const { containerRef: tabsRef, pill } = useSlidingTabPill(visualStatus)
 
   useEffect(() => {
     if (pendingTabRef.current === activeStatus) pendingTabRef.current = null
+    setVisualStatus(activeStatus)
   }, [activeStatus])
 
   useEffect(() => {
@@ -133,7 +137,8 @@ export function StaffTicketTabs({ activeStatus, initialCounts, clientId = '', po
   }, [])
 
   return (
-    <div className="task-filter-scope-toggle relative inline-flex h-9 w-fit max-w-full min-w-0 gap-px rounded-lg border border-slate-200 bg-white p-0 sm:max-lg:h-8 max-sm:h-8 max-sm:rounded-lg">
+    <div ref={tabsRef} className="task-filter-scope-toggle relative inline-flex h-9 w-fit max-w-full min-w-0 gap-px rounded-lg border border-slate-200 bg-white p-0 sm:max-lg:h-8 max-sm:h-8 max-sm:rounded-lg">
+      {pill && <span aria-hidden="true" className="sliding-tab-pill sliding-tab-pill-blue" style={{ transform: `translate(${pill.x}px, ${pill.y}px)`, width: pill.width, height: pill.height }} />}
       {TABS.map(tab => (
         <Link key={tab.key} href={(() => {
           const params = new URLSearchParams()
@@ -142,6 +147,7 @@ export function StaffTicketTabs({ activeStatus, initialCounts, clientId = '', po
           if (pocId) params.set('poc', pocId)
           return `/tickets${params.size ? `?${params}` : ''}`
         })()}
+          data-pill-value={tab.key}
           prefetch={false}
           onClick={event => {
             if (activeStatus === tab.key || pendingTabRef.current === tab.key) {
@@ -149,15 +155,16 @@ export function StaffTicketTabs({ activeStatus, initialCounts, clientId = '', po
               return
             }
             pendingTabRef.current = tab.key
+            setVisualStatus(tab.key)
             window.dispatchEvent(new CustomEvent('gp:ticket-tab-loading', { detail: tab.key }))
           }}
           className={cn(
-            'relative flex h-full shrink-0 items-center gap-1 rounded-[7px] px-2 text-[11px] transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:gap-1.5 sm:px-2.5 sm:text-xs',
-            activeStatus === tab.key
-              ? 'bg-[#034C68] font-semibold text-white'
-              : 'bg-white font-medium text-slate-800',
+            'relative z-[1] flex h-full shrink-0 items-center gap-1 rounded-[7px] px-2 text-[11px] transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none sm:gap-1.5 sm:px-2.5 sm:text-xs',
+            visualStatus === tab.key
+              ? cn('font-semibold text-white', !pill && 'bg-[#034C68]')
+              : 'bg-transparent font-medium text-slate-800',
           )}>
-          <tab.icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', activeStatus === tab.key ? 'text-white' : 'text-slate-800')} />
+          <tab.icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', visualStatus === tab.key ? 'text-white' : 'text-slate-800')} />
           <span className="min-w-0 truncate">{tab.label}</span>
           <span className={cn(
             'ml-1 inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full p-0.5 text-[9px] font-semibold leading-none tabular-nums',

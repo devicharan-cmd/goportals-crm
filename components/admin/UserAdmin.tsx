@@ -13,6 +13,7 @@ import { AccountStatusBadge, Badge } from '@/components/ui/badges'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { ROLE_LABELS, ROLE_STYLES } from '@/lib/constants'
 import { rafThrottle } from '@/lib/raf-throttle'
+import { useSlidingTabPill } from '@/lib/use-sliding-tab-pill'
 import { cn, errorMessage, formatRelative } from '@/lib/utils'
 import { showErrorToast, showSuccessToast } from '@/lib/ui-toast'
 import type { AccountStatus, AppRole, Department, InviteListItem, StaffRole } from '@/types/database'
@@ -393,6 +394,13 @@ function UnlinkedClientAccountRow({ account }: { account: UnlinkedClientAccount 
 
 function emptyInviteUserForm() {
   return { kind: 'client' as 'client' | 'staff', full_name: '', email: '', role: '' as StaffRole | '', reporting_to: '', job_title: '', department_ids: [] as string[] }
+}
+
+function emptyInviteUserDrafts(): Record<'client' | 'staff', ReturnType<typeof emptyInviteUserForm>> {
+  return {
+    client: emptyInviteUserForm(),
+    staff: { ...emptyInviteUserForm(), kind: 'staff' as const },
+  }
 }
 
 type StaffInviteErrors = Partial<Record<'full_name' | 'email' | 'role' | 'reporting_to' | 'job_title' | 'departments', string>>
@@ -892,10 +900,27 @@ export function InviteUserButton({ departments, actorRole, reportingPeople }: {
   const [errors, setErrors] = useState<StaffInviteErrors>({})
   const [touched, setTouched] = useState<StaffInviteTouched>({})
   const [form, setForm] = useState(emptyInviteUserForm)
+  const { containerRef: kindTabsRef, pill: kindPill } = useSlidingTabPill(form.kind)
+  const draftsRef = useRef(emptyInviteUserDrafts())
+
+  function resetDrafts() {
+    const drafts = emptyInviteUserDrafts()
+    draftsRef.current = drafts
+    setForm(drafts.client)
+  }
+
+  function selectKind(kind: 'client' | 'staff') {
+    if (form.kind === kind) return
+    draftsRef.current[form.kind] = form
+    setForm(draftsRef.current[kind])
+    setMsg(null)
+    setErrors({})
+    setTouched({})
+  }
 
   function closeModal() {
     setOpen(false)
-    setForm(emptyInviteUserForm())
+    resetDrafts()
     setMsg(null)
     setErrors({})
     setTouched({})
@@ -923,7 +948,7 @@ export function InviteUserButton({ departments, actorRole, reportingPeople }: {
     setBusy(false)
     if (err) return setMsg({ ok: false, text: err })
     setMsg({ ok: true, text: `Invitation email sent to ${form.email}. They can use its “Accept invitation” link to create a password, then sign in.` })
-    setForm(emptyInviteUserForm())
+    resetDrafts()
     setErrors({})
     setTouched({})
     router.refresh()
@@ -934,7 +959,7 @@ export function InviteUserButton({ departments, actorRole, reportingPeople }: {
       <Button
         disabled={actorRole === 'team_lead'}
         title={actorRole === 'team_lead' ? 'Team Leads can view profiles but cannot add users.' : undefined}
-        onClick={() => { setForm(emptyInviteUserForm()); setMsg(null); setErrors({}); setTouched({}); setOpen(true) }}
+        onClick={() => { resetDrafts(); setMsg(null); setErrors({}); setTouched({}); setOpen(true) }}
       >
         <UserPlus className="h-4 w-4" /> Add user
       </Button>
@@ -945,25 +970,26 @@ export function InviteUserButton({ departments, actorRole, reportingPeople }: {
                : 'Send a secure email link. They’ll create a password, then sign in to the client portal.'}
              descriptionClassName="text-[13px] font-normal leading-5"
              dialogClassName="flex max-h-[92vh] flex-col overflow-hidden"
-             bodyClassName="!py-3 flex min-h-0 flex-1 flex-col overflow-hidden">
+             bodyClassName="!py-0 flex min-h-0 flex-1 flex-col overflow-hidden">
         <form onSubmit={event => void runOnce('invite-user', () => submit(event))} className="flex min-h-0 flex-1 flex-col" noValidate>
           <div className="min-h-0 flex-1 -mr-6 overflow-y-auto">
-            <div className="mr-6 space-y-4">
+            <div className="mr-6 space-y-4 pt-3 pb-7">
           {msg && <Alert tone={msg.ok ? 'success' : 'error'}>{msg.text}</Alert>}
           <Field label="Type" required>
-            <div className="inline-flex h-10 w-fit gap-0 rounded-xl border border-slate-200 bg-white p-0.5 text-sm [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)]">
+            <div ref={kindTabsRef} className="relative inline-flex h-9 w-fit gap-px rounded-lg border border-slate-200 bg-white p-0">
+              {kindPill && <span aria-hidden="true" className="sliding-tab-pill sliding-tab-pill-blue" style={{ transform: `translate(${kindPill.x}px, ${kindPill.y}px)`, width: kindPill.width, height: kindPill.height }} />}
               {([
                 ['client', 'Client', Building2],
                 ['staff', 'Team member', UsersRound],
               ] as const).map(([v, l, Icon]) => (
-                <button key={v} type="button" onClick={() => { setForm(current => ({ ...current, kind: v, role: v === 'staff' ? '' : current.role, reporting_to: '' })); setErrors({}); setTouched({}) }}
+                <button key={v} type="button" data-pill-value={v} aria-pressed={form.kind === v} onClick={() => selectKind(v)}
                         className={cn(
-                          'inline-flex h-full flex-none items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1 text-sm transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none',
+                          'relative z-[1] flex h-full min-w-max shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-[background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none',
                           form.kind === v
-                            ? 'bg-[#034C68] font-semibold text-white shadow-[0_2px_5px_rgba(2,43,59,0.2)]'
-                            : 'bg-white font-medium text-slate-800',
+                            ? cn('font-semibold text-white', !kindPill && 'bg-[#034C68]')
+                            : 'bg-transparent font-medium text-slate-800',
                         )}>
-                  <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                   {l}
                 </button>
               ))}
@@ -1065,7 +1091,7 @@ export function InviteUserButton({ departments, actorRole, reportingPeople }: {
           )}
             </div>
           </div>
-          <div className="mt-4 -mx-6 flex justify-end gap-2 border-t border-slate-100 px-6 pt-4">
+          <div className="-mx-6 flex justify-end gap-2 border-t border-slate-100 px-6 pt-4 pb-3">
             <Button type="button" variant="secondary" onClick={closeModal}>Close</Button>
             <Button type="submit" loading={busy}><Mail className="h-4 w-4" /> Send invitation email</Button>
           </div>

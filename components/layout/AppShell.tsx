@@ -174,21 +174,27 @@ export function AppShell({
         pill.style.height = `${activeBox.height}px`
         if (firstPosition) {
           pill.classList.remove('is-ready')
-          pill.style.transform = `translateY(${y}px) scale(0.86)`
-          pill.style.opacity = '0'
-        } else {
-          pill.style.transform = `translateY(${y}px) scale(1)`
-          pill.style.opacity = '1'
-        }
-        if (firstPosition) {
+          pill.style.transform = `translateY(${y}px)`
           pill.dataset.positioned = 'true'
-          requestAnimationFrame(() => {
-            pill.classList.add('is-ready')
-            pill.style.transform = `translateY(${y}px) scale(1)`
+          pill.dataset.targetY = `${y}`
+          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             pill.style.opacity = '1'
-          })
+            pill.classList.add('is-ready')
+          } else {
+            pill.classList.add('is-entering')
+            pill.addEventListener('animationend', () => {
+              pill.style.opacity = '1'
+              pill.classList.remove('is-entering')
+              pill.classList.add('is-ready')
+            }, { once: true })
+          }
         } else {
+          if (pill.classList.contains('is-entering') && pill.dataset.targetY === `${y}`) return
+          pill.classList.remove('is-entering')
           pill.classList.add('is-ready')
+          pill.dataset.targetY = `${y}`
+          pill.style.transform = `translateY(${y}px)`
+          pill.style.opacity = '1'
         }
       })
     }
@@ -719,6 +725,18 @@ export function AppShell({
                           return
                         }
                         pendingNavigationRef.current = item.href
+                        const target = event.currentTarget
+                        const nav = target.closest<HTMLElement>('.sidebar-nav-scroll')
+                        const pill = nav?.querySelector<HTMLElement>('.sidebar-nav-active-pill')
+                        if (nav && pill) {
+                          const y = target.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop
+                          pill.classList.remove('is-entering')
+                          pill.classList.add('is-ready')
+                          pill.style.height = `${target.getBoundingClientRect().height}px`
+                          pill.style.transform = `translateY(${y}px)`
+                          pill.style.opacity = '1'
+                          pill.dataset.targetY = `${y}`
+                        }
                       }}
                       title={compact ? item.label + (count ? ` (${count})` : '') : undefined}
                       aria-label={compact ? item.label : undefined}

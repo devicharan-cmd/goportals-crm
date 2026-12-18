@@ -900,7 +900,7 @@ export function AppShell({
         <div className="app-main min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:#9aa8b8_transparent] [scrollbar-width:thin]">
           <main className="app-page-main mx-auto w-full overflow-x-clip p-3 print:p-0 sm:p-4 lg:px-6 lg:pb-4 lg:pt-4">
             {navigation?.from === pathname ? (
-              <Suspense fallback={<div role="status" aria-label="Loading page" aria-busy="true" className="motion-safe:animate-pulse h-24 rounded-xl bg-slate-200/80" />}>
+              <Suspense fallback={<span role="status" className="sr-only">Loading page…</span>}>
                 <SidebarRouteLoading destination={navigation.to} isClient={isClient} />
               </Suspense>
             ) : children}

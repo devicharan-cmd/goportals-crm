@@ -146,12 +146,61 @@
 }
 .client-star-toast--enter { animation: client-star-toast-enter 360ms cubic-bezier(.22, 1, .36, 1) both; }
 .client-star-toast--exit { animation: client-star-toast-exit 300ms cubic-bezier(.55, .06, .68, .19) both; }
+.task-status-toast {
+  position: fixed;
+  z-index: 1400;
+  inset: auto 0 24px;
+  display: flex;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  align-items: center;
+  gap: 12px;
+  margin: 0 auto;
+  border: 0;
+  border-radius: 14px;
+  background: #15201c;
+  padding: 12px 14px 12px 18px;
+  color: #eef3ea;
+  box-shadow: 0 24px 60px -20px #15201c52;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  pointer-events: none;
+}
+.task-status-toast-icon {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: #eaf4d1;
+  color: #5f7d1a;
+}
+.task-status-toast-undo {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 9999px;
+  background: #ffffff24;
+  padding: 6px 13px;
+  color: #eef3ea;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color 150ms ease;
+}
+.task-status-toast-undo:hover:not(:disabled) { background: #ffffff38; }
+.task-status-toast-undo:disabled { cursor: wait; opacity: .65; }
+.task-status-toast--enter { animation: client-star-toast-enter 360ms cubic-bezier(.22, 1, .36, 1) both; }
+.task-status-toast--exit { animation: client-star-toast-exit 300ms cubic-bezier(.55, .06, .68, .19) both; }
 @media (prefers-reduced-motion: reduce) {
   .client-star-icon--add,
   .client-star-icon--remove,
   .client-star-ring,
   .client-star-toast--enter,
-  .client-star-toast--exit { animation: none; }
+  .client-star-toast--exit,
+  .task-status-toast--enter,
+  .task-status-toast--exit { animation: none; }
   .client-star-ring { display: none; }
 }
 .date-filter-dropdown-panel {
@@ -322,6 +371,39 @@ h3 {
 .app-sidebar {
   background-color: var(--crm-sidebar-bg);
   border-right: 1px solid var(--crm-border-soft);
+}
+
+/* Spring's sidebar entrance: top controls arrive from above, navigation rows
+   stagger in from the left, and the account footer rises into place. */
+.sidebar-intro-top {
+  animation: sidebar-intro-from-top 500ms cubic-bezier(.215, .61, .355, 1) both;
+}
+.sidebar-intro-nav {
+  animation: sidebar-intro-from-left 500ms cubic-bezier(.215, .61, .355, 1) both;
+}
+.sidebar-intro-bottom {
+  animation: sidebar-intro-from-bottom 500ms cubic-bezier(.215, .61, .355, 1) 350ms both;
+}
+.app-navbar-tool-intro {
+  animation: sidebar-intro-from-top 500ms cubic-bezier(.215, .61, .355, 1) 150ms both;
+}
+@keyframes sidebar-intro-from-top {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes sidebar-intro-from-left {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes sidebar-intro-from-bottom {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-intro-top,
+  .sidebar-intro-nav,
+  .sidebar-intro-bottom,
+  .app-navbar-tool-intro { animation: none; }
 }
 
 .app-sidebar-width-transition {

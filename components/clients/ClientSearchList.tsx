@@ -557,7 +557,7 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
     starToastTimerRef.current = setTimeout(() => {
       setStarToast(current => current ? { ...current, phase: 'exit' } : null)
       starToastExitTimerRef.current = setTimeout(() => setStarToast(null), 300)
-    }, 2800)
+    }, 3000)
 
     setStarred(current => {
       const next = current.includes(id) ? current.filter(value => value !== id) : [...current, id]

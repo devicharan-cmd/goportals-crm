@@ -5,6 +5,7 @@ import { requireRole } from '@/lib/auth'
 import { profileIdsReportingTo, sortPeopleByRoleAndJoiningDate, type DepartmentMember, type Person } from '@/lib/queries'
 import { ButtonLink } from '@/components/ui/button'
 import { Avatar, Card, EmptyState } from '@/components/ui/primitives'
+import { SlidingTabGroup } from '@/components/layout/SlidingTabGroup'
 import { AccountStatusBadge, Badge } from '@/components/ui/badges'
 import { ROLE_LABELS } from '@/lib/constants'
 import { capacityColor, capacityTextColor, cn, todayDateKey } from '@/lib/utils'
@@ -107,11 +108,11 @@ export default async function TeamPage(props: { searchParams: Promise<{ show?: s
   return (
     <>
       <div className="mb-3 flex flex-col gap-2 rounded-xl border border-slate-200 bg-[var(--crm-sidebar-bg)] p-3 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="grid h-8 w-full min-w-0 grid-cols-3 gap-px rounded-lg border border-slate-200 bg-white p-0.5 [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)] sm:h-9 sm:w-fit sm:rounded-xl">
+        <SlidingTabGroup active={show} className="grid h-8 w-full min-w-0 grid-cols-3 gap-px rounded-lg border border-slate-200 bg-white p-0.5 [box-shadow:0_1px_2px_0_rgb(2_43_59_/_0.04),0_1px_3px_0_rgb(2_43_59_/_0.06)] sm:h-9 sm:w-fit sm:rounded-xl">
           {TABS.map(t => (
-            <Link key={t.key} href={t.key === 'all' ? '/team' : `/team?show=${t.key}`} prefetch={false}
+            <Link key={t.key} href={t.key === 'all' ? '/team' : `/team?show=${t.key}`} prefetch={false} data-pill-value={t.key} data-selected={show === t.key} aria-current={show === t.key ? 'true' : undefined}
                   className={cn(
-                    'relative flex h-full min-w-0 items-center justify-center gap-1 rounded-md px-2 pr-5 text-[11px] transition-[background-color,color,box-shadow] duration-200 ease-out sm:gap-2 sm:rounded-lg sm:px-3 sm:pr-7 sm:text-xs',
+                    'relative z-[1] flex h-full min-w-0 items-center justify-center gap-1 rounded-md px-2 pr-5 text-[11px] transition-[background-color,color,box-shadow] duration-200 ease-out sm:gap-2 sm:rounded-lg sm:px-3 sm:pr-7 sm:text-xs',
                     show === t.key
                       ? 'bg-[#034C68] font-semibold text-white shadow-[0_2px_5px_rgba(2,43,59,0.2)]'
                       : 'bg-white font-medium text-slate-800 hover:bg-slate-50',
@@ -126,7 +127,7 @@ export default async function TeamPage(props: { searchParams: Promise<{ show?: s
               </span>
             </Link>
           ))}
-        </div>
+        </SlidingTabGroup>
         <div className="flex w-full items-center justify-end gap-2 sm:ml-auto sm:w-auto">
           {['super_admin', 'manager'].includes(me.role) && <ButtonLink href="/admin/users" prefetch={false} variant="secondary" size="sm">Manage users & invites</ButtonLink>}
         </div>

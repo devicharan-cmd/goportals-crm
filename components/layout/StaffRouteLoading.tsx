@@ -154,16 +154,36 @@ function DashboardLoading() {
   )
 }
 
-function StaffLoading() {
+function UrgentPoolLoading() {
   return (
-    <div role="status" aria-label="Loading page" aria-busy="true" className="animate-pulse space-y-5 p-5 sm:p-6">
-      <span className="sr-only">Loading page…</span>
-      <div className="h-7 w-36 rounded-md bg-slate-200" />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="h-40 rounded-2xl border border-slate-200 bg-white" />
-        <div className="h-40 rounded-2xl border border-slate-200 bg-white" />
+    <div role="status" aria-label="Loading urgent pool" aria-busy="true">
+      <span className="sr-only">Loading urgent pool…</span>
+      <div aria-hidden="true">
+        <div className="urgent-loading-tickets content-card mb-6 overflow-hidden">
+          <div className="border-b border-slate-100 px-5 py-4"><Placeholder className="h-4 w-48" /></div>
+          {Array.from({ length: 2 }, (_, index) => (
+            <div key={index} className="space-y-2 border-b border-slate-100 px-5 py-4 last:border-0">
+              <Placeholder className="h-4 w-56 max-w-full" />
+              <Placeholder className="h-3 w-40" />
+            </div>
+          ))}
+        </div>
+        <div className="content-card mb-6 overflow-hidden">
+          <div className="border-b border-slate-100 px-5 py-4"><Placeholder className="h-4 w-48" /></div>
+          <div className="flex flex-col items-center gap-3 px-6 py-14">
+            <Placeholder className="h-12 w-12 rounded-full" />
+            <Placeholder className="h-4 w-24" />
+            <Placeholder className="h-3 w-48 max-w-full" />
+          </div>
+        </div>
+        <div className="content-card overflow-hidden">
+          <div className="border-b border-slate-100 px-5 py-4"><Placeholder className="h-4 w-40" /></div>
+          <div className="flex items-center gap-3 px-5 py-3">
+            <Placeholder className="h-8 w-8 rounded-full" />
+            <div className="space-y-2"><Placeholder className="h-4 w-56 max-w-full" /><Placeholder className="h-3 w-28" /></div>
+          </div>
+        </div>
       </div>
-      <div className="h-72 rounded-2xl border border-slate-200 bg-white" />
     </div>
   )
 }
@@ -848,6 +868,7 @@ export function StaffRouteLoading({ dashboard = false, destination }: { dashboar
   if (pathname === '/tasks') return <TaskLoading fresh={!!destination} />
   if (pathname !== '/tasks/new' && /^\/tasks\/[^/]+$/.test(pathname)) return <TaskDetailLoading />
   if (pathname === '/tickets') return <TicketLoading />
+  if (pathname === '/urgent') return <UrgentPoolLoading />
   if (pathname === '/team') return <TeamLoading />
   if (pathname === '/reports') return <ReportsLoading />
   if (pathname === '/settings') return <SettingsLoading />
@@ -856,7 +877,7 @@ export function StaffRouteLoading({ dashboard = false, destination }: { dashboar
   if (/^\/admin\/users\/[^/]+$/.test(pathname)) return <SettingsLoading staffProfile />
   if (pathname === '/admin/settings') return <MasterDataLoading />
   if (pathname === '/admin/agreement') return <AgreementLoading />
-  return <StaffLoading />
+  return null
 }
 
 export function StaffProfileLoading() {

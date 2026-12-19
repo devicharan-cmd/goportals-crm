@@ -2,6 +2,7 @@
 
 import { StaffRouteLoading } from '@/components/layout/StaffRouteLoading'
 import { ClientPageSkeleton } from '@/components/clients/ClientPageSkeleton'
+import { StaffTicketDetailSkeleton } from '@/components/tickets/StaffTicketDetailSkeleton'
 import {
   PortalOverviewSkeleton, PortalTasksSkeleton, PortalTicketsSkeleton,
   PortalTicketFormSkeleton, PortalServicesSkeleton, PortalProfileSkeleton,
@@ -9,6 +10,7 @@ import {
 
 export function SidebarRouteLoading({ destination, isClient }: { destination: string; isClient: boolean }) {
   if (!isClient) {
+    if (/^\/tickets\/[^/]+\/?$/.test(destination) && destination !== '/tickets/new') return <StaffTicketDetailSkeleton />
     if (destination === '/clients') return <ClientPageSkeleton initialView="list" />
     return <StaffRouteLoading destination={destination} />
   }

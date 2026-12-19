@@ -558,7 +558,7 @@ export async function searchStaffTickets(value: string, status: TicketStatusFilt
   }
 }
 
-export async function searchClients(value: string, status: ClientStatusFilter, offset = 0, pocId = ''): Promise<{
+export async function searchClients(value: string, status: ClientStatusFilter, offset = 0, pocId = '', starredOnly = false): Promise<{
   clients: ClientDirectoryRow[]
   pocOptions: ClientDirectoryPageData['poc_options']
   imageUrlByPath: Record<string, string>
@@ -573,7 +573,7 @@ export async function searchClients(value: string, status: ClientStatusFilter, o
   const supabase = await createClient()
   const queryText = safeSearchText(value)
   const normalizedPocId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pocId) ? pocId : null
-  const { data, error } = await supabase.rpc('staff_client_directory_page', {
+  const { data, error } = await supabase.rpc(starredOnly ? 'staff_starred_client_directory_page' : 'staff_client_directory_page', {
     p_search: queryText || null,
     p_status: status || null,
     p_offset: offset,

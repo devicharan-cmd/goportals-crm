@@ -91,8 +91,8 @@ export default async function ReportsPage(props: { searchParams: Promise<{ month
               <th className="px-5 py-2.5">Member</th><th className="px-3 py-2.5 text-right">Done</th><th className="px-3 py-2.5 text-right">Late</th><th className="px-5 py-2.5 text-right">Hours</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {Array.from(byPerson.entries()).sort((a, b) => b[1].done - a[1].done).map(([id, r]) => (
-                <tr key={id}>
+              {Array.from(byPerson.entries()).sort((a, b) => b[1].done - a[1].done).map(([id, r], index) => (
+                <tr key={id} data-spring-report-row style={{ animationDelay: `${index * 25}ms` }}>
                   <td className="px-5 py-2.5 font-medium text-slate-800">{names[id] ?? '—'}</td>
                   <td className="px-3 py-2.5 text-right">{r.done}</td>
                   <td className={`px-3 py-2.5 text-right ${r.late ? 'font-semibold text-red-600' : 'text-slate-400'}`}>{r.late}</td>
@@ -112,7 +112,7 @@ export default async function ReportsPage(props: { searchParams: Promise<{ month
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {byClient.sort((a, b) => b.created - a.created).map((r, index) => (
-                <tr key={`${r.name}-${index}`}>
+                <tr key={`${r.name}-${index}`} data-spring-report-row style={{ animationDelay: `${index * 25}ms` }}>
                   <td className="px-5 py-2.5 font-medium text-slate-800">{r.name}</td>
                   <td className="px-3 py-2.5 text-right">{r.created}</td>
                   <td className="px-3 py-2.5 text-right">{r.tickets}</td>

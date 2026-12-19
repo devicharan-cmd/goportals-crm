@@ -530,6 +530,7 @@ export function TaskBoard({
           ref={boardScrollRef}
           className={cn('relative z-10 -mx-4 grid min-h-[var(--task-board-body-height,200px)] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-0 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 sm:mx-0 sm:px-0 2xl:auto-cols-[minmax(240px,1fr)]', tasks.length === 0 && '!min-h-0')}
           style={{
+            overflowY: 'hidden',
             marginTop: 'calc(-1 * var(--task-board-body-height, 200px))',
             ...(tasks.length === 0 ? { height: 'var(--task-board-body-height, 200px)' } : {}),
           }}

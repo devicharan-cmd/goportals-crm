@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { cn, errorMessage } from '@/lib/utils'
-import { showSuccessToast } from '@/lib/ui-toast'
+import { showErrorToast, showSuccessToast } from '@/lib/ui-toast'
 import { useSingleFlight } from '@/components/shared/useSingleFlight'
 
 export function DeleteButton({
@@ -85,7 +85,8 @@ export function DeleteButton({
       setError(failure)
       return
     }
-    showSuccessToast(warning ?? successMessage ?? `${itemName[0].toUpperCase()}${itemName.slice(1)} deleted`)
+    if (warning) showErrorToast(warning)
+    else showSuccessToast(successMessage ?? `${itemName[0].toUpperCase()}${itemName.slice(1)} deleted`)
     router.push(redirectTo)
     router.refresh()
   }

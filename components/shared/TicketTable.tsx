@@ -53,12 +53,17 @@ export function TicketTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {tickets.map(t => (
+          {tickets.map((t, index) => (
             <tr
               key={t.id}
+              data-staff-ticket-row={audience === 'staff' && hrefBase === '/tickets' ? '' : undefined}
+              style={audience === 'staff' && hrefBase === '/tickets' ? { animationDelay: `${120 + (tickets.length > 1 ? index * 600 / (tickets.length - 1) : 0)}ms` } : undefined}
               onClick={event => {
                 if ((event.target as HTMLElement).closest('a, button, input, select, textarea, [role="button"]')) return
-                router.push(`${hrefBase}/${t.id}`)
+                const href = `${hrefBase}/${t.id}`
+                if (audience === 'staff' && hrefBase === '/tickets'
+                  && !window.dispatchEvent(new CustomEvent('gp:staff-ticket-navigate', { detail: href, cancelable: true }))) return
+                router.push(href)
               }}
               className="group cursor-pointer hover:bg-slate-50/80 transition-colors"
             >
@@ -91,8 +96,9 @@ export function TicketTable({
       </table>
 
       <ul className="divide-y divide-slate-100 md:hidden">
-        {tickets.map(t => (
-          <li key={t.id}>
+        {tickets.map((t, index) => (
+          <li key={t.id} data-staff-ticket-row={audience === 'staff' && hrefBase === '/tickets' ? '' : undefined}
+            style={audience === 'staff' && hrefBase === '/tickets' ? { animationDelay: `${120 + (tickets.length > 1 ? index * 600 / (tickets.length - 1) : 0)}ms` } : undefined}>
             <Link href={`${hrefBase}/${t.id}`} prefetch={false} className="block px-3 py-2.5 active:bg-slate-50 sm:px-4 sm:py-3">
               <div className="flex items-start justify-between gap-2">
                 <p className="min-w-0 text-[13px] font-medium leading-5 text-slate-900"><span className="mr-1.5 font-mono text-[10px] font-semibold text-[#045E80]">{ticketCode(t.ticket_number)}</span>{t.subject}</p>

@@ -104,7 +104,7 @@ export function StaffDirectory({ rows, departments, canEdit, actorId, actorRole,
         </div>
       </div>
       {filteredRows.length ? (
-        <div className="grid w-full min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-3 p-1 sm:p-4 md:grid-cols-3 2xl:grid-cols-4">
+        <div data-spring-directory className="grid w-full min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-3 p-1 sm:p-4 md:grid-cols-3 2xl:grid-cols-4">
           {filteredRows.map(row => (
             <StaffProfileCard key={row.id} row={row} departments={departments} canEdit={canEdit} actorId={actorId} />
           ))}

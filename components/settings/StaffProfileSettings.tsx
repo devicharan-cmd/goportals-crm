@@ -312,13 +312,17 @@ export function StaffProfileSettings({
     }
 
     const imageUrl = supabase.storage.from(PROFILE_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl
-    const { error: updateError } = await supabase.from('profiles').update({ avatar_url: imageUrl }).eq('id', profile.id)
-    if (updateError) {
+    const { data: updatedProfile, error: updateError } = await supabase.from('profiles').update({ avatar_url: imageUrl }).eq('id', profile.id).select('id').maybeSingle()
+    if (updateError || !updatedProfile) {
+      if (updateError && !updateError.code) {
+        setImageBusy(false)
+        return setImageError('The photo update could not be confirmed. Refresh the profile before retrying.')
+      }
       const { error: cleanupError } = await supabase.storage.from(PROFILE_IMAGE_BUCKET).remove([path])
       setImageBusy(false)
       return setImageError(cleanupError
-        ? `${errorMessage(updateError)} The uploaded image could not be cleaned up: ${errorMessage(cleanupError)}`
-        : errorMessage(updateError))
+        ? `${updateError ? errorMessage(updateError) : 'Profile update was not confirmed.'} The uploaded image could not be cleaned up: ${errorMessage(cleanupError)}`
+        : updateError ? errorMessage(updateError) : 'Profile update was not confirmed.')
     }
 
     const oldPath = getStoredImagePath(currentImage)
@@ -359,10 +363,10 @@ export function StaffProfileSettings({
       return
     }
     const supabase = createClient()
-    const { error: updateError } = await supabase.from('profiles').update({ avatar_url: null }).eq('id', profile.id)
-    if (updateError) {
+    const { data: updatedProfile, error: updateError } = await supabase.from('profiles').update({ avatar_url: null }).eq('id', profile.id).select('id').maybeSingle()
+    if (updateError || !updatedProfile) {
       setImageBusy(false)
-      return setImageError(errorMessage(updateError))
+      return setImageError(updateError ? errorMessage(updateError) : 'Profile update was not confirmed.')
     }
     const oldPath = getStoredImagePath(currentImage)
     let cleanupMessage = ''
@@ -540,12 +544,14 @@ export function StaffProfileSettings({
         updates.weekly_capacity_hours = weeklyCapacity ? parseInt(weeklyCapacity, 10) : 40
       }
 
-      const { error: profileError } = await supabase
+      const { data: updatedProfile, error: profileError } = await supabase
         .from('profiles')
         .update(updates)
         .eq('id', profile.id)
+        .select('id').maybeSingle()
 
       if (profileError) throw profileError
+      if (!updatedProfile) throw new Error('Profile update was not confirmed.')
 
       const { error: detailsError } = await supabase.from('staff_profile_details').upsert({
         profile_id: profile.id,

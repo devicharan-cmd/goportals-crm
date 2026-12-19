@@ -21,7 +21,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
   const pocId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchParams.poc ?? '')
     ? searchParams.poc!
     : ''
-  const [me, { data, error: clientsError }] = await Promise.all([
+  const [me, { data, error: clientsError }, stars] = await Promise.all([
     mePromise,
     supabase.rpc('staff_client_directory_page', {
       p_search: null,
@@ -30,6 +30,7 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
       p_limit: CLIENT_PAGE_SIZE,
       p_poc_id: pocId || null,
     }),
+    supabase.rpc('staff_client_star_ids'),
   ])
   if (clientsError) throw clientsError
   if (!data || typeof data !== 'object') throw new Error('Client directory returned an invalid response')
@@ -58,6 +59,10 @@ export default async function ClientsPage(props: { searchParams: Promise<{ statu
       openWorkCounts={{}}
     >
       <ClientDirectory
+        key={me.id}
+        profileId={me.id}
+        initialStarredIds={Array.isArray(stars.data) ? stars.data as string[] : []}
+        initialStarsAvailable={!stars.error && Array.isArray(stars.data)}
         canSwitchView={me.role === 'super_admin' || me.role === 'manager'}
         initialView={searchParams.view === 'list' ? 'list' : searchParams.view === 'cards' ? 'cards' : cookieStore.get('gp-client-directory-view')?.value === 'cards' ? 'cards' : 'list'}
       />

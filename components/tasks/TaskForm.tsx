@@ -22,6 +22,7 @@ import { cn, dueDateFor, errorMessage, ticketCode } from '@/lib/utils'
 import type { AppRole, Department, DeadlineType, Platform, Service, Task, TaskPriority, TaskType, TaskVisibility, TicketStatus } from '@/types/database'
 import { useSingleFlight } from '@/components/shared/useSingleFlight'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
+import { notifyTaskSaved } from '@/lib/task-confirmation'
 
 type Option = { id: string; name: string; avatarUrl?: string | null; employeeId?: string; role?: string; avatarRole?: AppRole; clientId?: string }
 type TicketOption = {
@@ -220,6 +221,10 @@ export function TaskForm(p: TaskFormProps) {
     estimated_hours: t?.estimated_hours == null ? '' : String(t.estimated_hours),
   })
   const [saving, setSaving] = useState(false)
+  const creationRequestId = useRef<string | null>(null)
+  const creationKind = useRef<'single' | 'multi' | 'schedule' | null>(null)
+  const savedCreation = useRef<{ taskId: string; taskIds: string[]; scheduleId: string | null } | null>(null)
+  const savedAttachments = useRef(new WeakMap<File, Set<string>>())
   const [error, setError] = useState('')
   const [titleError, setTitleError] = useState('')
   const [descriptionError, setDescriptionError] = useState('')
@@ -618,43 +623,63 @@ export function TaskForm(p: TaskFormProps) {
 
     try {
     const supabase = createClient()
-    const taskId = p.mode === 'create' && form.assignee_ids.length < 2 ? crypto.randomUUID() : undefined
+    if (p.mode === 'create' && !creationRequestId.current) creationRequestId.current = crypto.randomUUID()
+    if (p.mode === 'create') {
+      const kind = scheduledCreate ? 'schedule' : form.assignee_ids.length > 1 ? 'multi' : 'single'
+      if (creationKind.current && creationKind.current !== kind) {
+        setError('The previous request may have been saved. Check Tasks before changing the creation method.')
+        setSaving(false)
+        return
+      }
+      creationKind.current = kind
+    }
+    const taskId = p.mode === 'create' ? creationRequestId.current! : undefined
     let scheduleId: string | null = null
     let savedTaskId: string
     let savedTaskIds: string[] = []
-    if (scheduledCreate) {
-      const { data: createdSchedule, error: scheduleError } = await supabase.rpc('create_task_schedule', {
+    if (p.mode === 'create' && savedCreation.current) {
+      savedTaskId = savedCreation.current.taskId
+      savedTaskIds = savedCreation.current.taskIds
+      scheduleId = savedCreation.current.scheduleId
+    } else if (scheduledCreate) {
+      const { data: createdSchedule, error: scheduleError } = await supabase.rpc('create_staff_task_once', {
+        p_request_id: taskId,
+        p_kind: 'schedule',
+        p_payload: { ...payload, due_date: null, deadline_type: null },
         p_task_id: taskId,
-        p_task_payload: { ...payload, due_date: null, deadline_type: null },
         p_repeat_type: scheduleRepeat,
         p_interval_days: scheduleRepeat === 'custom' ? Number(scheduleCustomDays) : null,
         p_start_date: scheduleStartDate,
         p_schedule_time: scheduleTime,
       })
-      if (scheduleError || !createdSchedule) {
+      const savedScheduleId = (createdSchedule as { schedule_id?: string } | null)?.schedule_id
+      if (scheduleError || !savedScheduleId) {
         setError(errorMessage(scheduleError ?? new Error('Could not save the task schedule.')))
         setSaving(false)
         return
       }
-      scheduleId = createdSchedule as string
+      scheduleId = savedScheduleId
       savedTaskId = taskId!
     } else if (p.mode === 'create') {
       if (form.assignee_ids.length > 1) {
-        const { data, error } = await supabase.rpc('create_task_with_assignees', {
-          p_task_payload: payload,
+        const { data, error } = await supabase.rpc('create_staff_task_once', {
+          p_request_id: taskId,
+          p_kind: 'multi',
+          p_payload: payload,
           p_assignee_ids: form.assignee_ids,
         })
-        if (error || !data?.length) {
+        const ids = (data as { task_ids?: string[] } | null)?.task_ids
+        if (error || !ids?.length) {
           setError(errorMessage(error ?? new Error('Could not create the multi-assignee task.')))
           setSaving(false)
           return
         }
-        savedTaskIds = (data as { task_id: string }[]).map(row => row.task_id)
+        savedTaskIds = ids
         savedTaskId = savedTaskIds[0]
       } else {
         const { error } = await supabase.from('tasks').insert({ ...payload, id: taskId })
         if (error) {
-          setError(errorMessage(error))
+          setError(error.code === '23505' ? 'This task may already have been saved. Check Tasks before creating it again.' : errorMessage(error))
           setSaving(false)
           return
         }
@@ -698,27 +723,23 @@ export function TaskForm(p: TaskFormProps) {
         }
       }
     }
+    if (p.mode === 'create' && !savedCreation.current) {
+      savedCreation.current = { taskId: savedTaskId, taskIds: savedTaskIds, scheduleId }
+    }
     if (files.length > 0) {
-      let uploadedCount = 0
-      const uploadedPaths: string[] = []
-      const targetTaskIds = scheduledCreate ? [savedTaskId] : savedTaskIds
+      const targetTaskIds = scheduleId ? [savedTaskId] : savedTaskIds
       for (const targetTaskId of targetTaskIds) {
        for (const file of files) {
+        if (savedAttachments.current.get(file)?.has(targetTaskId)) continue
         const safeName = file.name.replace(/[\\/]/g, '_')
         const path = `${targetTaskId}/${crypto.randomUUID()}-${safeName}`
         const { error: storageError } = await supabase.storage.from('task-files').upload(path, file)
         if (storageError) {
-          if (scheduledCreate) {
-            if (uploadedPaths.length) await supabase.storage.from('task-files').remove(uploadedPaths)
-            await supabase.rpc('discard_task_schedule_setup', { p_schedule_id: scheduleId })
-          }
-          setFiles(scheduledCreate ? files : files.slice(uploadedCount))
-          setError(`${scheduledCreate ? 'Schedule saved, but' : 'Task saved, but'} "${file.name}" could not be uploaded: ${errorMessage(storageError)}`)
+          setError(`${scheduleId ? 'Schedule saved, but' : 'Task saved, but'} "${file.name}" could not be uploaded. Retry to finish attaching files: ${errorMessage(storageError)}`)
           setSaving(false)
           return
         }
-        uploadedPaths.push(path)
-        const { error: attachmentError } = scheduledCreate
+        const { error: attachmentError } = scheduleId
           ? await supabase.from('task_schedule_attachments').insert({
               schedule_id: scheduleId,
               uploaded_by: p.meId,
@@ -737,31 +758,30 @@ export function TaskForm(p: TaskFormProps) {
             })
         if (attachmentError) {
           const { error: cleanupError } = await supabase.storage.from('task-files').remove([path])
-          if (scheduledCreate) {
-            if (uploadedPaths.length > 1) await supabase.storage.from('task-files').remove(uploadedPaths.slice(0, -1))
-            await supabase.rpc('discard_task_schedule_setup', { p_schedule_id: scheduleId })
-          }
-          setFiles(scheduledCreate ? files : files.slice(uploadedCount))
           setError(cleanupError
-            ? `${scheduledCreate ? 'Schedule saved' : 'Task saved'}, but "${file.name}" could not be attached: ${errorMessage(attachmentError)} The uploaded file could not be cleaned up.`
-            : `${scheduledCreate ? 'Schedule saved, but' : 'Task saved, but'} "${file.name}" could not be attached: ${errorMessage(attachmentError)}`)
+            ? `${scheduleId ? 'Schedule saved' : 'Task saved'}, but "${file.name}" could not be attached: ${errorMessage(attachmentError)} The uploaded file could not be cleaned up.`
+            : `${scheduleId ? 'Schedule saved, but' : 'Task saved, but'} "${file.name}" could not be attached: ${errorMessage(attachmentError)}`)
           setSaving(false)
           return
         }
-        uploadedCount += 1
+        const completed = savedAttachments.current.get(file) ?? new Set<string>()
+        completed.add(targetTaskId)
+        savedAttachments.current.set(file, completed)
        }
       }
     }
+    if (scheduleId) notifyTaskSaved('scheduled')
+    else if (p.mode === 'create') notifyTaskSaved('created', savedTaskIds.length)
     if (p.onSaved) {
       setSaving(false)
       p.onSaved()
       router.refresh()
       return
     }
-    if (scheduledCreate) {
-      router.replace('/tasks?scheduled=1')
+    if (scheduleId) {
+      router.replace('/tasks')
     } else if (p.mode === 'create') {
-      router.replace(`/tasks/${savedTaskId}?created=1`)
+      router.replace(`/tasks/${savedTaskId}`)
     } else {
       router.refresh()
     }

@@ -17,6 +17,7 @@ import { DEADLINE_OPTIONS, PRIORITY_OPTIONS, TYPE_OPTIONS } from '@/lib/constant
 import { rafThrottle } from '@/lib/raf-throttle'
 import { cn, dueDateFor, errorMessage, ticketCode } from '@/lib/utils'
 import { showErrorToast } from '@/lib/ui-toast'
+import { notifyTaskSaved } from '@/lib/task-confirmation'
 import type { AssigneeOption } from '@/lib/queries'
 import type { DeadlineType, Department, Platform, Service, TaskPriority, TaskType, TaskVisibility, Ticket } from '@/types/database'
 import { useSingleFlight } from '@/components/shared/useSingleFlight'
@@ -261,6 +262,8 @@ export function CreateTasksModal({
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [createdTaskIds, setCreatedTaskIds] = useState<string[] | null>(null)
+  const requestTaskIds = useRef<string[] | null>(null)
+  const requestScheduleFlags = useRef<boolean[] | null>(null)
   const [scheduleIds, setScheduleIds] = useState<(string | null)[] | null>(null)
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, boolean>>({})
   const [assigneeDropdownOpen, setAssigneeDropdownOpen] = useState(false)
@@ -273,6 +276,8 @@ export function CreateTasksModal({
   const clientName = (ticket as any).client?.company_name || 'the client'
 
   function show() {
+    requestTaskIds.current = null
+    requestScheduleFlags.current = null
     setRows([emptyRow(ticket)])
     setError('')
     setFieldErrors({})
@@ -286,12 +291,16 @@ export function CreateTasksModal({
   async function handleOpenModal() {
     if (saving) return
     const supabase = createClient()
-    const { data: ticketCheck } = await supabase
+    const { data: ticketCheck, error: ticketError } = await supabase
       .from('tickets')
       .select('id')
       .eq('id', ticket.id)
       .maybeSingle()
 
+    if (ticketError) {
+      showErrorToast('Could not check the ticket. Check your connection and try again.')
+      return
+    }
     if (!ticketCheck) {
       showErrorToast(`This ticket was deleted by ${clientName} and doesn't exist anymore.`)
       router.push('/tickets')
@@ -405,12 +414,17 @@ export function CreateTasksModal({
     const supabase = createClient()
 
     // Ensure ticket was not deleted by client before creating tasks
-    const { data: ticketCheck } = await supabase
+    const { data: ticketCheck, error: ticketError } = await supabase
       .from('tickets')
       .select('id')
       .eq('id', ticket.id)
       .maybeSingle()
 
+    if (ticketError) {
+      setSaving(false)
+      setError('Could not check the ticket. Check your connection and try again.')
+      return
+    }
     if (!ticketCheck) {
       setSaving(false)
       setOpen(false)
@@ -422,7 +436,16 @@ export function CreateTasksModal({
 
     let taskIds = createdTaskIds
     if (!taskIds) {
-      const newTaskIds = rows.map(() => crypto.randomUUID())
+      if (!requestTaskIds.current) {
+        requestTaskIds.current = rows.map(() => crypto.randomUUID())
+        requestScheduleFlags.current = rows.map(row => row.schedule_enabled)
+      }
+      const newTaskIds = requestTaskIds.current
+      if (newTaskIds.length !== rows.length || rows.some((row, index) => row.schedule_enabled !== requestScheduleFlags.current?.[index])) {
+        setSaving(false)
+        setError('The previous request may have been saved. Check Tasks before starting a new request.')
+        return
+      }
       const immediateRows = rows.flatMap((r, i) => r.schedule_enabled ? [] : [{
           id: newTaskIds[i],
           client_id: ticket.client_id,
@@ -445,8 +468,8 @@ export function CreateTasksModal({
       if (immediateRows.length) {
         const { error: insertError } = await supabase.from('tasks').insert(immediateRows)
         if (insertError) {
-          const { data: exists } = await supabase.from('tickets').select('id').eq('id', ticket.id).maybeSingle()
-          if (!exists) {
+          const { data: exists, error: checkError } = await supabase.from('tickets').select('id').eq('id', ticket.id).maybeSingle()
+          if (!checkError && !exists) {
             setSaving(false)
             setOpen(false)
             showErrorToast(`This ticket was deleted by ${clientName} and doesn't exist anymore.`)
@@ -455,7 +478,9 @@ export function CreateTasksModal({
             return
           }
           setSaving(false)
-          setError(errorMessage(insertError))
+          setError(insertError.code === '23505'
+            ? 'These tasks may already have been saved. Check Tasks before creating them again.'
+            : errorMessage(insertError))
           return
         }
       }
@@ -467,9 +492,11 @@ export function CreateTasksModal({
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index]
       if (!row.schedule_enabled || activeScheduleIds[index]) continue
-      const { data: scheduleId, error: scheduleError } = await supabase.rpc('create_task_schedule', {
+      const { data: scheduleResult, error: scheduleError } = await supabase.rpc('create_staff_task_once', {
+          p_request_id: taskIds[index],
+          p_kind: 'schedule',
           p_task_id: taskIds[index],
-          p_task_payload: {
+          p_payload: {
             title: row.title.trim(), description: row.description.trim() || null,
             client_id: ticket.client_id, ticket_id: ticket.id, visibility: row.visibility as TaskVisibility,
             type: row.type, priority: row.priority, is_urgent: row.is_urgent,
@@ -483,6 +510,7 @@ export function CreateTasksModal({
           p_start_date: row.schedule_start_date,
           p_schedule_time: row.schedule_time,
       })
+      const scheduleId = (scheduleResult as { schedule_id?: string } | null)?.schedule_id
       if (scheduleError || !scheduleId) {
         setScheduleIds(activeScheduleIds)
         setSaving(false)
@@ -537,9 +565,11 @@ export function CreateTasksModal({
     }
 
     setOpen(false)
-    if (rows.some(row => row.schedule_enabled)) router.push(`/tickets/${ticket.id}?scheduled=1`)
-    else if (taskIds.length === 1) router.push(`/tasks/${taskIds[0]}?created=1`)
-    else router.push(`/tickets/${ticket.id}?created=1`)
+    const scheduledCount = rows.filter(row => row.schedule_enabled).length
+    notifyTaskSaved(scheduledCount === rows.length ? 'scheduled' : scheduledCount ? 'mixed' : 'created', rows.length)
+    if (scheduledCount) router.push(`/tickets/${ticket.id}`)
+    else if (taskIds.length === 1) router.push(`/tasks/${taskIds[0]}`)
+    else router.push(`/tickets/${ticket.id}`)
   }
 
   return (
@@ -834,7 +864,11 @@ export function CreateTasksModal({
           </p>
           <div className="ml-auto flex items-center gap-2">
             <Button variant="secondary" size="lg" className="rounded-xl" disabled={saving} onClick={closeModal}>Cancel</Button>
-            <Button loading={saving} size="lg" className="rounded-xl bg-[#045E80] shadow-md hover:bg-[#034C68]" onClick={() => void runOnce('create-tasks', submit)}>
+            <Button loading={saving} size="lg" className="rounded-xl bg-[#045E80] shadow-md hover:bg-[#034C68]" onClick={() => void runOnce('create-tasks', async () => {
+              try { await submit() }
+              catch { setError('The request could not be confirmed. Check your connection and Tasks before retrying.') }
+              finally { setSaving(false) }
+            })}>
               {!saving && <Check className="h-4 w-4" />}
               Create {rows.length > 1 ? `${rows.length} tasks` : 'task'}
             </Button>

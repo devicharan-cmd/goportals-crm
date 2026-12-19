@@ -1395,6 +1395,14 @@ button[aria-haspopup="listbox"]:focus {
   from { opacity: 0; transform: translate3d(0, 10px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
+@keyframes spring-report-row-enter {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes spring-ticket-list-enter {
+  from { opacity: 0; transform: translate3d(0, 24px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
 @keyframes spring-board-column-enter {
   from { opacity: 0; transform: translate3d(0, 40px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
@@ -1407,15 +1415,24 @@ button[aria-haspopup="listbox"]:focus {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+@keyframes spring-settings-ink-enter {
+  from { opacity: 0; scale: 1 .6; }
+  to { opacity: 1; scale: 1 1; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .spring-page-view {
-    animation: dashboard-fade-in 250ms ease-out backwards;
-  }
   .spring-page-view [data-spring-card] {
     animation: dashboard-fade-rise 600ms var(--spring-power3-out) var(--spring-card-delay, 0ms) backwards;
   }
   .spring-page-view [data-spring-settings-tab] {
     animation: spring-settings-tab-enter 450ms var(--spring-power3-out) 100ms backwards;
+  }
+  .spring-page-view [data-spring-directory-item] {
+    animation: spring-directory-enter 450ms var(--spring-power3-out) var(--spring-directory-delay, 50ms) backwards;
+  }
+}
+@media (min-width: 641px) and (prefers-reduced-motion: no-preference) {
+  .spring-page-view [data-spring-settings-tab]::before {
+    animation: spring-settings-ink-enter 500ms var(--spring-back-2) 250ms backwards;
   }
 }
 @keyframes spring-settings-tab-enter {
@@ -1543,7 +1560,13 @@ button[aria-haspopup="listbox"]:focus {
   .dashboard-entrance > :nth-child(n + 4) .content-card:nth-child(3) { animation-delay: 630ms; }
   .dashboard-entrance > :nth-child(n + 4) .content-card:nth-child(4) { animation-delay: 700ms; }
   .ticket-page-entrance > :nth-child(2) {
-    animation: dashboard-fade-in 250ms ease-out backwards;
+    animation: spring-ticket-list-enter 600ms var(--spring-power3-out) backwards;
+  }
+  .ticket-page-entrance [data-staff-ticket-row] {
+    animation: spring-directory-enter 450ms var(--spring-power3-out) backwards;
+  }
+  .spring-page-view [data-spring-report-row] {
+    animation: spring-report-row-enter 400ms var(--spring-power3-out) backwards;
   }
   .task-board-card-lift {
     animation: task-board-card-lift 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;

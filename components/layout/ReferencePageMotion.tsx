@@ -14,12 +14,22 @@ export function ReferencePageMotion({ children, stagger = 60 }: { children: Reac
       const cards = Array.from(container.querySelectorAll<HTMLElement>('.content-card, [data-spring-panel]'))
         .filter(card => !card.closest('[aria-busy="true"], [role="dialog"], dialog, [hidden]')
           && !card.parentElement?.closest('.content-card')
+          && !card.closest('[data-spring-directory]')
+          && !card.querySelector('[data-spring-directory]')
           && card.getClientRects().length > 0)
         .filter(card => !seen.has(card))
       cards.forEach((card, index) => {
         seen.add(card)
         card.style.setProperty('--spring-card-delay', `${index * stagger}ms`)
         card.setAttribute('data-spring-card', '')
+      })
+      container.querySelectorAll<HTMLElement>('[data-spring-directory]').forEach(directory => {
+        Array.from(directory.children).forEach((element, index) => {
+          if (!(element instanceof HTMLElement) || seen.has(element)) return
+          seen.add(element)
+          element.style.setProperty('--spring-directory-delay', `${50 + index * 35}ms`)
+          element.setAttribute('data-spring-directory-item', '')
+        })
       })
     }
     apply()

@@ -132,6 +132,7 @@ The staff Tasks board and client portal Tasks board both render the shared `Task
 - Due dates are calendar dates entered by the user. `due_at` stores the normalized end-of-day timestamp where applicable. Shared date logic uses the India calendar (`Asia/Kolkata`) and is centralized in `lib/utils.ts`.
 - Completed/cancelled tasks are terminal for due-state display and are never shown as overdue.
 - Recurring schedules create future occurrences, retain schedule ownership on reassignment, and reuse linked attachments where the migrations allow it.
+- Task creation and scheduling confirmations follow successful database writes and attachment saves. Migration 293 adds per-user request receipts for scheduled and multi-assignee creation retries. Apply it in Supabase before deploying these flows.
 
 ## Tickets
 
@@ -145,6 +146,8 @@ The staff Tasks board and client portal Tasks board both render the shared `Task
 - Client ticket deletion is limited by ownership and whether work has been assigned/created, as enforced by the latest ticket-deletion migrations.
 
 ## Clients, staff, and master data
+
+- Client stars are personal staff preferences stored in Supabase, subject to current directory visibility. Migration 292 adds persistence and starred directory pagination. Apply it before deploying the updated directory. Older browser-only stars are not automatically assigned to an account.
 
 - `profiles` stores staff/client identity, role, status, reporting POC, job title, timezone, capacity, and avatar URL.
 - `departments`, `department_members`, and `client_handling_team` describe department coverage and GoPortals handling relationships. Super Admins and Managers can add or remove handling-team members for any department; Team Leads can view those assignments but cannot edit them. Migration `246_manager_client_team_all_departments.sql` renames the former `client_team` table in place without changing its data, then applies the write policy.

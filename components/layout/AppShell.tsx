@@ -140,7 +140,6 @@ export function AppShell({
   const [isOffline, setIsOffline] = useState(false)
   const [networkRevision, setNetworkRevision] = useState(0)
   const [navigation, setNavigation] = useState<{ from: string; to: string } | null>(null)
-  const [leavingContent, setLeavingContent] = useState<{ content: React.ReactNode } | null>(null)
   const [isNavigating, startNavigation] = useTransition()
   const realtimeUnavailableRef = useRef(false)
   const realtimeConnectedRef = useRef(false)
@@ -150,28 +149,11 @@ export function AppShell({
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(isClient ? null : user.avatarUrl ?? null)
   const profileMenuRef = useRef<HTMLDivElement>(null)
   const mobileDrawerRef = useRef<HTMLDivElement>(null)
-  const pageMainRef = useRef<HTMLElement>(null)
-  const exitAnimationRef = useRef<Animation | null>(null)
   const pathnameRef = useRef(pathname)
   pathnameRef.current = pathname
   const displayPathname = navigation?.from === pathname ? navigation.to : pathname
   const isStaffTicketDetail = /^\/tickets\/[^/]+\/?$/.test(pathname) && pathname !== '/tickets/new'
   const pageStagger = STAFF_PAGE_STAGGERS[pathname] ?? (isStaffTicketDetail ? 60 : undefined)
-  const isLeavingPage = leavingContent !== null
-  const isShowingRouteLoading = navigation?.from === pathname
-
-  useLayoutEffect(() => {
-    const main = pageMainRef.current
-    if (isClient || isLeavingPage || isShowingRouteLoading || !main || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const entrance = main.animate(
-      [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 250, easing: 'cubic-bezier(.333333, .666667, .666667, 1)' },
-    )
-    return () => entrance.cancel()
-  }, [pathname, isClient, isLeavingPage, isShowingRouteLoading])
-
-  useEffect(() => () => exitAnimationRef.current?.cancel(), [])
-
   useEffect(() => {
     if (isClient) return
     function navigateToTicket(event: Event) {
@@ -188,33 +170,12 @@ export function AppShell({
     return () => window.removeEventListener('gp:staff-ticket-navigate', navigateToTicket)
   }, [isClient, pathname, router, startNavigation])
 
-  const beginPageExit = () => {
-    const main = pageMainRef.current
-    if (isClient || !main || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    exitAnimationRef.current?.cancel()
-    setLeavingContent(current => current ?? { content: children })
-    const exit = main.animate(
-      [{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-8px)' }],
-      { duration: 180, easing: 'cubic-bezier(.333333, 0, .666667, 0)', fill: 'forwards' },
-    )
-    exitAnimationRef.current = exit
-    exit.onfinish = () => {
-      if (exitAnimationRef.current !== exit) return
-      exit.cancel()
-      exitAnimationRef.current = null
-      setLeavingContent(null)
-    }
-  }
-
   useLayoutEffect(() => {
     if (navigation && (!isNavigating || pathname !== navigation.from)) setNavigation(null)
   }, [isNavigating, navigation, pathname])
 
   useEffect(() => {
     const onHistoryNavigation = () => {
-      exitAnimationRef.current?.cancel()
-      exitAnimationRef.current = null
-      setLeavingContent(null)
       setNavigation(null)
     }
     window.addEventListener('popstate', onHistoryNavigation)
@@ -808,7 +769,6 @@ export function AppShell({
                       onNavigate={event => {
                         event.preventDefault()
                         if (pathname === item.href && !navigation) return
-                        beginPageExit()
                         setNavigation(pathname === item.href ? null : { from: pathname, to: item.href })
                         startNavigation(() => router.push(item.href))
                       }}
@@ -989,8 +949,8 @@ export function AppShell({
           </div>
         )}
         <div className="app-main min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:#9aa8b8_transparent] [scrollbar-width:thin]">
-          <main ref={pageMainRef} className="app-page-main mx-auto w-full overflow-x-clip p-3 print:p-0 sm:p-4 lg:px-6 lg:pb-4 lg:pt-4">
-            {leavingContent ? leavingContent.content : navigation?.from === pathname ? (
+          <main className="app-page-main mx-auto w-full overflow-x-clip p-3 print:p-0 sm:p-4 lg:px-6 lg:pb-4 lg:pt-4">
+            {navigation?.from === pathname ? (
               <Suspense fallback={<span role="status" className="sr-only">Loading page…</span>}>
                 <SidebarRouteLoading destination={navigation.to} isClient={isClient} />
               </Suspense>

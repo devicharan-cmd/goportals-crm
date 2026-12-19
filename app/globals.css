@@ -1395,6 +1395,10 @@ button[aria-haspopup="listbox"]:focus {
   from { opacity: 0; transform: translate3d(0, 10px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
+[data-spring-view-changed] {
+  --client-list-delay: 100ms;
+  --client-gallery-delay: 0ms;
+}
 @keyframes spring-report-row-enter {
   from { opacity: 0; transform: translate3d(0, 8px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }

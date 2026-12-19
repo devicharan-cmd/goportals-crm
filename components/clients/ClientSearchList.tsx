@@ -12,6 +12,7 @@ import { Alert, Avatar, CompanyAvatar, EmptyState } from '@/components/ui/primit
 import { Card } from '@/components/ui/primitives'
 import { AccountStatusBadge } from '@/components/ui/badges'
 import { ClientFormModal } from '@/components/clients/ClientFormModal'
+import { ReferenceTabStage } from '@/components/layout/ReferenceTabStage'
 import { errorMessage, formatDate, ticketCode } from '@/lib/utils'
 import { formatMobilePhoneForDisplay, getMobilePhoneDisplayParts } from '@/lib/phone-display'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
@@ -20,6 +21,7 @@ import { showErrorToast } from '@/lib/ui-toast'
 import type { ClientDirectoryPocOption, ClientDirectoryRow } from '@/lib/queries'
 
 type ClientRow = ClientDirectoryRow
+const CLIENT_VIEW_ORDER = ['list', 'cards'] as const
 type ClientStatus = '' | 'active' | 'pending' | 'suspended' | 'rejected'
 type ClientOpenWorkCount = { tasks: number; tickets: number }
 type ClientOpenTicket = { id: string; ticket_number: number }
@@ -363,7 +365,7 @@ export function ClientSearchResults({ clients, starred, onToggleStar, starAnimat
                 const primaryPoc = client.client_pocs?.[0]
                 const phoneParts = getMobilePhoneDisplayParts(client.contact_phone)
                 return (
-                  <tr key={client.id} style={{ animationDelay: `calc(200ms + ${index * 35}ms)` }} onClick={() => router.push(`/clients/${client.id}?view=list`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
+                  <tr key={client.id} style={{ animationDelay: `calc(var(--client-list-delay, 200ms) + ${index * 35}ms)` }} onClick={() => router.push(`/clients/${client.id}?view=list`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
                     <td className="max-w-0 px-3.5 py-[9px]">
                       <Link href={`/clients/${client.id}?view=list`} onClick={event => event.stopPropagation()} className="flex min-w-0 items-center gap-2.5 font-semibold text-[#15201c] hover:text-[#034c68]">
                         <CompanyAvatar name={client.company_name} src={client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null} size="sm" className="!h-[26px] !w-[26px] !shrink-0 !rounded-[8px] !text-[13px] !bg-[#d8edc3] !text-[#1f5630]" />
@@ -716,6 +718,7 @@ export function ClientDirectory({ canSwitchView, initialView, profileId, initial
       </div>
 
       {!starsAvailable && <Alert>Starred clients could not be loaded. <button type="button" className="underline" onClick={() => { void refreshStars() }}>Retry</button></Alert>}
+      <ReferenceTabStage active={view} order={CLIENT_VIEW_ORDER} mode="company-view">
       {view === 'list' ? <Card className="client-empty-card !rounded-[14px] flex min-h-0 flex-1 flex-col overflow-hidden"><ClientSearchResults clients={visiblePage} starred={starred} onToggleStar={toggleStar} starAnimation={starAnimation} disabledStars={starsAvailable ? savingStars : null} /><ClientPagination page={page} itemCount={visible.length} hasMore={hasMoreClients} loading={loadingMoreClients || searching} onPageChange={target => { void changePage(target) }} /></Card> : <>
         {error && <Alert>{error}</Alert>}
         {searching && <span role="status" className="sr-only">Searching clients</span>}
@@ -724,7 +727,7 @@ export function ClientDirectory({ canSwitchView, initialView, profileId, initial
             {visiblePage.map((client, index) => {
               const image = client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null
               const isStarred = starred.includes(client.id)
-              return <article key={client.id} style={{ animationDelay: `calc(150ms + ${index * 35}ms)` }} onClick={canSwitchView ? () => setSelectedId(client.id) : undefined} className={`client-directory-card relative grid min-w-0 content-start gap-3.5 rounded-2xl border border-[#e5e8e0] bg-[#fdfdfa] p-[18px] text-[#15201c] shadow-[0_1px_2px_#15201c0d] transition-[border-color,box-shadow] duration-200 hover:border-[#d6dad0] hover:shadow-[0_2px_6px_#15201c12] ${canSwitchView ? 'cursor-pointer' : ''}`}>
+              return <article key={client.id} style={{ animationDelay: `calc(var(--client-gallery-delay, 150ms) + ${index * 35}ms)` }} onClick={canSwitchView ? () => setSelectedId(client.id) : undefined} className={`client-directory-card relative grid min-w-0 content-start gap-3.5 rounded-2xl border border-[#e5e8e0] bg-[#fdfdfa] p-[18px] text-[#15201c] shadow-[0_1px_2px_#15201c0d] transition-[border-color,box-shadow] duration-200 hover:border-[#d6dad0] hover:shadow-[0_2px_6px_#15201c12] ${canSwitchView ? 'cursor-pointer' : ''}`}>
                 <div className="flex h-14 items-start justify-between">
                   <CompanyAvatar name={client.company_name} src={image} size="md" className="!h-14 !w-14 !rounded-[15px] !text-xl !bg-[#d8edc3] !text-[#1f5630]" />
                   <button type="button" disabled={!starsAvailable || savingStars.has(client.id)} aria-label={isStarred ? `Unstar ${client.company_name}` : `Star ${client.company_name}`} aria-pressed={isStarred} onClick={event => { event.stopPropagation(); void toggleStar(client.id) }} className="relative grid h-[34px] w-[34px] cursor-pointer place-items-center rounded-[10px] text-[#66726c] transition-colors duration-200 hover:bg-[#f2f4ee] hover:text-[#15201c]">
@@ -755,6 +758,7 @@ export function ClientDirectory({ canSwitchView, initialView, profileId, initial
           </div>}
         <ClientPagination page={page} itemCount={visible.length} hasMore={hasMoreClients} loading={loadingMoreClients || searching} onPageChange={target => { void changePage(target) }} />
       </>}
+      </ReferenceTabStage>
 
       {canSwitchView && <>
       <div className={`notification-drawer-backdrop ${selected ? 'notification-drawer-backdrop-open' : ''}`} aria-hidden="true" />

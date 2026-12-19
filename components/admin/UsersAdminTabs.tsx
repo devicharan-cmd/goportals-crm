@@ -10,8 +10,10 @@ import type { StaffRow, UnlinkedClientAccount } from '@/components/admin/UserAdm
 import { PendingInvites, StaffDirectory, UnlinkedClientAccounts } from '@/components/admin/UserAdmin'
 import { ChangePocTab } from '@/components/admin/ChangePocTab'
 import { SlidingTabGroup } from '@/components/layout/SlidingTabGroup'
+import { ReferenceTabStage } from '@/components/layout/ReferenceTabStage'
 
 type Tab = 'users' | 'invites' | 'change-poc'
+const TAB_ORDER: readonly Tab[] = ['users', 'invites', 'change-poc']
 
 function InviteTabLoading() {
   const placeholder = (className: string) => <span aria-hidden="true" className={`block animate-pulse rounded-md bg-slate-200/80 ${className}`} />
@@ -104,6 +106,7 @@ export function UsersAdminTabs({ rows, departments, invites, inviteButton, unlin
         ))}
       </SlidingTabGroup>
 
+      <ReferenceTabStage active={tab} order={TAB_ORDER}>
       {tab === 'users' && (
         <div className={cn('w-full min-w-0', actorRole === 'super_admin' && unlinkedClientAccounts.length > 0 ? 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_380px]' : '')}>
           <Card className="w-full min-w-0 overflow-hidden">
@@ -136,6 +139,7 @@ export function UsersAdminTabs({ rows, departments, invites, inviteButton, unlin
       {tab === 'change-poc' && actorRole === 'super_admin' && (
         <ChangePocTab rows={rows} departments={departments} people={people} initialSelectedIds={initialSelection} />
       )}
+      </ReferenceTabStage>
     </div>
   )
 }

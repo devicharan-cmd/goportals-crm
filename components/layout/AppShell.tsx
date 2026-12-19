@@ -995,7 +995,7 @@ export function AppShell({
                 <SidebarRouteLoading destination={navigation.to} isClient={isClient} />
               </Suspense>
             ) : !isClient && pageStagger !== undefined ? (
-              <ReferencePageMotion key={pathname} stagger={pageStagger}>
+              <ReferencePageMotion key={pathname} stagger={pageStagger} directoryDelay={pathname === '/team' ? 50 : 0}>
                 {children}
               </ReferencePageMotion>
             ) : children}

@@ -57,7 +57,7 @@ export function TicketTable({
             <tr
               key={t.id}
               data-staff-ticket-row={audience === 'staff' && hrefBase === '/tickets' ? '' : undefined}
-              style={audience === 'staff' && hrefBase === '/tickets' ? { animationDelay: `${120 + (tickets.length > 1 ? index * 600 / (tickets.length - 1) : 0)}ms` } : undefined}
+              style={audience === 'staff' && hrefBase === '/tickets' ? { animationDelay: `${120 + index * Math.min(25, 600 / Math.max(1, tickets.length - 1))}ms` } : undefined}
               onClick={event => {
                 if ((event.target as HTMLElement).closest('a, button, input, select, textarea, [role="button"]')) return
                 const href = `${hrefBase}/${t.id}`
@@ -98,7 +98,7 @@ export function TicketTable({
       <ul className="divide-y divide-slate-100 md:hidden">
         {tickets.map((t, index) => (
           <li key={t.id} data-staff-ticket-row={audience === 'staff' && hrefBase === '/tickets' ? '' : undefined}
-            style={audience === 'staff' && hrefBase === '/tickets' ? { animationDelay: `${120 + (tickets.length > 1 ? index * 600 / (tickets.length - 1) : 0)}ms` } : undefined}>
+            style={audience === 'staff' && hrefBase === '/tickets' ? { animationDelay: `${120 + index * Math.min(25, 600 / Math.max(1, tickets.length - 1))}ms` } : undefined}>
             <Link href={`${hrefBase}/${t.id}`} prefetch={false} className="block px-3 py-2.5 active:bg-slate-50 sm:px-4 sm:py-3">
               <div className="flex items-start justify-between gap-2">
                 <p className="min-w-0 text-[13px] font-medium leading-5 text-slate-900"><span className="mr-1.5 font-mono text-[10px] font-semibold text-[#045E80]">{ticketCode(t.ticket_number)}</span>{t.subject}</p>

@@ -1565,8 +1565,11 @@ button[aria-haspopup="listbox"]:focus {
   .ticket-page-entrance [data-staff-ticket-row] {
     animation: spring-directory-enter 450ms var(--spring-power3-out) backwards;
   }
-  .spring-page-view [data-spring-report-row] {
-    animation: spring-report-row-enter 400ms var(--spring-power3-out) backwards;
+  .spring-page-view [data-spring-report-section] {
+    animation: spring-directory-enter 500ms var(--spring-power3-out) 200ms backwards;
+  }
+  .spring-page-view [data-spring-report-section] + [data-spring-report-section] {
+    animation-delay: 250ms;
   }
   .task-board-card-lift {
     animation: task-board-card-lift 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;

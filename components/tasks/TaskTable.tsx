@@ -142,7 +142,7 @@ export function TaskTable({
           {displayTasks.map((t, index) => {
             const urgent = urgentInSubtitle && t.is_urgent && !TASK_TERMINAL_STATUSES.includes(t.status)
             return (
-            <tr key={t.id} style={{ animationDelay: `${120 + (displayTasks.length > 1 ? index * 600 / (displayTasks.length - 1) : 0)}ms` }} className="group hover:bg-slate-50/80">
+            <tr key={t.id} style={{ animationDelay: `${120 + index * Math.min(25, 600 / Math.max(1, displayTasks.length - 1))}ms` }} className="group hover:bg-slate-50/80">
               <td className="whitespace-nowrap px-3 py-3 text-center font-mono text-xs font-semibold text-[#045E80]">
                 <span className="relative mx-auto block h-14 w-full">
                   <TaskPrefetchLink href={taskHref(t.id)} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[#045E80] hover:text-[#034C68]">{taskCode(t.task_number)}</TaskPrefetchLink>
@@ -239,7 +239,7 @@ export function TaskTable({
         {displayTasks.map((t, index) => {
           const urgent = urgentInSubtitle && t.is_urgent && !TASK_TERMINAL_STATUSES.includes(t.status)
           return (
-          <li key={t.id} style={{ animationDelay: `${120 + (displayTasks.length > 1 ? index * 600 / (displayTasks.length - 1) : 0)}ms` }} className="grid grid-cols-1 min-[560px]:grid-cols-2">
+          <li key={t.id} style={{ animationDelay: `${120 + index * Math.min(25, 600 / Math.max(1, displayTasks.length - 1))}ms` }} className="grid grid-cols-1 min-[560px]:grid-cols-2">
             <TaskPrefetchLink href={taskHref(t.id)} className="block px-4 py-3 active:bg-slate-50 min-[560px]:col-span-2">
               <div className="flex items-start justify-between gap-2">
                 <p className="font-medium text-slate-900"><span className="mr-1.5 font-mono text-xs font-semibold text-[#045E80]">{taskCode(t.task_number)}</span>{t.title}</p>

@@ -107,7 +107,12 @@ export function ChangePocTab({ rows, departments, people, initialSelectedIds = [
       setConfirmOpen(false)
       return
     }
-    const updatedCount = Number(data ?? selectedRows.length)
+    const updatedCount = Number(data)
+    if (!Number.isInteger(updatedCount) || updatedCount < 1) {
+      setError('The reporting change could not be confirmed. Refresh before retrying.')
+      setConfirmOpen(false)
+      return
+    }
     const countLabel = `${updatedCount} staff member${updatedCount === 1 ? '' : 's'}`
     const changeSummary = previousPocNames.length === 1
       ? `${previousPocNames[0]} → ${newPocName}`

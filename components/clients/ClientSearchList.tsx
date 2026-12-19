@@ -12,13 +12,16 @@ import { Alert, Avatar, CompanyAvatar, EmptyState } from '@/components/ui/primit
 import { Card } from '@/components/ui/primitives'
 import { AccountStatusBadge } from '@/components/ui/badges'
 import { ClientFormModal } from '@/components/clients/ClientFormModal'
+import { ReferenceTabStage } from '@/components/layout/ReferenceTabStage'
 import { errorMessage, formatDate, ticketCode } from '@/lib/utils'
 import { formatMobilePhoneForDisplay, getMobilePhoneDisplayParts } from '@/lib/phone-display'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import { useSlidingTabPill } from '@/lib/use-sliding-tab-pill'
+import { showErrorToast } from '@/lib/ui-toast'
 import type { ClientDirectoryPocOption, ClientDirectoryRow } from '@/lib/queries'
 
 type ClientRow = ClientDirectoryRow
+const CLIENT_VIEW_ORDER = ['list', 'cards'] as const
 type ClientStatus = '' | 'active' | 'pending' | 'suspended' | 'rejected'
 type ClientOpenWorkCount = { tasks: number; tickets: number }
 type ClientOpenTicket = { id: string; ticket_number: number }
@@ -38,6 +41,9 @@ type ClientSearchContextValue = {
   searching: boolean
   hasMoreClients: boolean
   loadingMoreClients: boolean
+  starredOnly: boolean
+  setStarredOnly: (value: boolean) => void
+  refreshStarredPage: () => void
   setQuery: (query: string) => void
   setStatus: (status: ClientStatus) => void
   setPocId: (pocId: string) => void
@@ -87,6 +93,9 @@ export function ClientSearchProvider({
   const setStatus = useCallback((value: ClientStatus) => setUrlFilter('status', value), [setUrlFilter])
   const setPocId = useCallback((value: string) => setUrlFilter('poc', value), [setUrlFilter])
   const [query, setQuery] = useState('')
+  const [starredOnly, setStarredOnly] = useState(false)
+  const [starredRevision, setStarredRevision] = useState(0)
+  const refreshStarredPage = useCallback(() => setStarredRevision(value => value + 1), [])
   const [clients, setClients] = useState(initialClients)
   const [pocOptions, setPocOptions] = useState(initialPocOptions)
   const [imageUrlByPath, setImageUrlByPath] = useState(initialImageUrlByPath)
@@ -136,7 +145,7 @@ export function ClientSearchProvider({
     const currentRequestId = ++requestId.current
     let active = true
     setLoadingMoreClients(false)
-    if (!query && statusFromUrl === status && pocFromUrl === initialPocId) {
+    if (!starredOnly && !query && statusFromUrl === status && pocFromUrl === initialPocId) {
       setClients(initialClients)
       setPocOptions(initialPocOptions)
       setImageUrlByPath(initialImageUrlByPath)
@@ -150,7 +159,7 @@ export function ClientSearchProvider({
 
     setSearching(true)
     setError('')
-    void searchClients(query, statusFromUrl, 0, pocFromUrl)
+    void searchClients(query, statusFromUrl, 0, pocFromUrl, starredOnly)
       .then(result => {
         if (!active) return
         setClients(result.clients)
@@ -167,7 +176,7 @@ export function ClientSearchProvider({
       })
 
     return () => { active = false }
-  }, [initialClientOffset, initialClients, initialHasMoreClients, initialImageUrlByPath, initialOpenWorkCounts, initialPocId, initialPocOptions, pocFromUrl, query, status, statusFromUrl])
+  }, [initialClientOffset, initialClients, initialHasMoreClients, initialImageUrlByPath, initialOpenWorkCounts, initialPocId, initialPocOptions, pocFromUrl, query, starredOnly, starredRevision, status, statusFromUrl])
 
   const loadMoreClients = useCallback(async () => {
     if (loadingMoreClients || searching || !hasMoreClients || nextOffset === null) return false
@@ -175,7 +184,7 @@ export function ClientSearchProvider({
     setLoadingMoreClients(true)
     setError('')
     try {
-      const result = await searchClients(query, statusFromUrl, nextOffset, pocFromUrl)
+      const result = await searchClients(query, statusFromUrl, nextOffset, pocFromUrl, starredOnly)
       if (requestId.current !== currentRequestId) return false
       setClients(current => {
         const existingIds = new Set(current.map(client => client.id))
@@ -192,7 +201,7 @@ export function ClientSearchProvider({
     } finally {
       if (requestId.current === currentRequestId) setLoadingMoreClients(false)
     }
-  }, [hasMoreClients, loadingMoreClients, nextOffset, pocFromUrl, query, searching, statusFromUrl])
+  }, [hasMoreClients, loadingMoreClients, nextOffset, pocFromUrl, query, searching, starredOnly, statusFromUrl])
 
   const pageTeamMembers = clients.flatMap(client => client.client_handling_team)
   const currentNames = {
@@ -207,7 +216,7 @@ export function ClientSearchProvider({
   return (
     <ClientSearchContext.Provider value={{
       clients, imageUrlByPath, names: currentNames, avatarUrls: currentAvatarUrls, pocOptions, openWorkCounts, error, searching,
-      status: statusFromUrl, pocId: pocFromUrl, query, hasMoreClients, loadingMoreClients,
+      status: statusFromUrl, pocId: pocFromUrl, query, hasMoreClients, loadingMoreClients, starredOnly, setStarredOnly, refreshStarredPage,
       setQuery: setSearch, setStatus, setPocId, loadMoreClients,
     }}>
       {children}
@@ -295,7 +304,7 @@ function ClientStarIcon({ clientId, isStarred, animation, size, strokeWidth = 2 
   </>
 }
 
-export function ClientSearchResults({ clients, starred, onToggleStar, starAnimation }: { clients: ClientRow[]; starred: string[]; onToggleStar: (id: string) => void; starAnimation: ClientStarAnimation | null }) {
+export function ClientSearchResults({ clients, starred, onToggleStar, starAnimation, disabledStars }: { clients: ClientRow[]; starred: string[]; onToggleStar: (id: string) => void; starAnimation: ClientStarAnimation | null; disabledStars: Set<string> | null }) {
   const { error, searching, imageUrlByPath } = useClientSearch()
   const [openTeamClientId, setOpenTeamClientId] = useState<string | null>(null)
   const teamDropdownRef = useRef<HTMLDivElement>(null)
@@ -356,7 +365,7 @@ export function ClientSearchResults({ clients, starred, onToggleStar, starAnimat
                 const primaryPoc = client.client_pocs?.[0]
                 const phoneParts = getMobilePhoneDisplayParts(client.contact_phone)
                 return (
-                  <tr key={client.id} style={{ animationDelay: `calc(200ms + ${index * 35}ms)` }} onClick={() => router.push(`/clients/${client.id}?view=list`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
+                  <tr key={client.id} style={{ animationDelay: `calc(var(--client-list-delay, 200ms) + ${index * 35}ms)` }} onClick={() => router.push(`/clients/${client.id}?view=list`)} className="group h-[51px] cursor-pointer border-b border-[#e5e8e0] bg-transparent">
                     <td className="max-w-0 px-3.5 py-[9px]">
                       <Link href={`/clients/${client.id}?view=list`} onClick={event => event.stopPropagation()} className="flex min-w-0 items-center gap-2.5 font-semibold text-[#15201c] hover:text-[#034c68]">
                         <CompanyAvatar name={client.company_name} src={client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null} size="sm" className="!h-[26px] !w-[26px] !shrink-0 !rounded-[8px] !text-[13px] !bg-[#d8edc3] !text-[#1f5630]" />
@@ -393,7 +402,7 @@ export function ClientSearchResults({ clients, starred, onToggleStar, starAnimat
                       </div> : <span className="text-[13px] text-[#9aa39e]">—</span>}
                     </td>
                     <td className="px-3.5 py-[9px]">
-                      <button type="button" aria-label={isStarred ? `Unstar ${client.company_name}` : `Star ${client.company_name}`} aria-pressed={isStarred} onClick={event => { event.stopPropagation(); onToggleStar(client.id) }} className="relative mx-auto grid h-8 w-8 place-items-center rounded-[8px] text-[#66726c] transition-colors hover:bg-[#f2f4ee] hover:text-[#15201c]">
+                      <button type="button" disabled={!disabledStars || disabledStars.has(client.id)} aria-label={isStarred ? `Unstar ${client.company_name}` : `Star ${client.company_name}`} aria-pressed={isStarred} onClick={event => { event.stopPropagation(); onToggleStar(client.id) }} className="relative mx-auto grid h-8 w-8 place-items-center rounded-[8px] text-[#66726c] transition-colors hover:bg-[#f2f4ee] hover:text-[#15201c]">
                         <ClientStarIcon clientId={client.id} isStarred={isStarred} animation={starAnimation} size={17} strokeWidth={1.8} />
                       </button>
                     </td>
@@ -482,8 +491,10 @@ function ClientCardLocation({ client }: { client: ClientRow }) {
   )
 }
 
-export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView: boolean; initialView: 'list' | 'cards' }) {
-  const { clients, imageUrlByPath, names, avatarUrls, openWorkCounts, error, searching, hasMoreClients, loadingMoreClients, loadMoreClients, query, status, pocId } = useClientSearch()
+export function ClientDirectory({ canSwitchView, initialView, profileId, initialStarredIds, initialStarsAvailable }: {
+  canSwitchView: boolean; initialView: 'list' | 'cards'; profileId: string; initialStarredIds: string[]; initialStarsAvailable: boolean
+}) {
+  const { clients, imageUrlByPath, names, avatarUrls, openWorkCounts, error, searching, hasMoreClients, loadingMoreClients, loadMoreClients, query, status, pocId, starredOnly, setStarredOnly, refreshStarredPage } = useClientSearch()
   const searchParams = useSearchParams()
   const urlView = searchParams.get('view')
   const [selectedView, setSelectedView] = useState<'list' | 'cards'>(urlView === 'list' || urlView === 'cards' ? urlView : initialView)
@@ -492,10 +503,13 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
   useEffect(() => {
     setSelectedView(urlView === 'list' || urlView === 'cards' ? urlView : initialView)
   }, [urlView, initialView])
-  const [starred, setStarred] = useState<string[]>([])
+  const [starred, setStarred] = useState<string[]>(initialStarredIds)
+  const [starsAvailable, setStarsAvailable] = useState(initialStarsAvailable)
+  const pendingStars = useRef(new Set<string>())
+  const starVersion = useRef(0)
+  const [savingStars, setSavingStars] = useState<Set<string>>(new Set())
   const [starAnimation, setStarAnimation] = useState<ClientStarAnimation | null>(null)
   const [starToast, setStarToast] = useState<{ message: string; phase: 'enter' | 'exit' } | null>(null)
-  const [starredOnly, setStarredOnly] = useState(false)
   const [page, setPage] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [ticketChangeVersion, setTicketChangeVersion] = useState(0)
@@ -521,9 +535,23 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
 
   useEffect(() => { setPage(0) }, [pocId, query, starredOnly, status])
 
-  useEffect(() => {
-    try { setStarred(JSON.parse(localStorage.getItem('gp-starred-clients') ?? '[]')) } catch { setStarred([]) }
+  const refreshStars = useCallback(async () => {
+    if (pendingStars.current.size) return
+    const version = starVersion.current
+    try {
+      const { data, error } = await createClient().rpc('staff_client_star_ids')
+      if (pendingStars.current.size || version !== starVersion.current) return
+      if (error || !Array.isArray(data)) { setStarsAvailable(false); return }
+      setStarred(data as string[])
+      setStarsAvailable(true)
+    } catch { if (version === starVersion.current) setStarsAvailable(false) }
   }, [])
+  useEffect(() => {
+    if (!initialStarsAvailable) void refreshStars()
+    const onFocus = () => { void refreshStars() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [initialStarsAvailable, refreshStars])
   useEffect(() => {
     if (!canSwitchView || urlView === 'list' || urlView === 'cards') return
     const params = new URLSearchParams(window.location.search)
@@ -541,9 +569,32 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
     }
   }
 
-  const toggleStar = (id: string) => {
+  const toggleStar = async (id: string) => {
+    if (!starsAvailable || pendingStars.current.has(id)) return
     const clientName = clients.find(client => client.id === id)?.company_name || 'Client'
     const wasStarred = starred.includes(id)
+    starVersion.current += 1
+    pendingStars.current.add(id)
+    setSavingStars(new Set(pendingStars.current))
+    try {
+      const supabase = createClient()
+      const { data, error } = wasStarred
+        ? await supabase.from('staff_client_stars').delete().eq('profile_id', profileId).eq('client_id', id).select('client_id').maybeSingle()
+        : await supabase.from('staff_client_stars').insert({ profile_id: profileId, client_id: id }).select('client_id').single()
+      if (error || !data) throw error ?? new Error('The change could not be confirmed.')
+      setStarred(current => wasStarred ? current.filter(value => value !== id) : [...new Set([...current, id])])
+      if (starredOnly) {
+        setPage(0)
+        refreshStarredPage()
+      }
+    } catch {
+      showErrorToast('Could not confirm the starred change. Check your connection and refresh before retrying.')
+      return
+    } finally {
+      pendingStars.current.delete(id)
+      setSavingStars(new Set(pendingStars.current))
+      if (!pendingStars.current.size) void refreshStars()
+    }
     const animationToken = ++starAnimationTokenRef.current
     setStarAnimation({ clientId: id, added: !wasStarred, token: animationToken })
     if (starAnimationTimerRef.current) clearTimeout(starAnimationTimerRef.current)
@@ -559,17 +610,12 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
       starToastExitTimerRef.current = setTimeout(() => setStarToast(null), 300)
     }, 3000)
 
-    setStarred(current => {
-      const next = current.includes(id) ? current.filter(value => value !== id) : [...current, id]
-      localStorage.setItem('gp-starred-clients', JSON.stringify(next))
-      return next
-    })
   }
   const visible = starredOnly ? clients.filter(client => starred.includes(client.id)) : clients
   const visiblePage = visible.slice(page * CLIENTS_PER_PAGE, (page + 1) * CLIENTS_PER_PAGE)
   const changePage = async (nextPage: number) => {
     if (nextPage < 0 || loadingMoreClients || searching) return
-    if (nextPage * CLIENTS_PER_PAGE >= visible.length && hasMoreClients && !starredOnly) {
+    if (nextPage * CLIENTS_PER_PAGE >= visible.length && hasMoreClients) {
       const loaded = await loadMoreClients()
       if (!loaded) return
     }
@@ -664,14 +710,16 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
         </div>
         <div className="ml-auto flex items-center gap-2" role="group" aria-label="Client filters">
           <button type="button" onClick={() => setStarredOnly(false)} aria-pressed={!starredOnly} className={`h-9 rounded-xl border px-3 text-xs font-semibold transition-colors ${!starredOnly ? 'border-[#15201c] bg-[#15201c] text-[#f3f6ef]' : 'border-[#d6dad0] bg-[#fdfdfa] text-[#47534d] hover:border-[#c4c9bd] hover:text-[#15201c]'}`}>All <span className="ml-1 tabular-nums opacity-70">{clients.length}</span></button>
-          <button type="button" onClick={() => setStarredOnly(true)} aria-pressed={starredOnly} className={`h-9 rounded-xl border px-3 text-xs font-semibold transition-colors ${starredOnly ? 'border-[#15201c] bg-[#15201c] text-[#f3f6ef]' : 'border-[#d6dad0] bg-[#fdfdfa] text-[#47534d] hover:border-[#c4c9bd] hover:text-[#15201c]'}`}>Starred <span className="ml-1 tabular-nums opacity-70">{clients.filter(client => starred.includes(client.id)).length}</span></button>
+          <button type="button" onClick={() => setStarredOnly(true)} aria-pressed={starredOnly} className={`h-9 rounded-xl border px-3 text-xs font-semibold transition-colors ${starredOnly ? 'border-[#15201c] bg-[#15201c] text-[#f3f6ef]' : 'border-[#d6dad0] bg-[#fdfdfa] text-[#47534d] hover:border-[#c4c9bd] hover:text-[#15201c]'}`}>Starred <span className="ml-1 tabular-nums opacity-70">{starred.length}</span></button>
           {canSwitchView && <ClientPocFilter />}
           <ClientStatusFilter />
         </div>
         {canSwitchView && <div className="shrink-0"><ClientFormModal canEditInternal /></div>}
       </div>
 
-      {view === 'list' ? <Card className="client-empty-card !rounded-[14px] flex min-h-0 flex-1 flex-col overflow-hidden"><ClientSearchResults clients={visiblePage} starred={starred} onToggleStar={toggleStar} starAnimation={starAnimation} /><ClientPagination page={page} itemCount={visible.length} hasMore={hasMoreClients && !starredOnly} loading={loadingMoreClients || searching} onPageChange={target => { void changePage(target) }} /></Card> : <>
+      {!starsAvailable && <Alert>Starred clients could not be loaded. <button type="button" className="underline" onClick={() => { void refreshStars() }}>Retry</button></Alert>}
+      <ReferenceTabStage active={view} order={CLIENT_VIEW_ORDER} mode="company-view">
+      {view === 'list' ? <Card className="client-empty-card !rounded-[14px] flex min-h-0 flex-1 flex-col overflow-hidden"><ClientSearchResults clients={visiblePage} starred={starred} onToggleStar={toggleStar} starAnimation={starAnimation} disabledStars={starsAvailable ? savingStars : null} /><ClientPagination page={page} itemCount={visible.length} hasMore={hasMoreClients} loading={loadingMoreClients || searching} onPageChange={target => { void changePage(target) }} /></Card> : <>
         {error && <Alert>{error}</Alert>}
         {searching && <span role="status" className="sr-only">Searching clients</span>}
         {visible.length === 0 ? <Card className="flex min-h-[240px] flex-1 items-center justify-center"><EmptyState icon={<Building2 className="h-6 w-6" />} title="No clients found" description={starredOnly ? 'Star a client to see them here.' : 'Clients added to the portal will appear here.'} /></Card> :
@@ -679,10 +727,10 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
             {visiblePage.map((client, index) => {
               const image = client.company_profile_image_path ? imageUrlByPath[client.company_profile_image_path] : null
               const isStarred = starred.includes(client.id)
-              return <article key={client.id} style={{ animationDelay: `calc(150ms + ${index * 35}ms)` }} onClick={canSwitchView ? () => setSelectedId(client.id) : undefined} className={`client-directory-card relative grid min-w-0 content-start gap-3.5 rounded-2xl border border-[#e5e8e0] bg-[#fdfdfa] p-[18px] text-[#15201c] shadow-[0_1px_2px_#15201c0d] transition-[border-color,box-shadow] duration-200 hover:border-[#d6dad0] hover:shadow-[0_2px_6px_#15201c12] ${canSwitchView ? 'cursor-pointer' : ''}`}>
+              return <article key={client.id} style={{ animationDelay: `calc(var(--client-gallery-delay, 150ms) + ${index * 35}ms)` }} onClick={canSwitchView ? () => setSelectedId(client.id) : undefined} className={`client-directory-card relative grid min-w-0 content-start gap-3.5 rounded-2xl border border-[#e5e8e0] bg-[#fdfdfa] p-[18px] text-[#15201c] shadow-[0_1px_2px_#15201c0d] transition-[border-color,box-shadow] duration-200 hover:border-[#d6dad0] hover:shadow-[0_2px_6px_#15201c12] ${canSwitchView ? 'cursor-pointer' : ''}`}>
                 <div className="flex h-14 items-start justify-between">
                   <CompanyAvatar name={client.company_name} src={image} size="md" className="!h-14 !w-14 !rounded-[15px] !text-xl !bg-[#d8edc3] !text-[#1f5630]" />
-                  <button type="button" aria-label={isStarred ? `Unstar ${client.company_name}` : `Star ${client.company_name}`} aria-pressed={isStarred} onClick={event => { event.stopPropagation(); toggleStar(client.id) }} className="relative grid h-[34px] w-[34px] cursor-pointer place-items-center rounded-[10px] text-[#66726c] transition-colors duration-200 hover:bg-[#f2f4ee] hover:text-[#15201c]">
+                  <button type="button" disabled={!starsAvailable || savingStars.has(client.id)} aria-label={isStarred ? `Unstar ${client.company_name}` : `Star ${client.company_name}`} aria-pressed={isStarred} onClick={event => { event.stopPropagation(); void toggleStar(client.id) }} className="relative grid h-[34px] w-[34px] cursor-pointer place-items-center rounded-[10px] text-[#66726c] transition-colors duration-200 hover:bg-[#f2f4ee] hover:text-[#15201c]">
                     <ClientStarIcon clientId={client.id} isStarred={isStarred} animation={starAnimation} size={19} strokeWidth={1.8} />
                   </button>
                 </div>
@@ -708,8 +756,9 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
               </article>
             })}
           </div>}
-        <ClientPagination page={page} itemCount={visible.length} hasMore={hasMoreClients && !starredOnly} loading={loadingMoreClients || searching} onPageChange={target => { void changePage(target) }} />
+        <ClientPagination page={page} itemCount={visible.length} hasMore={hasMoreClients} loading={loadingMoreClients || searching} onPageChange={target => { void changePage(target) }} />
       </>}
+      </ReferenceTabStage>
 
       {canSwitchView && <>
       <div className={`notification-drawer-backdrop ${selected ? 'notification-drawer-backdrop-open' : ''}`} aria-hidden="true" />
@@ -727,7 +776,7 @@ export function ClientDirectory({ canSwitchView, initialView }: { canSwitchView:
                 <p className="truncate text-[#47534d]">{selected.contact_name || 'No contact name'}</p>
                 {(selected.city || selected.country) && <p className="inline-flex items-center gap-1.5 text-[#47534d]"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{[selected.city, selected.country].filter(Boolean).join(', ')}</p>}
               </div>
-              <button type="button" aria-label={starred.includes(selected.id) ? `Unstar ${selected.company_name}` : `Star ${selected.company_name}`} aria-pressed={starred.includes(selected.id)} onClick={() => toggleStar(selected.id)} className="relative grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-[#d6dad0] bg-[#fdfdfa] text-[#66726c] hover:bg-[#f2f4ee]">
+              <button type="button" disabled={!starsAvailable || savingStars.has(selected.id)} aria-label={starred.includes(selected.id) ? `Unstar ${selected.company_name}` : `Star ${selected.company_name}`} aria-pressed={starred.includes(selected.id)} onClick={() => { void toggleStar(selected.id) }} className="relative grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-[#d6dad0] bg-[#fdfdfa] text-[#66726c] hover:bg-[#f2f4ee]">
                 <ClientStarIcon clientId={selected.id} isStarred={starred.includes(selected.id)} animation={starAnimation} size={19} />
               </button>
             </div>

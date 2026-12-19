@@ -8,8 +8,8 @@ import { cn, getInitials } from '@/lib/utils'
 import type { AppRole } from '@/types/database'
 import { ROLE_LABELS, ROLE_STYLES } from '@/lib/constants'
 
-export function Card({ className, children, id }: { className?: string; children: React.ReactNode; id?: string }) {
-  return <div id={id} className={cn('content-card', className)}>{children}</div>
+export function Card({ className, children, id, motion }: { className?: string; children: React.ReactNode; id?: string; motion?: 'report-section' }) {
+  return <div id={id} data-spring-report-section={motion === 'report-section' ? '' : undefined} className={cn('content-card', className)}>{children}</div>
 }
 
 export function CardHeader({

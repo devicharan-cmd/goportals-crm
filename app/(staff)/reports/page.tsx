@@ -84,7 +84,7 @@ export default async function ReportsPage(props: { searchParams: Promise<{ month
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden" motion="report-section">
           <CardHeader title="By team member" />
           <table className="w-full text-sm">
             <thead><tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-400">
@@ -104,7 +104,7 @@ export default async function ReportsPage(props: { searchParams: Promise<{ month
           </table>
         </Card>
 
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden" motion="report-section">
           <CardHeader title="By client" />
           <table className="w-full text-sm">
             <thead><tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-400">

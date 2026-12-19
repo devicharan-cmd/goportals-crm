@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { usePathname } from 'next/navigation'
+import type { TaskSaveKind } from '@/lib/task-confirmation'
 import { CalendarClock, CheckCircle2, ClipboardCheck, RefreshCcw, UserRoundCheck, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
@@ -52,12 +53,6 @@ const NOTICE_TONES = {
 
 export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: string; taskHref?: string }) {
   const pathname = usePathname()
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const queryString = searchParams.toString()
-  const successParam = searchParams.get('scheduled') === '1'
-    ? 'scheduled'
-    : searchParams.get('created') === '1' ? 'created' : null
   const [successToast, setSuccessToast] = useState<{ param: SuccessParam; title: string; body: string } | null>(null)
   const [notices, setNotices] = useState<AssignmentAlertItem[]>([])
   const dismissedNoticeIds = useRef(new Set<string>())
@@ -127,6 +122,16 @@ export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: s
 
   useEffect(() => {
     let timer: number | undefined
+    function showSaved(event: Event) {
+      const { kind, count } = (event as CustomEvent<{ kind: TaskSaveKind; count: number }>).detail
+      setSuccessToast(kind === 'scheduled'
+        ? { param: 'scheduled', title: count > 1 ? 'Schedules saved' : 'Schedule saved', body: 'The scheduled tasks will appear when they run.' }
+        : kind === 'mixed'
+          ? { param: 'created', title: 'Tasks and schedules saved', body: 'Your task requests were saved.' }
+          : { param: 'created', title: count > 1 ? 'Tasks created' : 'Task created', body: count > 1 ? 'The tasks were saved.' : 'The task was saved.' })
+      if (timer !== undefined) window.clearTimeout(timer)
+      timer = window.setTimeout(() => setSuccessToast(null), 5000)
+    }
     function showReassigned(event: Event) {
       const detail = (event as CustomEvent<{ assigneeName?: string }>).detail
       setSuccessToast({
@@ -140,43 +145,13 @@ export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: s
       timer = window.setTimeout(() => setSuccessToast(current => current?.param === 'reassigned' ? null : current), 5000)
     }
     window.addEventListener('gp:task-reassigned', showReassigned)
+    window.addEventListener('gp:task-saved', showSaved)
     return () => {
       window.removeEventListener('gp:task-reassigned', showReassigned)
+      window.removeEventListener('gp:task-saved', showSaved)
       if (timer !== undefined) window.clearTimeout(timer)
     }
   }, [])
-
-  const clearSuccessParam = useCallback((param: 'scheduled' | 'created') => {
-    const nextParams = new URLSearchParams(queryString)
-    nextParams.delete(param)
-    const query = nextParams.toString()
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
-  }, [pathname, queryString, router])
-
-  useEffect(() => {
-    if (!successParam) {
-      setSuccessToast(null)
-      return
-    }
-    setSuccessToast(successParam === 'scheduled'
-      ? {
-          param: 'scheduled',
-          title: 'Schedule saved',
-          body: 'The task will appear when its first assignment runs.',
-        }
-      : {
-          param: 'created',
-          title: 'Task assigned',
-          body: pathname.startsWith('/tickets/')
-            ? 'Tasks for this ticket have been created and assigned.'
-            : 'The task has been created and assigned.',
-        })
-    const timer = window.setTimeout(() => {
-      setSuccessToast(null)
-      clearSuccessParam(successParam)
-    }, 5000)
-    return () => window.clearTimeout(timer)
-  }, [clearSuccessParam, pathname, successParam])
 
   const dismiss = useCallback(async (notice: AssignmentAlertItem) => {
     const ids = taskNoticeIds.current.get(notice.task_id) ?? [notice.id]
@@ -223,7 +198,7 @@ export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: s
             <span className="block text-sm font-semibold leading-5">{successToast.title}</span>
             <span className="block text-xs leading-4 opacity-80">{successToast.body}</span>
           </span>
-          <button type="button" onClick={() => { setSuccessToast(null); if (successToast.param !== 'reassigned') clearSuccessParam(successToast.param) }} aria-label="Dismiss task confirmation" className={successToast.param === 'scheduled' ? 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-indigo-500 transition hover:bg-indigo-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400' : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6A812F] transition hover:bg-[#EAF4D1] hover:text-[#405612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#95C12C]'}>
+          <button type="button" onClick={() => setSuccessToast(null)} aria-label="Dismiss task confirmation" className={successToast.param === 'scheduled' ? 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-indigo-500 transition hover:bg-indigo-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400' : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6A812F] transition hover:bg-[#EAF4D1] hover:text-[#405612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#95C12C]'}>
             <X aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>

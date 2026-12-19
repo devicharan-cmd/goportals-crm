@@ -102,12 +102,16 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
         ? 'Logo storage is not configured for this Supabase project. Apply migration 059_client_company_profile_image.sql, then try again.'
         : errorMessage(uploadError))
     }
-    const { error } = await supabase.from('clients').update({ company_profile_image_path: path }).eq('id', client.id)
-    if (error) {
+    const { data: updatedClient, error } = await supabase.from('clients').update({ company_profile_image_path: path }).eq('id', client.id).select('id').maybeSingle()
+    if (error || !updatedClient) {
+      if (error && !error.code) {
+        setImageBusy(false)
+        return setImageError('The logo update could not be confirmed. Refresh the profile before retrying.')
+      }
       // Only remove the upload if the database doesn't already point at it.
       if (path !== oldPath) await supabase.storage.from(PROFILE_IMAGE_BUCKET).remove([path])
       setImageBusy(false)
-      return setImageError(errorMessage(error))
+      return setImageError(error ? errorMessage(error) : 'Logo update was not confirmed.')
     }
     if (oldPath && oldPath !== path) await supabase.storage.from(PROFILE_IMAGE_BUCKET).remove([oldPath])
     setCurrentImage(URL.createObjectURL(selectedImage))
@@ -130,10 +134,10 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
     setImageError('')
     setImageBusy(true)
     const supabase = createClient()
-    const { error } = await supabase.from('clients').update({ company_profile_image_path: null }).eq('id', client.id)
-    if (error) {
+    const { data: updatedClient, error } = await supabase.from('clients').update({ company_profile_image_path: null }).eq('id', client.id).select('id').maybeSingle()
+    if (error || !updatedClient) {
       setImageBusy(false)
-      return setImageError(errorMessage(error))
+      return setImageError(error ? errorMessage(error) : 'Logo removal was not confirmed.')
     }
     if (client.company_profile_image_path) await supabase.storage.from(PROFILE_IMAGE_BUCKET).remove([client.company_profile_image_path])
     setCurrentImage(null)
@@ -190,9 +194,10 @@ export function PortalProfileForm({ client, imageUrl }: { client: Client; imageU
       place_id: address.place_id,
       address_source: address.address_source,
     }
-    const { error } = await supabase.from('clients').update(updates).eq('id', client.id)
+    const { data: updatedClient, error } = await supabase.from('clients').update(updates).eq('id', client.id).select('id').maybeSingle()
     setSaving(false)
     if (error) return setError(errorMessage(error))
+    if (!updatedClient) return setError('Profile update was not confirmed.')
     setSaved(true)
     setEditing(false)
     router.refresh()

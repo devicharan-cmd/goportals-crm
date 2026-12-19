@@ -116,8 +116,8 @@ const STAFF_PAGE_STAGGERS: Record<string, number | undefined> = {
   '/settings': 70,
   '/admin/approvals': 60,
   '/admin/users': 60,
-  '/admin/settings': 60,
-  '/admin/agreement': 60,
+  '/admin/settings': 70,
+  '/admin/agreement': 70,
 }
 
 export type ShellUser = { id?: string; name: string; email: string; role: AppRole; jobTitle: string | null; avatarUrl?: string | null }
@@ -140,6 +140,7 @@ export function AppShell({
   const [isOffline, setIsOffline] = useState(false)
   const [networkRevision, setNetworkRevision] = useState(0)
   const [navigation, setNavigation] = useState<{ from: string; to: string } | null>(null)
+  const [leavingContent, setLeavingContent] = useState<{ content: React.ReactNode } | null>(null)
   const [isNavigating, startNavigation] = useTransition()
   const realtimeUnavailableRef = useRef(false)
   const realtimeConnectedRef = useRef(false)
@@ -149,16 +150,73 @@ export function AppShell({
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(isClient ? null : user.avatarUrl ?? null)
   const profileMenuRef = useRef<HTMLDivElement>(null)
   const mobileDrawerRef = useRef<HTMLDivElement>(null)
+  const pageMainRef = useRef<HTMLElement>(null)
+  const exitAnimationRef = useRef<Animation | null>(null)
   const pathnameRef = useRef(pathname)
   pathnameRef.current = pathname
   const displayPathname = navigation?.from === pathname ? navigation.to : pathname
+  const isStaffTicketDetail = /^\/tickets\/[^/]+\/?$/.test(pathname) && pathname !== '/tickets/new'
+  const pageStagger = STAFF_PAGE_STAGGERS[pathname] ?? (isStaffTicketDetail ? 60 : undefined)
+  const isLeavingPage = leavingContent !== null
+  const isShowingRouteLoading = navigation?.from === pathname
+
+  useLayoutEffect(() => {
+    const main = pageMainRef.current
+    if (isClient || isLeavingPage || isShowingRouteLoading || !main || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const entrance = main.animate(
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 250, easing: 'cubic-bezier(.333333, .666667, .666667, 1)' },
+    )
+    return () => entrance.cancel()
+  }, [pathname, isClient, isLeavingPage, isShowingRouteLoading])
+
+  useEffect(() => () => exitAnimationRef.current?.cancel(), [])
+
+  useEffect(() => {
+    if (isClient) return
+    function navigateToTicket(event: Event) {
+      const href = (event as CustomEvent<string>).detail
+      if (typeof href !== 'string') return
+      const url = new URL(href, window.location.origin)
+      if (url.origin !== window.location.origin || !/^\/tickets\/[^/]+\/?$/.test(url.pathname)
+        || url.pathname === '/tickets/new' || url.pathname === pathname) return
+      event.preventDefault()
+      setNavigation({ from: pathname, to: url.pathname })
+      startNavigation(() => router.push(`${url.pathname}${url.search}${url.hash}`))
+    }
+    window.addEventListener('gp:staff-ticket-navigate', navigateToTicket)
+    return () => window.removeEventListener('gp:staff-ticket-navigate', navigateToTicket)
+  }, [isClient, pathname, router, startNavigation])
+
+  const beginPageExit = () => {
+    const main = pageMainRef.current
+    if (isClient || !main || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    exitAnimationRef.current?.cancel()
+    setLeavingContent(current => current ?? { content: children })
+    const exit = main.animate(
+      [{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-8px)' }],
+      { duration: 180, easing: 'cubic-bezier(.333333, 0, .666667, 0)', fill: 'forwards' },
+    )
+    exitAnimationRef.current = exit
+    exit.onfinish = () => {
+      if (exitAnimationRef.current !== exit) return
+      exit.cancel()
+      exitAnimationRef.current = null
+      setLeavingContent(null)
+    }
+  }
 
   useLayoutEffect(() => {
     if (navigation && (!isNavigating || pathname !== navigation.from)) setNavigation(null)
   }, [isNavigating, navigation, pathname])
 
   useEffect(() => {
-    const onHistoryNavigation = () => setNavigation(null)
+    const onHistoryNavigation = () => {
+      exitAnimationRef.current?.cancel()
+      exitAnimationRef.current = null
+      setLeavingContent(null)
+      setNavigation(null)
+    }
     window.addEventListener('popstate', onHistoryNavigation)
     return () => window.removeEventListener('popstate', onHistoryNavigation)
   }, [])
@@ -750,6 +808,7 @@ export function AppShell({
                       onNavigate={event => {
                         event.preventDefault()
                         if (pathname === item.href && !navigation) return
+                        beginPageExit()
                         setNavigation(pathname === item.href ? null : { from: pathname, to: item.href })
                         startNavigation(() => router.push(item.href))
                       }}
@@ -849,7 +908,13 @@ export function AppShell({
   }
 
   return (
-    <div className="app-shell fixed inset-0 overflow-hidden" data-role={user.role}>
+    <div className="app-shell fixed inset-0 overflow-hidden" data-role={user.role} onClickCapture={event => {
+      if (isClient || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+      if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return
+      const handled = !window.dispatchEvent(new CustomEvent('gp:staff-ticket-navigate', { detail: link.href, cancelable: true }))
+      if (handled) { event.preventDefault(); event.stopPropagation() }
+    }}>
       {/* Desktop sidebar */}
       <aside className={cn('app-sidebar app-sidebar-width-transition fixed inset-y-0 left-0 z-50 hidden print:hidden min-[961px]:block',
         collapsed ? 'w-16' : 'w-64')}>
@@ -924,13 +989,13 @@ export function AppShell({
           </div>
         )}
         <div className="app-main min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:#9aa8b8_transparent] [scrollbar-width:thin]">
-          <main className="app-page-main mx-auto w-full overflow-x-clip p-3 print:p-0 sm:p-4 lg:px-6 lg:pb-4 lg:pt-4">
-            {navigation?.from === pathname ? (
+          <main ref={pageMainRef} className="app-page-main mx-auto w-full overflow-x-clip p-3 print:p-0 sm:p-4 lg:px-6 lg:pb-4 lg:pt-4">
+            {leavingContent ? leavingContent.content : navigation?.from === pathname ? (
               <Suspense fallback={<span role="status" className="sr-only">Loading page…</span>}>
                 <SidebarRouteLoading destination={navigation.to} isClient={isClient} />
               </Suspense>
-            ) : !isClient && STAFF_PAGE_STAGGERS[pathname] !== undefined ? (
-              <ReferencePageMotion key={pathname} stagger={STAFF_PAGE_STAGGERS[pathname]}>
+            ) : !isClient && pageStagger !== undefined ? (
+              <ReferencePageMotion key={pathname} stagger={pageStagger} directoryDelay={pathname === '/team' ? 50 : 0}>
                 {children}
               </ReferencePageMotion>
             ) : children}

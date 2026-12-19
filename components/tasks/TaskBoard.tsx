@@ -184,7 +184,7 @@ function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop,
     ? Math.min(dropPreview.index, visibleTasks.length)
     : -1
   return (
-    <div style={{ animationDelay: `${columnIndex * 80}ms` }} className="task-board-column task-board-column-enter flex min-w-0 flex-1 flex-col px-[11px] pb-2.5 max-sm:px-[9px] max-sm:pb-2 sm:max-lg:px-[9px] sm:max-lg:pb-2">
+    <div style={{ animationDelay: `${50 + columnIndex * 80}ms` }} className="task-board-column task-board-column-enter flex min-w-0 flex-1 flex-col px-[11px] pb-2.5 max-sm:px-[9px] max-sm:pb-2 sm:max-lg:px-[9px] sm:max-lg:pb-2">
       <div ref={setNodeRef}
            data-task-status={status}
            className="box-border flex w-full flex-1 flex-col gap-2 pt-2 max-sm:gap-1.5 max-sm:pt-1.5">
@@ -194,7 +194,7 @@ function Column({ status, tasks, names, assignOptions, hrefBase, scope, canDrop,
             <Fragment key={`task-board-slot-${status}-${index}`}>
               {index === previewIndex && dropPreview && <TaskDropPlaceholder height={dropPreview.height} />}
               {index < visibleTasks.length && (
-                <DraggableCard key={visibleTasks[index].id} task={visibleTasks[index]} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(visibleTasks[index])} entranceDelay={200 + columnIndex * 80 + index * 70} />
+                <DraggableCard key={visibleTasks[index].id} task={visibleTasks[index]} names={names} assignOptions={assignOptions} hrefBase={hrefBase} scope={scope} disabled={!canEditTask(visibleTasks[index])} entranceDelay={250 + columnIndex * 80 + index * 70} />
               )}
             </Fragment>
           ))}
@@ -508,7 +508,7 @@ export function TaskBoard({
           <div className="overflow-hidden bg-[var(--crm-app-bg)]">
             <div ref={stickyHeaderTrackRef} className="grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 will-change-transform max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 2xl:auto-cols-[minmax(240px,1fr)]">
               {TASK_STATUS_OPTIONS.map((status, index) => (
-                <div key={status.value} style={{ animationDelay: `${index * 80}ms` }} className="task-board-column task-board-column-enter min-w-0 overflow-hidden rounded-t-xl border border-b-0 border-slate-200 bg-white px-2.5 pt-2.5 max-sm:rounded-t-lg max-sm:px-2 max-sm:pt-2 sm:max-lg:px-2 sm:max-lg:pt-2">
+                <div key={status.value} style={{ animationDelay: `${50 + index * 80}ms` }} className="task-board-column task-board-column-enter min-w-0 overflow-hidden rounded-t-xl border border-b-0 border-slate-200 bg-white px-2.5 pt-2.5 max-sm:rounded-t-lg max-sm:px-2 max-sm:pt-2 sm:max-lg:px-2 sm:max-lg:pt-2">
                   <ColumnHeader status={status.value} label={status.label} totalCount={columnCounts[status.value]} />
                 </div>
               ))}
@@ -530,6 +530,7 @@ export function TaskBoard({
           ref={boardScrollRef}
           className={cn('relative z-10 -mx-4 grid min-h-[var(--task-board-body-height,200px)] auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-0 max-sm:auto-cols-[minmax(12rem,calc((100vw_-_3rem)_/_2))] max-sm:gap-2 sm:max-lg:auto-cols-[minmax(220px,1fr)] sm:max-lg:gap-2 sm:mx-0 sm:px-0 2xl:auto-cols-[minmax(240px,1fr)]', tasks.length === 0 && '!min-h-0')}
           style={{
+            overflowY: 'hidden',
             marginTop: 'calc(-1 * var(--task-board-body-height, 200px))',
             ...(tasks.length === 0 ? { height: 'var(--task-board-body-height, 200px)' } : {}),
           }}

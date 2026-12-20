@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Check, ChevronDown, Folder, Search, Smile, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Check, Folder, Search, Smile, Trash2, X } from 'lucide-react'
+import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { MdGroupAdd } from 'react-icons/md'
 import type { CreatableClient, Person } from '@/components/messages/MessagesView'
 import { Avatar, CompanyAvatar } from '@/components/ui/primitives'
@@ -65,7 +66,7 @@ export function NewChatPanel(props: Props) {
   const photoInput = useRef<HTMLInputElement>(null)
   const photoControl = useRef<HTMLDivElement>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
-  const hasDraft = props.mode === 'group' && Boolean(props.groupMembers.length || props.groupTitle.trim() || props.groupPhoto || props.groupClient)
+  const hasDraft = props.mode === 'group' && Boolean(props.groupMembers.length || props.groupTitle.trim() || props.groupPhoto)
 
   function requestDiscard(action: () => void) {
     if (!hasDraft) { action(); return }
@@ -298,11 +299,8 @@ function PersonAvatar({ person }: { person: Person }) {
   return <Avatar name={person.name} src={person.avatar} role={person.role as AppRole} size="md" className="h-10 w-10" />
 }
 
-function ClientGroupPicker({ clients, value, onChange }: { clients: CreatableClient[]; value: string | null; onChange: (id: string) => void }) {
-  const [open, setOpen] = useState(false)
+function ClientGroupPicker({ clients, value, onChange }: { clients: CreatableClient[]; value: string | null; onChange: (id: string | null) => void }) {
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
-  const pickerRef = useRef<HTMLDivElement>(null)
-  const selected = clients.find(client => client.id === value)
 
   useEffect(() => {
     let active = true
@@ -311,34 +309,41 @@ function ClientGroupPicker({ clients, value, onChange }: { clients: CreatableCli
     return () => { active = false }
   }, [clients])
 
-  useEffect(() => {
-    if (!open) return
-    function closeOutside(event: PointerEvent) {
-      if (!pickerRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', closeOutside)
-    document.addEventListener('keydown', closeOnEscape)
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside)
-      document.removeEventListener('keydown', closeOnEscape)
-    }
-  }, [open])
+  const options = [
+    ...clients.map(client => ({
+      value: client.id,
+      text: client.name,
+      label: <span className="relative -left-1.5 flex min-w-0 items-center gap-1.5">
+        <CompanyAvatar name={client.name} src={client.imagePath ? imageUrls[client.imagePath] : null} size="sm" className="h-6 w-6 text-xs" />
+        <span className="truncate text-xs leading-4">{client.name}</span>
+      </span>,
+      selectedLabel: <span className="flex min-w-0 items-center gap-2">
+        <CompanyAvatar name={client.name} src={client.imagePath ? imageUrls[client.imagePath] : null} size="xs" className="!h-5 !w-5 !rounded-md !text-[10px]" />
+        <span className="truncate">{client.name}</span>
+      </span>,
+    })),
+  ]
 
-  return <div ref={pickerRef} className="relative ml-auto min-w-[150px] flex-1">
-    <button type="button" aria-label="Select client" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(current => !current)} className="flex h-8 w-full items-center gap-2 rounded-lg border border-[#d6dad0] bg-[#fdfdfa] px-2.5 text-left text-[13px] text-[#15201c] hover:border-[#1d4b40] focus-visible:outline-2 focus-visible:outline-[#1d4b40]">
-      {selected && <CompanyAvatar name={selected.name} src={selected.imagePath ? imageUrls[selected.imagePath] : null} size="xs" className="!h-5 !w-5 !rounded-md !text-[10px]" />}
-      <span className="min-w-0 flex-1 truncate">{selected?.name ?? 'Select client'}</span>
-      <ChevronDown aria-hidden="true" size={15} className={`shrink-0 text-[#66726c] transition-transform ${open ? 'rotate-180' : ''}`} />
-    </button>
-    {open && <div role="listbox" aria-label="Clients" className="absolute right-0 top-full z-30 mt-1 max-h-64 w-full min-w-[230px] overflow-y-auto rounded-xl border border-[#d6dad0] bg-[#fdfdfa] p-1 shadow-[0_12px_30px_rgb(21_32_28_/_0.16)]">
-      {clients.length ? clients.map(client => <button key={client.id} type="button" role="option" aria-selected={client.id === value} onClick={() => { onChange(client.id); setOpen(false) }} className={`flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-[#f2f4ee] ${client.id === value ? 'bg-[#e3ece8] text-[#1d4b40]' : 'text-[#15201c]'}`}>
-        <CompanyAvatar name={client.name} src={client.imagePath ? imageUrls[client.imagePath] : null} size="xs" className="!h-7 !w-7 !rounded-lg !text-xs" />
-        <span className="min-w-0 flex-1 truncate">{client.name}</span>
-        {client.id === value && <Check aria-hidden="true" size={15} className="shrink-0" />}
-      </button>) : <p className="px-3 py-4 text-center text-xs text-[#66726c]">No clients available.</p>}
-    </div>}
+  return <div className="ml-auto min-w-[150px] flex-1">
+    <SearchableSelect
+      filterDropdown
+      searchable
+      compactOptions
+      optionTextClassName="!text-xs"
+      optionListClassName="space-y-1"
+      searchInputClassName="!h-8 !text-xs"
+      className="!h-8 !w-full !justify-between !gap-2 !rounded-lg !border-[#d6dad0] !bg-[#fdfdfa] !px-2.5 !text-[13px] !text-[#15201c]"
+      placeholder="Select client"
+      aria-label="Select client"
+      searchPlaceholder="Search clients..."
+      dropdownMinWidth={260}
+      dropdownMaxHeight={240}
+      dropdownAlign="right"
+      value={value ?? ''}
+      selectedOptionClassName="bg-[var(--crm-panel)] text-[var(--crm-ink)]"
+      selectedCheckClassName="text-[var(--crm-review)]"
+      options={options}
+      onChange={event => onChange(event.target.value || null)}
+    />
   </div>
 }

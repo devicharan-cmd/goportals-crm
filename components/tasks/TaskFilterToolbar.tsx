@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { addDays, format, parse, isValid } from 'date-fns'
-import { CalendarDays, Check, ChevronDown, KanbanSquare, List, Send, UserRound, UsersRound, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, KanbanSquare, List, Network, Send, UserRound, UsersRound, X } from 'lucide-react'
 import { LuBuilding2 as ClientIcon } from 'react-icons/lu'
 import { AssigneeOptionContent } from '@/components/tasks/AssigneeOptionContent'
 import { TaskDateField } from '@/components/tasks/TaskDateField'
@@ -270,7 +270,7 @@ export function TaskFilterToolbar({
       label: (
         <span className="flex min-w-0 items-center gap-1.5">
           <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
-            <UsersRound className="h-4 w-4 text-slate-500" />
+            <Network className="h-4 w-4 text-slate-500" />
           </span>
           <span>All departments</span>
         </span>
@@ -473,7 +473,7 @@ export function TaskFilterToolbar({
                 value={assignedBy}
                 selectedOptionClassName={selectedOptionClassName}
                 selectedCheckClassName={selectedCheckClassName}
-                options={staffOptions('Any assigner', assigners, UsersRound)}
+                options={staffOptions('Any assigner', assigners, UserRound)}
                 onChange={event => onAssignedByChange(event.target.value)}
               />
             </div>

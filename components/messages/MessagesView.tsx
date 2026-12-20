@@ -1,0 +1,670 @@
+'use client'
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { BellOff, Camera, ChevronLeft, FileText, Image as ImageIcon, Info, MessageSquare, MoreVertical, Paperclip, Pin, Search, Send, Smile, SquarePen, Users, X } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import { NewChatPanel } from '@/components/messages/NewChatPanel'
+import { ChatPanelTransition } from '@/components/messages/ChatPanelTransition'
+import { useChatEvents } from '@/components/messages/useChatEvents'
+import { Avatar } from '@/components/ui/primitives'
+import { chatOutbox } from '@/lib/gochat/outbox'
+import type { AppRole } from '@/types/database'
+
+export type Person = { id: string; name: string; role: string; avatar: string | null; clientId?: string | null; admin?: boolean }
+export type CreatableClient = { id: string; name: string; imagePath: string | null }
+type Chat = { id: string; kind: 'direct' | 'group'; audience: 'staff' | 'client'; clientId: string | null; title: string; imagePath: string | null; creatorId: string; updatedAt: string; lastReadAt: string | null; pinnedAt: string | null; mutedUntil: string | null; members: Person[]; unread: number; lastMessage: { body: string; kind: string; createdAt: string } | null }
+type Message = { id: string; senderId: string | null; senderName: string | null; kind: string; body: string; replyTo: string | null; createdAt: string; deletedAt: string | null; editedAt?: string | null; attachmentPath?: string | null; attachmentName?: string | null; forwardedFrom?: string | null; delivery?: 'sending' | 'failed'; reactions?: { emoji: string; profileId: string }[]; pollOptions?: { id: string; label: string; votes: number; mine: boolean }[] }
+type Filter = 'all' | 'unread' | 'team' | 'clients'
+
+const filters: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' }, { key: 'unread', label: 'Unread' }, { key: 'team', label: 'Team' },
+  { key: 'clients', label: 'Clients' },
+]
+
+export function MessagesView({ me }: { me: { id: string; role: string; jobTitle: string | null } }) {
+  const supabase = useMemo(() => createClient(), [])
+  const [chats, setChats] = useState<Chat[]>([])
+  const [directory, setDirectory] = useState<Person[]>([])
+  const [creatableClients, setCreatableClients] = useState<CreatableClient[]>([])
+  const [messages, setMessages] = useState<Message[]>([])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [search, setSearch] = useState('')
+  const [draft, setDraft] = useState('')
+  const [reply, setReply] = useState<Message | null>(null)
+  const [info, setInfo] = useState(false)
+  const [newPanel, setNewPanel] = useState<'chat' | 'group' | null>(null)
+  const [groupStep, setGroupStep] = useState<'members' | 'details'>('members')
+  const [groupAudience, setGroupAudience] = useState<'staff' | 'client'>('staff')
+  const [groupClient, setGroupClient] = useState<string | null>(null)
+  const [groupTitle, setGroupTitle] = useState('')
+  const [groupMembers, setGroupMembers] = useState<string[]>([])
+  const [groupPhoto, setGroupPhoto] = useState<File | null>(null)
+  const [clientGroupCandidates, setClientGroupCandidates] = useState<Person[]>([])
+  const [menu, setMenu] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [emojiOpen, setEmojiOpen] = useState(false)
+  const [addingMember, setAddingMember] = useState(false)
+  const [attachOpen, setAttachOpen] = useState(false)
+  const [messageMenu, setMessageMenu] = useState<string | null>(null)
+  const [pollOpen, setPollOpen] = useState(false)
+  const [pollQuestion, setPollQuestion] = useState('')
+  const [pollOptions, setPollOptions] = useState(['', ''])
+  const [forwardId, setForwardId] = useState<string | null>(null)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [signedUrls, setSignedUrls] = useState<Record<string,string>>({})
+  const [mentionOpen, setMentionOpen] = useState(false)
+  const [typingActors, setTypingActors] = useState<Record<string, { name: string; conversationId: string; until: number }>>({})
+  const typingNames = Object.values(typingActors).filter(actor => actor.conversationId === selected).map(actor => actor.name)
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const cameraVideo = useRef<HTMLVideoElement>(null)
+  const cameraStream = useRef<MediaStream | null>(null)
+  const active = chats.find(chat => chat.id === selected)
+  const canCreateStaffGroup = ['super_admin', 'manager', 'team_lead'].includes(me.role) || me.role === 'employee' && ['hr', 'human resources'].includes((me.jobTitle ?? '').toLowerCase())
+  const canCreateClientGroup = creatableClients.length > 0
+  const canCreateGroup = canCreateStaffGroup || canCreateClientGroup
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
+  const signedUntil = useRef<Record<string, number>>({})
+  const drafts = useRef<Record<string, { text: string; reply: Message | null; editId: string | null }>>({})
+  const pendingMessages = useRef<Record<string, Message[]>>({})
+  const sendingIds = useRef(new Set<string>())
+  const [receipts, setReceipts] = useState<Record<string, { recipients: number; delivered: number; read_count: number }>>({})
+  const hasOlder = useRef(true)
+  const detailVersions = useRef<Record<string, number>>({})
+  const detailSequence = useRef(0)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const [olderAvailable, setOlderAvailable] = useState(false)
+  const messageScroll = useRef<HTMLDivElement>(null)
+  const scrollAnchor = useRef<{ height: number; top: number } | null>(null)
+  const nearBottom = useRef(true)
+  const [memberCandidates, setMemberCandidates] = useState<Person[]>([])
+
+  useEffect(() => {
+    if (selected && !chats.some(chat => chat.id === selected)) {
+      selectedRef.current = null
+      setSelected(null)
+      setMessages([])
+      setDraft('')
+      setReply(null)
+      setEditId(null)
+      setInfo(false)
+    }
+  }, [selected, chats])
+
+  useEffect(() => {
+    if (!addingMember || !selected) { setMemberCandidates([]); return }
+    let live = true
+    void supabase.rpc('chat_member_candidates', { p_conversation_id: selected }).then(result => {
+      if (!live) return
+      if (result.error) setError(result.error.message)
+      else setMemberCandidates((result.data ?? []) as Person[])
+    })
+    return () => { live = false }
+  }, [addingMember, selected, supabase])
+
+  useLayoutEffect(() => {
+    const element = messageScroll.current
+    if (!element) return
+    if (scrollAnchor.current) {
+      const { height, top } = scrollAnchor.current
+      element.scrollTop = top + element.scrollHeight - height
+      scrollAnchor.current = null
+    } else if (nearBottom.current) element.scrollTop = element.scrollHeight
+  }, [messages, selected])
+
+  const signFiles = useCallback(async (paths: string[]) => {
+    const needed = [...new Set(paths)].filter(path => (signedUntil.current[path] ?? 0) < Date.now())
+    if (!needed.length) return
+    const result = await supabase.storage.from('chat-files').createSignedUrls(needed, 3600)
+    if (result.error) { setError(result.error.message); return }
+    const urls: Record<string, string> = {}
+    for (const file of result.data ?? []) {
+      if (file.signedUrl && file.path) {
+        urls[file.path] = file.signedUrl
+        signedUntil.current[file.path] = Date.now() + 50 * 60 * 1000
+      }
+    }
+    setSignedUrls(current => ({ ...current, ...urls }))
+  }, [supabase])
+
+  const loadInbox = useCallback(async (id?: string) => {
+    if (id) {
+      const result = await supabase.rpc('chat_inbox_item', { p_conversation_id: id })
+      if (result.error) { setError(result.error.message); return }
+      const item = result.data as Chat | null
+      setChats(current => {
+        const next = current.filter(chat => chat.id !== id)
+        if (item) next.push(item)
+        return next.sort((a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? '') || b.updatedAt.localeCompare(a.updatedAt))
+      })
+      if (item?.imagePath) void signFiles([item.imagePath])
+      return
+    }
+    const result = await supabase.rpc('chat_inbox')
+    if (result.error) { setError(result.error.message); return }
+    const items = (result.data ?? []) as Chat[]
+    setChats(items)
+    void signFiles(items.flatMap(chat => chat.imagePath ? [chat.imagePath] : []))
+  }, [supabase, signFiles])
+
+  const load = useCallback(async () => {
+    const [, people, clients] = await Promise.all([loadInbox(), supabase.rpc('chat_directory'), supabase.rpc('chat_creatable_clients')])
+    if (people.error) setError(people.error.message)
+    else setDirectory((people.data ?? []) as Person[])
+    if (clients.error) setError(clients.error.message)
+    else setCreatableClients((clients.data ?? []) as CreatableClient[])
+  }, [supabase, loadInbox])
+
+  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    if (!groupClient || groupAudience !== 'client') { setClientGroupCandidates([]); return }
+    let live = true
+    void supabase.rpc('chat_group_directory', { p_client_id: groupClient }).then(result => {
+      if (!live) return
+      if (result.error) setError(result.error.message)
+      else setClientGroupCandidates((result.data ?? []) as Person[])
+    })
+    return () => { live = false }
+  }, [groupClient, groupAudience, supabase])
+  useEffect(() => () => cameraStream.current?.getTracks().forEach(track => track.stop()), [])
+
+  const syncReceipts = useCallback(async (id: string, items: Message[]) => {
+    const incoming = items.filter(m => m.senderId && m.senderId !== me.id && m.kind !== 'system').map(m => m.id)
+    const outgoing = items.filter(m => m.senderId === me.id && m.kind !== 'system').map(m => m.id)
+    if (incoming.length) {
+      void supabase.rpc('chat_ack_messages', {
+        p_conversation_id: id, p_message_ids: incoming, p_read: document.visibilityState === 'visible',
+      })
+    }
+    if (outgoing.length) {
+      const result = await supabase.rpc('chat_receipt_summary', { p_conversation_id: id, p_message_ids: outgoing })
+      if (selectedRef.current !== id || result.error) return
+      const rows = (result.data ?? []) as { message_id: string; recipients: number; delivered: number; read_count: number }[]
+      setReceipts(current => ({ ...current, ...Object.fromEntries(rows.map(row => [row.message_id, row])) }))
+    }
+  }, [me.id, supabase])
+
+  const fetchLatest = useCallback(async (id: string) => {
+    const result = await supabase.rpc('chat_messages_page', { p_conversation_id: id })
+    if (selectedRef.current !== id) return
+    if (result.error) { setError(result.error.message); return }
+    const items = (result.data ?? []) as Message[]
+    void syncReceipts(id, items)
+    setMessages(current => {
+      // Retain previously loaded history while replacing the latest page.
+      const latestIds = new Set(items.map(message => message.id))
+      const first = items[0]
+      const overlap = current.some(message => latestIds.has(message.id))
+      const history = current.filter(message => overlap && !latestIds.has(message.id) && !message.delivery && first &&
+        (message.createdAt < first.createdAt || message.createdAt === first.createdAt && message.id < first.id))
+      const last = items[items.length - 1]
+      const newer = current.filter(message => !latestIds.has(message.id) && !message.delivery && last &&
+        (message.createdAt > last.createdAt || message.createdAt === last.createdAt && message.id > last.id))
+      const pending = current.filter(message => message.delivery && !latestIds.has(message.id))
+      return [...history, ...items, ...newer, ...pending]
+    })
+    if (!hasOlder.current || items.length < 100) setOlderAvailable(false)
+    else setOlderAvailable(true)
+    void signFiles(items.flatMap(message => message.attachmentPath ? [message.attachmentPath] : []))
+    if (document.visibilityState === 'visible' && items.length) {
+      void supabase.rpc('chat_mark_read_through', { p_conversation_id: id, p_message_id: items[items.length - 1].id })
+    }
+  }, [supabase, signFiles, syncReceipts])
+
+  async function fetchOne(conversationId: string, messageId: string) {
+    const version = ++detailSequence.current
+    detailVersions.current[messageId] = version
+    const result = await supabase.rpc('chat_message_detail', {
+      p_conversation_id: conversationId, p_message_id: messageId,
+    })
+    if (selectedRef.current !== conversationId || detailVersions.current[messageId] !== version) return
+    delete detailVersions.current[messageId]
+    if (result.error) { setError(result.error.message); return }
+    const message = result.data as Message | null
+    setMessages(current => {
+      const rest = current.filter(item => item.id !== messageId)
+      if (!message) return rest
+      return [...rest, message].sort((a, b) =>
+        a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    })
+    if (!message) return
+    void syncReceipts(conversationId, [message])
+    if (message.attachmentPath) void signFiles([message.attachmentPath])
+    if (document.visibilityState === 'visible') {
+      void supabase.rpc('chat_mark_read_through', { p_conversation_id: conversationId, p_message_id: message.id })
+    }
+  }
+
+  function openConversation(id: string | null) {
+    if (id === selectedRef.current) return
+    if (selectedRef.current) drafts.current[selectedRef.current] = { text: draft, reply, editId }
+    const saved = id ? drafts.current[id] : undefined
+    selectedRef.current = id
+    setDraft(saved?.text ?? '')
+    setReply(saved?.reply ?? null)
+    setEditId(saved?.editId ?? null)
+    setMessages(id ? pendingMessages.current[id] ?? [] : [])
+    setOlderAvailable(false)
+    hasOlder.current = true
+    nearBottom.current = true
+    scrollAnchor.current = null
+    setAddingMember(false)
+    setSelected(id)
+    setInfo(false)
+  }
+
+  async function loadOlder() {
+    const id = selectedRef.current
+    const first = messages[0]
+    if (!id || !first || loadingOlder) return
+    setLoadingOlder(true)
+    const result = await supabase.rpc('chat_messages_before', {
+      p_conversation_id: id, p_before_at: first.createdAt, p_before_id: first.id, p_limit: 100,
+    })
+    setLoadingOlder(false)
+    if (selectedRef.current !== id) return
+    if (result.error) { setError(result.error.message); return }
+    const items = (result.data ?? []) as Message[]
+    if (messageScroll.current) scrollAnchor.current = { height: messageScroll.current.scrollHeight, top: messageScroll.current.scrollTop }
+    hasOlder.current = items.length === 100
+    setOlderAvailable(hasOlder.current)
+    setMessages(current => {
+      const ids = new Set(current.map(message => message.id))
+      return [...items.filter(message => !ids.has(message.id)), ...current]
+    })
+    void signFiles(items.flatMap(message => message.attachmentPath ? [message.attachmentPath] : []))
+  }
+
+  useChatEvents(supabase, me.id, event => {
+    const id = event.conversation_id
+    if (!id) return
+    if (event.event_kind === 'typing') {
+      if (!event.actor_id) return
+      const actor = chats.find(chat => chat.id === id)?.members.find(person => person.id === event.actor_id)
+      if (!actor) return
+      setTypingActors(current => {
+        const next = { ...current }
+        const key = id + ':' + actor.id
+        delete next['fallback:' + id + ':' + actor.name]
+        if (event.is_typing) next[key] = { name: actor.name, conversationId: id, until: Date.now() + 5000 }
+        else delete next[key]
+        return next
+      })
+      return
+    }
+    void loadInbox(id)
+    if (id === selectedRef.current && event.event_kind !== 'state') {
+      if (event.event_kind === 'message' && event.message_id) void fetchOne(id, event.message_id)
+      else void fetchLatest(id)
+    }
+  }, () => {
+    void loadInbox()
+    const id = selectedRef.current
+    if (id) {
+      void fetchLatest(id)
+      void supabase.rpc('chat_typing_now', { p_conversation_id: id }).then(result => {
+        if (result.error || selectedRef.current !== id) return
+        setTypingActors(current => {
+          const next = { ...current }
+          for (const name of (result.data ?? []) as string[]) {
+            if (!Object.values(next).some(actor => actor.conversationId === id && actor.name === name)) {
+              next['fallback:' + id + ':' + name] = { name, conversationId: id, until: Date.now() + 5000 }
+            }
+          }
+          return next
+        })
+      })
+    }
+  })
+
+  useEffect(() => {
+    if (!Object.keys(typingActors).length) return
+    const timer = window.setTimeout(() => {
+      setTypingActors(current => Object.fromEntries(Object.entries(current).filter(([, actor]) => actor.until > Date.now())))
+    }, Math.max(0, Math.min(...Object.values(typingActors).map(actor => actor.until)) - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [typingActors])
+
+  const lastTyping = useRef(0)
+  useEffect(() => {
+    if (!selected) return
+    void fetchLatest(selected)
+    return () => { void supabase.rpc('chat_set_typing', { p_conversation_id: selected, p_typing: false }); lastTyping.current = 0 }
+  }, [selected, supabase, fetchLatest])
+
+  useEffect(() => {
+    if (!selected) return
+    if (!draft.trim()) {
+      if (lastTyping.current) {
+        void supabase.rpc('chat_set_typing', { p_conversation_id: selected, p_typing: false })
+        lastTyping.current = 0
+      }
+      return
+    }
+    if (Date.now() - lastTyping.current >= 2000) {
+      lastTyping.current = Date.now()
+      void supabase.rpc('chat_set_typing', { p_conversation_id: selected, p_typing: true })
+    }
+    const stop = window.setTimeout(() => {
+      void supabase.rpc('chat_set_typing', { p_conversation_id: selected, p_typing: false })
+      lastTyping.current = 0
+    }, 2500)
+    return () => window.clearTimeout(stop)
+  }, [selected, draft, supabase])
+
+  const visible = chats.filter(c => (!search || chatName(c, me.id).toLowerCase().includes(search.toLowerCase())) && (
+    filter === 'all' || filter === 'unread' && c.unread > 0 || filter === 'team' && c.audience === 'staff' || filter === 'clients' && c.audience === 'client'
+  ))
+  const groupCandidates = groupAudience === 'staff' ? directory.filter(p => p.role !== 'client') : clientGroupCandidates
+
+  async function startDirect(person: Person) {
+    setBusy(true)
+    const result = await supabase.rpc('chat_start_direct', { p_other: person.id })
+    setBusy(false)
+    if (result.error) { setError(result.error.message); return }
+    await loadInbox(); openConversation(result.data as string); setNewPanel(null)
+  }
+  async function createGroup() {
+    if (busy || !groupMembers.length || !groupTitle.trim()) return
+    if (groupPhoto && (!['image/jpeg','image/png','image/webp','image/gif'].includes(groupPhoto.type) || groupPhoto.size < 1 || groupPhoto.size > 26214400)) { setError('Choose a group image up to 25 MB.'); return }
+    setBusy(true)
+    const result = await supabase.rpc('chat_create_group', { p_title: groupTitle, p_client_id: groupAudience === 'client' ? groupClient : null, p_member_ids: groupMembers })
+    if (result.error) { setError(result.error.message); setBusy(false); return }
+    const groupId = result.data as string
+    let imageError: string | null = null
+    if (groupPhoto) {
+      const path = `${groupId}/${me.id}/${crypto.randomUUID()}`
+      const uploaded = await supabase.storage.from('chat-files').upload(path, groupPhoto, { contentType: groupPhoto.type, upsert: false })
+      if (uploaded.error) imageError = uploaded.error.message
+      else {
+        const saved = await supabase.rpc('chat_set_group_image', { p_conversation_id: groupId, p_path: path })
+        if (saved.error) { await supabase.storage.from('chat-files').remove([path]); imageError = saved.error.message }
+      }
+    }
+    await loadInbox(); openConversation(groupId); setNewPanel(null); setGroupTitle(''); setGroupMembers([]); setGroupPhoto(null)
+    if (imageError) setError(`Group created, but its image was not saved: ${imageError}`)
+    setBusy(false)
+  }
+  async function send() {
+    if (!active || !draft.trim()) return
+    const conversationId = active.id
+    if (editId) {
+      const result = await supabase.rpc('chat_edit_message', { p_message_id: editId, p_body: draft })
+      if (result.error) { setError(result.error.message); return }
+      if (selectedRef.current === conversationId) {
+        setDraft(''); setReply(null); setEditId(null)
+        void fetchLatest(conversationId)
+      }
+      return
+    }
+    const message: Message = {
+      id: crypto.randomUUID(), senderId: me.id, senderName: null, kind: 'text',
+      body: draft.trim(), replyTo: reply?.id ?? null, createdAt: new Date().toISOString(),
+      deletedAt: null, delivery: 'sending',
+    }
+    try {
+      await chatOutbox.put({ id: message.id, profileId: me.id, conversationId, body: message.body,
+        replyTo: message.replyTo, createdAt: message.createdAt })
+    } catch {
+      setError('Could not save the message on this device. Please try again.')
+      return
+    }
+    setMessages(current => [...current, message])
+    pendingMessages.current[conversationId] = [...(pendingMessages.current[conversationId] ?? []), message]
+    setDraft(''); setReply(null); setEditId(null)
+    void deliverMessage(conversationId, message)
+  }
+
+  async function deliverMessage(conversationId: string, message: Message) {
+    if (sendingIds.current.has(message.id) || !navigator.onLine) return
+    sendingIds.current.add(message.id)
+    let failed = false
+    let permanent = false
+    try {
+      const result = await supabase.rpc('chat_send_message', {
+        p_conversation_id: conversationId, p_body: message.body,
+        p_reply_to: message.replyTo, p_message_id: message.id,
+      })
+      failed = Boolean(result.error)
+      permanent = Boolean(result.error?.code && !['PGRST000','PGRST001','PGRST002','PGRST003'].includes(result.error.code))
+    } catch { failed = true }
+    sendingIds.current.delete(message.id)
+    if (failed) {
+      if (!permanent) return
+      await chatOutbox.put({ id: message.id, profileId: me.id, conversationId, body: message.body,
+        replyTo: message.replyTo, createdAt: message.createdAt, failed: true }).catch(() => {})
+      pendingMessages.current[conversationId] = (pendingMessages.current[conversationId] ?? []).map(item =>
+        item.id === message.id ? { ...item, delivery: 'failed' } : item)
+      if (selectedRef.current !== conversationId) return
+      setMessages(current => current.map(item => item.id === message.id ? { ...item, delivery: 'failed' } : item))
+      setError('Message could not be sent. Use Retry to try again.')
+    } else {
+      await chatOutbox.remove(message.id).catch(() => {})
+      pendingMessages.current[conversationId] = (pendingMessages.current[conversationId] ?? []).filter(item => item.id !== message.id)
+      if (selectedRef.current !== conversationId) return
+      void fetchOne(conversationId, message.id)
+      void loadInbox(conversationId)
+    }
+  }
+
+  async function retryMessage(message: Message) {
+    const id = selectedRef.current
+    if (!id) return
+    const retry = { ...message, delivery: 'sending' as const }
+    try {
+      await chatOutbox.put({ id: message.id, profileId: me.id, conversationId: id, body: message.body,
+        replyTo: message.replyTo, createdAt: message.createdAt })
+    } catch { setError('Could not save the message on this device.'); return }
+    setError('')
+    pendingMessages.current[id] = (pendingMessages.current[id] ?? []).map(item => item.id === message.id ? retry : item)
+    setMessages(current => current.map(item => item.id === message.id ? retry : item))
+    void deliverMessage(id, retry)
+  }
+
+  const restoreOutbox = useRef<() => void>(() => {})
+  restoreOutbox.current = () => {
+    void chatOutbox.list(me.id).then(entries => {
+      for (const entry of entries) {
+        const message: Message = { id: entry.id, senderId: me.id, senderName: null, kind: 'text',
+          body: entry.body, replyTo: entry.replyTo, createdAt: entry.createdAt, deletedAt: null,
+          delivery: entry.failed ? 'failed' : 'sending' }
+        const pending = pendingMessages.current[entry.conversationId] ?? []
+        if (!pending.some(m => m.id === entry.id)) {
+          pendingMessages.current[entry.conversationId] = [...pending, message]
+          if (selectedRef.current === entry.conversationId) setMessages(current =>
+            current.some(m => m.id === entry.id) ? current : [...current, message])
+        }
+      }
+    }).catch(() => setError('Could not access the local message queue.'))
+  }
+  useEffect(() => {
+    const flush = () => { restoreOutbox.current() }
+    const sent = (event: Event) => {
+      const entry = (event as CustomEvent<{ id: string; conversationId: string; profileId: string }>).detail
+      if (entry.profileId !== me.id) return
+      pendingMessages.current[entry.conversationId] = (pendingMessages.current[entry.conversationId] ?? []).filter(m => m.id !== entry.id)
+      if (selectedRef.current === entry.conversationId) void fetchOne(entry.conversationId, entry.id)
+      void loadInbox(entry.conversationId)
+    }
+    const failed = (event: Event) => {
+      const entry = (event as CustomEvent<{ id: string; profileId: string }>).detail
+      if (entry.profileId !== me.id) return
+      setMessages(current => current.map(m => m.id === entry.id ? { ...m, delivery: 'failed' } : m))
+    }
+    flush()
+    window.addEventListener('online', flush)
+    window.addEventListener('gochat-outbox-sent', sent)
+    window.addEventListener('gochat-outbox-failed', failed)
+    const timer = window.setInterval(flush, 15000)
+    return () => {
+      window.removeEventListener('online', flush)
+      window.removeEventListener('gochat-outbox-sent', sent)
+      window.removeEventListener('gochat-outbox-failed', failed)
+      window.clearInterval(timer)
+    }
+  }, [me.id])
+  async function preference(action: string) {
+    if (!active) return
+    const result = await supabase.rpc('chat_set_preference', { p_conversation_id: active.id, p_action: action })
+    if (result.error) setError(result.error.message)
+    else { await loadInbox(); if (action === 'clear') setMessages([]) }
+    setMenu(false)
+  }
+  async function memberAction(person: Person, action: string) {
+    if (!active) return
+    const result = await supabase.rpc('chat_manage_member', { p_conversation_id: active.id, p_member_id: person.id, p_action: action })
+    if (result.error) setError(result.error.message)
+    else await loadInbox()
+  }
+  async function deleteGroup() {
+    if (!active || !window.confirm(`Delete ${active.title} for every member?`)) return
+    const result = await supabase.rpc('chat_delete_group', { p_conversation_id: active.id })
+    if (result.error) { setError(result.error.message); return }
+    setInfo(false); openConversation(null); await loadInbox()
+  }
+  async function refreshMessages() {
+    if (!active) return
+    await fetchLatest(active.id)
+    void loadInbox(active.id)
+  }
+  async function messageAction(id: string, action: 'delete' | 'react', emoji = '') {
+    const result = action === 'delete' ? await supabase.rpc('chat_delete_message', { p_message_id: id }) : await supabase.rpc('chat_react', { p_message_id: id, p_emoji: emoji })
+    if (result.error) setError(result.error.message)
+    else await refreshMessages()
+    setMessageMenu(null)
+  }
+  async function upload(file: File) {
+    if (!active) return
+    const allowed = ['image/jpeg','image/png','image/webp','image/gif','application/pdf','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+    if (!allowed.includes(file.type) || file.size < 1 || file.size > 26214400) { setError('Choose an image or supported document up to 25 MB.'); return }
+    setBusy(true)
+    const path = `${active.id}/${me.id}/${crypto.randomUUID()}`
+    const uploaded = await supabase.storage.from('chat-files').upload(path, file, { contentType: file.type, upsert: false })
+    if (uploaded.error) { setError(uploaded.error.message); setBusy(false); return }
+    const result = await supabase.rpc('chat_post_attachment', { p_conversation_id: active.id, p_path: path, p_name: file.name, p_type: file.type, p_size: file.size, p_body: '' })
+    if (result.error) { await supabase.storage.from('chat-files').remove([path]); setError(result.error.message) }
+    else await refreshMessages()
+    setBusy(false)
+  }
+  async function uploadGroupImage(file: File) {
+    if (!active || active.kind !== 'group') return
+    if (!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type) || file.size < 1 || file.size > 26214400) { setError('Choose an image up to 25 MB.'); return }
+    const path = `${active.id}/${me.id}/${crypto.randomUUID()}`
+    const uploaded = await supabase.storage.from('chat-files').upload(path, file, { contentType: file.type, upsert: false })
+    if (uploaded.error) { setError(uploaded.error.message); return }
+    const saved = await supabase.rpc('chat_set_group_image', { p_conversation_id: active.id, p_path: path })
+    if (saved.error) { await supabase.storage.from('chat-files').remove([path]); setError(saved.error.message); return }
+    await loadInbox()
+  }
+  async function openCamera() {
+    setAttachOpen(false)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+      cameraStream.current = stream
+      setCameraOpen(true)
+      window.setTimeout(() => { if (cameraVideo.current) cameraVideo.current.srcObject = stream }, 0)
+    } catch { setError('Camera access is unavailable. Allow camera access in your browser and try again.') }
+  }
+  function closeCamera() {
+    cameraStream.current?.getTracks().forEach(track => track.stop())
+    cameraStream.current = null
+    setCameraOpen(false)
+  }
+  async function captureCamera() {
+    const video = cameraVideo.current
+    if (!video?.videoWidth || !video.videoHeight) { setError('Camera is still starting.'); return }
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight
+    canvas.getContext('2d')?.drawImage(video, 0, 0)
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+    if (!blob) { setError('Photo capture failed.'); return }
+    closeCamera()
+    await upload(new File([blob], 'camera.png', { type: 'image/png' }))
+  }
+  async function createPoll() {
+    if (!active) return
+    const result = await supabase.rpc('chat_create_poll', { p_conversation_id: active.id, p_question: pollQuestion, p_options: pollOptions })
+    if (result.error) setError(result.error.message)
+    else { setPollOpen(false); setPollQuestion(''); setPollOptions(['','']); await refreshMessages() }
+  }
+  async function vote(id: string) {
+    const result = await supabase.rpc('chat_vote', { p_option_id: id })
+    if (result.error) setError(result.error.message)
+    else await refreshMessages()
+  }
+
+  return <div className="relative flex h-[calc(100dvh-64px)] min-h-0 w-full overflow-hidden bg-[#fdfdfa]">
+    <aside className={`gochat-scroll w-full shrink-0 border-r border-[#e5e8e0] md:w-[440px] ${active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
+      <ChatPanelTransition panel={newPanel === 'group' && groupStep === 'details' ? 'details' : newPanel ?? 'inbox'}>
+      {newPanel ? <NewChatPanel
+        mode={newPanel}
+        groupStep={groupStep}
+        onStepChange={setGroupStep}
+        directory={directory}
+        groupCandidates={groupCandidates}
+        creatableClients={creatableClients}
+        canCreateGroup={canCreateGroup}
+        canCreateStaffGroup={canCreateStaffGroup}
+        canCreateClientGroup={canCreateClientGroup}
+        groupAudience={groupAudience}
+        groupClient={groupClient}
+        groupTitle={groupTitle}
+        groupMembers={groupMembers}
+        groupPhoto={groupPhoto}
+        busy={busy}
+        onClose={() => { setGroupStep('members'); setNewPanel(newPanel === 'group' ? 'chat' : null) }}
+        onOpenGroup={() => { setGroupStep('members'); setGroupAudience(canCreateStaffGroup ? 'staff' : 'client'); setNewPanel('group') }}
+        onAudienceChange={audience => { setGroupAudience(audience); setGroupClient(null); setGroupMembers([]) }}
+        onClientChange={id => { setGroupClient(id); setGroupMembers([]) }}
+        onTitleChange={setGroupTitle}
+        onMembersChange={setGroupMembers}
+        onPhotoChange={setGroupPhoto}
+        onStartChat={person => { void startDirect(person) }}
+        onCreateGroup={() => { void createGroup() }}
+      /> : <>
+      <div className="gochat-top-section border-b border-[#e5e8e0] px-[14px] pb-[10px] pt-3">
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1"><Search aria-hidden="true" className="crm-toolbar-search-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input type="search" aria-label="Search chats" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search or start a new chat" className="form-field search-input-with-icon crm-toolbar-search gochat-search-field h-9 w-full !text-[13px] !leading-[19.5px]"/></div>
+          <button aria-label="New chat or group" title="New chat or group" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#d6dad0] bg-[#fdfdfa] text-[#15201c] hover:bg-[#f2f4ee]" onClick={() => setNewPanel('chat')}><SquarePen size={16}/></button>
+        </div>
+        <div className="mt-2 flex gap-1.5 overflow-x-auto">{filters.map(f => <button key={f.key} onClick={() => setFilter(f.key)} className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs ${filter === f.key ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-[#d6dad0] text-[#47534d]'}`}>{f.label}</button>)}</div>
+      </div>
+      <div className="flex-1 overflow-y-auto">{visible.length ? visible.map(chat => <button key={chat.id} onClick={() => { openConversation(chat.id); setInfo(false) }} className={`flex w-full items-center gap-3 border-b border-[#e5e8e0] px-4 py-3 text-left hover:bg-[#f2f4ee] ${selected === chat.id ? 'bg-[#e3ece8]' : ''}`}><ChatAvatar person={{ name: chatName(chat,me.id), avatar: chat.kind==='group' ? signedUrls[chat.imagePath ?? ''] ?? null : chat.members.find(p=>p.id!==me.id)?.avatar ?? null, role: chat.kind === 'direct' ? chat.members.find(p=>p.id!==me.id)?.role : undefined }}/><span className="min-w-0 flex-1"><span className="block truncate font-medium text-[#15201c]">{chatName(chat,me.id)}</span><span className="block truncate text-sm text-[#66726c]">{Object.values(typingActors).some(actor => actor.conversationId === chat.id) ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span> : chat.lastMessage?.body || 'Start a conversation'}</span></span>{chat.unread > 0 && <span className="rounded-full bg-[#1d4b40] px-2 py-0.5 text-xs font-bold text-[#c9ec5e]">{chat.unread}</span>}</button>) : <p className="p-8 text-center text-sm text-[#66726c]">No conversations here. Start a chat with the button above.</p>}</div>
+      </>}
+      </ChatPanelTransition>
+    </aside>
+    <section className={`gochat-scroll gochat-conversation-surface min-w-0 flex-1 ${active && !newPanel ? 'flex' : 'hidden md:flex'} flex-col`}>
+      {active ? <><header className="flex h-[66px] shrink-0 items-center gap-3 border-b border-[#e5e8e0] bg-[#fdfdfa] px-4"><button className="md:hidden" onClick={() => openConversation(null)} aria-label="Back"><ChevronLeft/></button><button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setInfo(!info)}><ChatAvatar person={{name:chatName(active,me.id),avatar:active.kind==='group' ? signedUrls[active.imagePath ?? ''] ?? null : active.members.find(p=>p.id!==me.id)?.avatar ?? null, role: active.kind === 'direct' ? active.members.find(p=>p.id!==me.id)?.role : undefined}}/><span className="min-w-0"><strong className="block truncate text-[#15201c]">{chatName(active,me.id)}</strong><small className="text-[#66726c]">{typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? String(active.members.length) + ' members' : 'Contact info'}</small></span></button><button onClick={() => setInfo(!info)} aria-label="Chat info"><Info size={19}/></button><div className="relative"><button onClick={() => setMenu(!menu)} aria-label="Chat menu" className="p-2"><MoreVertical size={19}/></button>{menu && <div className="absolute right-0 top-10 z-20 w-44 rounded-xl border bg-[#fdfdfa] p-1 shadow-lg">{[[active.pinnedAt?'unpin':'pin',Pin],[active.mutedUntil?'unmute':'mute',BellOff],['clear',X]].map(([action,Icon]) => <button key={action as string} onClick={() => void preference(action as string)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-[#f2f4ee]"><Icon size={15}/>{action as string}</button>)}</div>}</div></header>
+        <div ref={messageScroll} onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="flex-1 space-y-2 overflow-y-auto p-4">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{messages.length ? messages.map(m => <div key={m.id} className={`group flex ${m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>{m.kind === 'system' ? <div className="mx-auto rounded-full border bg-[#fdfdfa] px-3 py-1 text-xs text-[#66726c]">{m.senderName || 'Someone'} {m.body}</div> : <div className={`max-w-[80%] rounded-2xl px-3 py-2 shadow-sm ${m.senderId === me.id ? 'bg-[#f1f9d6]' : 'bg-[#fdfdfa]'}`}>{active.kind === 'group' && m.senderId !== me.id && <div className="text-xs font-semibold text-[#1d4b40]">{m.senderName}</div>}{m.replyTo && <div className="mb-1 border-l-2 border-[#1d4b40] bg-[#fdfdfa]/50 px-2 text-xs">{messages.find(item=>item.id===m.replyTo)?.body || 'Reply to a message'}</div>}<p className="whitespace-pre-wrap break-words text-sm text-[#15201c]">{m.body}</p>{m.delivery === "sending" && <small>Sending…</small>}{m.delivery === "failed" && <button type="button" className="text-xs text-red-700 underline" onClick={() => retryMessage(m)}>Retry</button>}{m.editedAt && <small>edited</small>}{m.forwardedFrom && <small className="ml-2">Forwarded</small>}{m.attachmentPath && signedUrls[m.attachmentPath] && (m.kind==='image' ? <a href={signedUrls[m.attachmentPath]} target="_blank" rel="noopener noreferrer"><img src={signedUrls[m.attachmentPath]} alt={m.attachmentName || "Attached image"} className="max-h-72 max-w-full rounded-lg object-contain" /></a> : <a href={signedUrls[m.attachmentPath]} download={m.attachmentName || true} className="flex items-center gap-2 text-sm text-[#1d4b40]"><FileText size={18}/>{m.attachmentName || "Document"}</a>)}{m.kind==='poll' && m.pollOptions?.map(o=><button key={o.id} onClick={()=>void vote(o.id)} className="mt-1 flex w-full justify-between rounded-lg border bg-[#fdfdfa] px-3 py-2 text-left text-sm"><span>{o.mine ? "Yes " : "No "}{o.label}</span><span>{o.votes}</span></button>)}{m.reactions?.length ? <div className="text-xs">{m.reactions.map(r=>r.emoji).join(" ")}</div> : null}<div className="mt-1 flex items-center justify-end gap-2 text-[11px] text-[#66726c]"><button className="opacity-0 group-hover:opacity-100" onClick={() => setReply(m)}>Reply</button><button aria-label="Message actions" onClick={()=>setMessageMenu(messageMenu===m.id?null:m.id)}><MoreVertical size={14}/></button>{messageMenu===m.id && <div className="absolute z-20 mt-24 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg"><button className="block p-1" onClick={()=>{setReply(m);setMessageMenu(null)}}>Reply</button><button className="block p-1" onClick={()=>{setForwardId(m.id);setMessageMenu(null)}}>Forward</button>{["👍","❤️","😂","😮","🙏"].map(e=><button key={e} onClick={()=>void messageAction(m.id,"react",e)} className="p-1">{e}</button>)}{m.senderId===me.id && !m.deletedAt && <><button className="block p-1" onClick={()=>{setEditId(m.id);setDraft(m.body);setMessageMenu(null)}}>Edit</button><button className="block p-1 text-red-600" onClick={()=>void messageAction(m.id,"delete")}>Delete for everyone</button></>}</div>}{m.senderId === me.id && !m.delivery && receipts[m.id] && <span title={`Delivered to ${receipts[m.id].delivered} of ${receipts[m.id].recipients}, read by ${receipts[m.id].read_count}`} className={receipts[m.id].read_count > 0 ? 'text-[#1d4b40]' : ''}>{receipts[m.id].read_count > 0 && receipts[m.id].read_count === receipts[m.id].recipients ? 'Read' : receipts[m.id].delivered > 0 ? 'Delivered' : 'Sent'}</span>}{new Date(m.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</div></div>}</div>) : <div className="pt-20 text-center text-sm text-[#66726c]">No messages yet. Say hello to start this conversation.</div>}</div>
+        {reply && <div className="flex items-center justify-between border-t bg-[#fdfdfa] px-4 py-2 text-xs">Replying to {reply.senderName}<button onClick={() => setReply(null)}><X size={15}/></button></div>}
+        <div className="relative flex items-center gap-2 border-t border-[#e5e8e0] bg-[#fdfdfa] p-3">
+          <button onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emoji"><Smile size={20}/></button>
+          {emojiOpen && <div className="absolute bottom-14 left-3 z-10 grid grid-cols-6 gap-1 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg">{['😀','😂','😊','😍','👍','🙏','❤️','🎉','🔥','✅','👀','😢'].map(e => <button key={e} onClick={() => {setDraft(draft+e);setEmojiOpen(false)}}>{e}</button>)}</div>}
+          <div className="relative"><button onClick={() => setAttachOpen(!attachOpen)} aria-label="Attach"><Paperclip size={20}/></button>
+            {attachOpen && <div className="absolute bottom-10 left-0 z-20 w-44 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg">
+              <label className="flex cursor-pointer gap-2 p-2"><ImageIcon size={17}/>Photos<input hidden type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => { if(e.target.files?.[0]) void upload(e.target.files[0]); e.target.value=''; setAttachOpen(false) }}/></label>
+              <label className="flex cursor-pointer gap-2 p-2"><FileText size={17}/>Document<input hidden type="file" accept=".pdf,.txt,.doc,.docx" onChange={e => { if(e.target.files?.[0]) void upload(e.target.files[0]); e.target.value=''; setAttachOpen(false) }}/></label>
+              <button className="flex gap-2 p-2" onClick={() => void openCamera()}><Camera size={17}/>Camera</button>
+              {active.kind === 'group' && <button className="p-2" onClick={() => {setPollOpen(true);setAttachOpen(false)}}>Create poll</button>}
+            </div>}
+          </div>
+          <input value={draft} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}} onKeyDown={e => {if(e.key==='Enter' && !e.nativeEvent.isComposing) void send()}} placeholder="Type a message" aria-label="Message" className="h-10 min-w-0 flex-1 rounded-full border border-[#d6dad0] bg-[#f2f4ee] px-4 outline-none focus:border-[#1d4b40]"/>
+          {mentionOpen && <div className="absolute bottom-14 left-16 z-20 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg">{active.members.filter(p => p.id !== me.id).map(p => <button key={p.id} className="block p-1" onClick={() => {setDraft(draft.replace(/@[^\s]*$/, '@' + p.name + ' '));setMentionOpen(false)}}>{p.name}</button>)}</div>}
+          <button disabled={busy || !draft.trim()} onClick={() => void send()} aria-label="Send" className="rounded-full bg-[#1d4b40] p-2.5 text-white disabled:opacity-40"><Send size={18}/></button>
+        </div>
+       </> : <div className="m-auto text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#e9ece7] text-[#66726c]"><MessageSquare aria-hidden="true" size={32} strokeWidth={1.8}/></div><h2 className="font-semibold">Select a conversation</h2><p className="mt-1 text-sm text-[#66726c]">Choose a chat or start a new one.</p></div>}
+    </section>
+    {info && active && <aside className="absolute inset-y-0 right-0 z-10 w-full overflow-y-auto border-l border-[#e5e8e0] bg-[#fdfdfa] p-4 shadow-lg md:relative md:w-[300px] md:shadow-none"><div className="mb-6 flex items-center gap-3"><button onClick={() => setInfo(false)} aria-label="Close info"><X size={19}/></button><h2 className="font-semibold">{active.kind === 'group' ? 'Group info' : 'Contact info'}</h2></div><div className="text-center"><ChatAvatar person={{name:chatName(active,me.id),avatar:active.kind==='group'?signedUrls[active.imagePath ?? '']??null:active.members.find(p=>p.id!==me.id)?.avatar??null,role:active.kind==='direct'?active.members.find(p=>p.id!==me.id)?.role:undefined}} large/><h3 className="mt-3 text-lg font-semibold">{chatName(active,me.id)}</h3>{active.kind==='group' && active.members.find(p=>p.id===me.id)?.admin && <button className="text-sm text-[#1d4b40]" onClick={async()=>{const title=window.prompt('Group name',active.title);if(!title?.trim())return;const result=await supabase.rpc('chat_rename_group',{p_conversation_id:active.id,p_title:title});if(result.error)setError(result.error.message);else await loadInbox()}}>Edit group name</button>}{active.kind==='group' && active.members.find(p=>p.id===me.id)?.admin && <label className='ml-3 cursor-pointer text-sm text-[#1d4b40]'>Change group image<input hidden type='file' accept='image/jpeg,image/png,image/webp,image/gif' onChange={e=>{if(e.target.files?.[0]) void uploadGroupImage(e.target.files[0]);e.target.value=''}}/></label>}</div>{active.kind === 'group' && <div className="mt-8"><div className="mb-3 flex items-center justify-between"><h4 className="text-sm font-semibold">{active.members.length} members</h4>{active.members.find(p=>p.id===me.id)?.admin && <button onClick={()=>setAddingMember(!addingMember)} className="text-sm text-[#1d4b40]">Add</button>}</div>{addingMember && <div className="max-h-48 overflow-y-auto rounded-xl border p-2">{memberCandidates.map(p=><button key={p.id} onClick={()=>{void memberAction(p,'add');setAddingMember(false)}} className="block w-full p-2 text-left text-sm hover:bg-[#f2f4ee]">{p.name}</button>)}</div>}{active.members.map(p => <div key={p.id} className="flex items-center gap-2 border-b py-2"><ChatAvatar person={p}/><span className="flex-1 truncate text-sm">{p.name}{p.id===me.id?' (You)':''}</span>{p.admin && <span className="text-xs text-[#1d4b40]">Admin</span>}{active.creatorId===me.id && p.id!==me.id && <button className="text-xs underline" onClick={() => void memberAction(p,p.admin?'demote':'promote')}>{p.admin?'Demote':'Make admin'}</button>}{active.members.find(m=>m.id===me.id)?.admin && p.id!==active.creatorId && p.id!==me.id && <button className="text-xs text-red-600 underline" onClick={()=>void memberAction(p,'remove')}>Remove</button>}</div>)}{active.members.find(p=>p.id===me.id)?.admin && <button onClick={()=>void deleteGroup()} className="mt-6 text-sm font-medium text-red-600">Delete group</button>}{active.creatorId!==me.id && <button onClick={async()=>{const result=await supabase.rpc('chat_leave_group',{p_conversation_id:active.id});if(result.error)setError(result.error.message);else {setInfo(false);openConversation(null);await loadInbox()}}} className='mt-6 block text-sm font-medium text-red-600'>Leave group</button>}</div>}</aside>}
+    {error && <div role="alert" className="fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-3 rounded-xl border border-[#d6dad0] bg-[#fdfdfa] p-3 text-sm text-[#8b2635] shadow-lg"><span>{error}</span><button type="button" aria-label="Dismiss error" onClick={() => setError('')}><X size={16}/></button></div>}
+    {cameraOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"><div className="w-full max-w-lg rounded-2xl bg-[#fdfdfa] p-4"><h2 className="mb-3 font-semibold">Camera</h2><video ref={cameraVideo} autoPlay playsInline muted className="w-full rounded-lg bg-black"/><div className="mt-3 flex justify-end gap-3"><button onClick={closeCamera}>Cancel</button><button onClick={() => void captureCamera()} className="rounded-lg bg-[#1d4b40] px-4 py-2 text-white">Take photo</button></div></div></div>}
+    {pollOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-[#fdfdfa] p-5"><h2 className="mb-3 font-semibold">Create poll</h2><input className="mb-2 w-full rounded-lg border p-2" placeholder="Question" value={pollQuestion} onChange={e=>setPollQuestion(e.target.value)}/>{pollOptions.map((value,i)=><input key={i} className="mb-2 w-full rounded-lg border p-2" placeholder={'Option '+(i+1)} value={value} onChange={e=>setPollOptions(pollOptions.map((v,j)=>j===i?e.target.value:v))}/>)}<button onClick={()=>setPollOptions([...pollOptions,''])} className="mr-3 text-[#1d4b40]">Add option</button><button onClick={()=>setPollOpen(false)} className="mr-3">Cancel</button><button onClick={()=>void createPoll()} className="rounded-lg bg-[#1d4b40] px-3 py-2 text-white">Create</button></div></div>}
+    {forwardId && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-[#fdfdfa] p-5"><button onClick={()=>setForwardId(null)} className="float-right">Close</button><h2 className="mb-3 font-semibold">Forward to</h2>{chats.filter(c=>c.id!==selected).map(c=><button key={c.id} className="block w-full border-b p-2 text-left" onClick={async()=>{const result=await supabase.rpc('chat_forward',{p_message_id:forwardId,p_to:c.id});if(result.error)setError(result.error.message);else setForwardId(null)}}>{chatName(c,me.id)}</button>)}</div></div>}
+  </div>
+}
+
+function chatName(chat: Chat, me: string) { return chat.kind==='group' ? chat.title : chat.members.find(p=>p.id!==me)?.name || 'Conversation' }
+function ChatAvatar({person,large=false}:{person:{name:string;avatar:string|null;role?:string};large?:boolean}) {
+  return <Avatar name={person.name} src={person.avatar} role={person.role as AppRole | undefined} size={large ? 'lg' : 'md'} className={large ? 'h-20 w-20 text-2xl' : 'h-10 w-10'} />
+}

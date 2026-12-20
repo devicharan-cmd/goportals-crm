@@ -21,6 +21,13 @@ export type TicketCategory =
 
 export type StaffRole = Exclude<AppRole, 'client'>
 
+export interface ChatMessageReceipt {
+  message_id: string
+  profile_id: string
+  delivered_at: string
+  read_at: string | null
+}
+
 export interface Profile {
   id: string
   email: string

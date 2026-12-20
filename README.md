@@ -26,13 +26,29 @@ Available validation commands include `npm run lint`, `npm run test`, `npm run t
 3. Apply the production migrations from `supabase/migrations/` in order, after checking the target database’s existing migration state. Skip development/seed migrations. Do not blindly replay the full folder on an existing database. Deploying the app does not apply SQL migrations.
 4. Self-signup is disabled. Bootstrap the first Super Admin through the project’s Supabase administration process; after that, invite staff and clients through the app’s Users & invites flow. Roles come from `profiles`, not user metadata.
 
-The migration history in this checkout currently reaches migration 253. Migration 253 adds client point-of-contact selection and must be applied manually before that feature can persist; its application to the live database has not been confirmed.
+The migration files in this checkout extend through 297. Check the target database's migration history before applying pending files.
 
 Set these values in `.env.local` (copy `.env.local.example` first):
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` — server-only; never expose it in browser code
+- `CRON_SECRET` — bearer secret for the GoChat maintenance endpoint
+
+## GoChat
+
+GoChat is available at `/messages` for staff and `/portal/messages` for clients. It supports direct and group chats, private attachments, polls, typing indicators, delivery and read receipts, and offline text retries.
+
+Apply pending GoChat migrations in order
+
+1. `294_messages_core.sql`
+2. `295_messages_features.sql`
+3. `296_gochat_live_delivery.sql`
+4. `297_gochat_receipts.sql`
+
+Confirm `public.chat_events` is enabled in the Supabase Realtime publication. The daily maintenance cron uses `CRON_SECRET` and the service-role key to clean up stale typing records and orphaned chat files.
+
+GoChat has its own unread badge. Messages do not appear in the CRM notification drawer, and browser push notifications are not enabled.
 
 ## Roles and work items
 

@@ -15,6 +15,7 @@ export function ReferencePageMotion({ children, stagger = 60, directoryDelay = 0
         .filter(card => !card.closest('[aria-busy="true"], [role="dialog"], dialog, [hidden]')
           && !card.closest('[data-spring-tab-stage]')
           && !card.hasAttribute('data-spring-report-section')
+          && !card.hasAttribute('data-spring-card')
           && !card.parentElement?.closest('.content-card')
           && !card.closest('[data-spring-directory]')
           && !card.querySelector('[data-spring-directory]')

@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -19,6 +19,7 @@ import {
   LuLayoutDashboard,
   LuListTodo as ListTodo,
   LuMenu as MenuIcon,
+  LuMessageSquare as MessageIcon,
   LuSettings2 as Settings2,
   LuShieldCheck as ShieldCheck,
   LuUserPlus as UserPlus,
@@ -27,6 +28,8 @@ import {
 } from 'react-icons/lu'
 import { IoLogOutOutline as SignOutIcon, IoSettingsOutline as Settings } from 'react-icons/io5'
 import { createClient } from '@/lib/supabase/client'
+import { useChatEvents } from '@/components/messages/useChatEvents'
+import { useGoChatTransport } from '@/components/messages/useGoChatTransport'
 import { rafThrottle } from '@/lib/raf-throttle'
 import { Logo } from '@/components/layout/Logo'
 import { SidebarRouteLoading } from '@/components/layout/SidebarRouteLoading'
@@ -44,7 +47,7 @@ import type { AppRole } from '@/types/database'
 const NotificationDrawer = dynamic(() => import('@/components/shared/NotificationDrawer').then(module => module.NotificationDrawer), { ssr: false })
 const TaskAssignmentAlert = dynamic(() => import('@/components/shared/TaskAssignmentAlert').then(module => module.TaskAssignmentAlert), { ssr: false })
 
-type NavItem = { href: string; label: string; icon: React.ElementType; roles?: AppRole[]; badge?: 'urgent' | 'approvals' }
+type NavItem = { href: string; label: string; icon: React.ElementType; roles?: AppRole[]; badge?: 'urgent' | 'approvals' | 'messages' }
 type NavGroup = { label?: string; items: NavItem[] }
 
 type RealtimeWorkChange = {
@@ -74,6 +77,7 @@ const STAFF_NAV: NavGroup[] = [
       { href: '/dashboard',     label: 'Dashboard',   icon: LuLayoutDashboard },
       { href: '/tickets',       label: 'Tickets',     icon: ClipboardList },
       { href: '/tasks',         label: 'Tasks',       icon: ListTodo },
+      { href: '/messages',      label: 'GoChat',      icon: MessageIcon, badge: 'messages' },
       { href: '/urgent',        label: 'Urgent pool', icon: Flag, badge: 'urgent' },
       { href: '/clients',       label: 'Clients',     icon: Building2, roles: ['super_admin', 'manager', 'team_lead', 'employee'] },
       { href: '/team',          label: 'Team',        icon: Users, roles: ['super_admin', 'manager', 'team_lead'] },
@@ -97,6 +101,7 @@ const CLIENT_NAV: NavGroup[] = [
     items: [
       { href: '/portal',             label: 'Overview',    icon: LuLayoutDashboard },
       { href: '/portal/tasks',       label: 'Tasks',       icon: ListTodo },
+      { href: '/portal/messages',    label: 'GoChat',      icon: MessageIcon, badge: 'messages' },
       { href: '/portal/tickets',     label: 'My tickets', icon: ClipboardList },
       { href: '/portal/tickets/new', label: 'New ticket', icon: Briefcase },
       { href: '/portal/services',    label: 'My services', icon: Layers },
@@ -134,9 +139,24 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false) // desktop: icons-only sidebar
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [notificationDrawerOpen, setNotificationDrawerOpen] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [liveCounts, setLiveCounts] = useState(counts)
+  const [unreadChats, setUnreadChats] = useState(0)
+  const chatClient = useMemo(() => createClient(), [])
+  const reconcileChat = useGoChatTransport(chatClient, user.id)
+  const refreshUnreadChats = () => {
+    void chatClient.rpc('chat_unread_count').then(({ data, error }) => {
+      if (!error) setUnreadChats(Number(data ?? 0))
+    })
+  }
+  useEffect(() => {
+    refreshUnreadChats()
+  }, [chatClient])
+  useChatEvents(chatClient, user.id, event => {
+    if (event.event_kind === 'message') void reconcileChat()
+    if (event.event_kind !== 'typing') refreshUnreadChats()
+  }, () => { refreshUnreadChats(); void reconcileChat() })
   const [isOffline, setIsOffline] = useState(false)
   const [networkRevision, setNetworkRevision] = useState(0)
   const [navigation, setNavigation] = useState<{ from: string; to: string } | null>(null)
@@ -147,8 +167,8 @@ export function AppShell({
   const realtimeToastIdRef = useRef<ToastId>()
   const isClient = user.role === 'client'
   const [liveAvatarUrl, setLiveAvatarUrl] = useState<string | null>(isClient ? null : user.avatarUrl ?? null)
-  const profileMenuRef = useRef<HTMLDivElement>(null)
   const mobileDrawerRef = useRef<HTMLDivElement>(null)
+  const profileMenuRef = useRef<HTMLDivElement>(null)
   const pathnameRef = useRef(pathname)
   pathnameRef.current = pathname
   const displayPathname = navigation?.from === pathname ? navigation.to : pathname
@@ -652,10 +672,9 @@ export function AppShell({
     setNotificationDrawerOpen(false)
   }, [pathname])
 
-  // Close profile dropdown on click outside
   useEffect(() => {
-    function handleClickOutside(e: PointerEvent) {
-      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+    function handleClickOutside(event: PointerEvent) {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
         setProfileMenuOpen(false)
       }
     }
@@ -698,6 +717,13 @@ export function AppShell({
   const pageTitle = activeItem?.label ?? (pathname.startsWith(notificationsHref) ? 'Notifications' : '')
 
   async function signOut() {
+    if (signingOut) return
+    const proceed = () => { void performSignOut() }
+    if (!window.dispatchEvent(new CustomEvent('gochat-before-signout', { cancelable: true, detail: { proceed } }))) return
+    await performSignOut()
+  }
+
+  async function performSignOut() {
     if (signingOut) return
     setSigningOut(true)
     setSignOutError(false)
@@ -760,7 +786,7 @@ export function AppShell({
               {group.items.map(item => {
                 const introDelay = 100 + sidebarIntroIndex++ * 30
                 const active = isActive(item.href)
-                const count = item.badge === 'urgent' ? liveCounts.urgent : item.badge === 'approvals' ? liveCounts.approvals : 0
+                const count = item.badge === 'urgent' ? liveCounts.urgent : item.badge === 'approvals' ? liveCounts.approvals : item.badge === 'messages' ? unreadChats : 0
                 return (
                   <li key={item.href}>
                     <Link
@@ -803,12 +829,12 @@ export function AppShell({
       </nav>
 
       {/* Sidebar Footer: User details (not clickable as link) */}
-      <div className="sidebar-intro-bottom sidebar-profile-footer relative shrink-0 border-t border-slate-200 p-2" ref={profileMenuRef}>
+      <div className="sidebar-intro-bottom sidebar-profile-footer relative z-10 shrink-0 border-t border-slate-200 p-2" ref={profileMenuRef}>
         {signOutError && !compact && <p role="alert" className="mb-2 px-2 text-xs text-red-600">Could not sign out. Please try again.</p>}
         <div className={cn('flex min-w-0 items-center', compact && 'flex-col gap-2')}>
           <button
             type="button"
-            onClick={() => setProfileMenuOpen(v => !v)}
+            onClick={() => setProfileMenuOpen(value => !value)}
             className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[10px] border-0 bg-transparent p-1.5 text-left text-inherit transition-[background-color] duration-200 ease-[ease] hover:bg-[var(--crm-panel)] focus-visible:outline-2 focus-visible:outline-[var(--crm-review)] focus-visible:outline-offset-2 [&[aria-expanded="true"]]:bg-[var(--crm-panel)]', compact && 'flex-none justify-center p-1')}
             aria-expanded={profileMenuOpen}
             aria-haspopup="menu"
@@ -835,7 +861,6 @@ export function AppShell({
             {signingOut ? <Loader2 className="animate-spin" /> : <SignOutIcon />}
           </button>
         </div>
-
         <div className={cn('sidebar-profile-menu', compact && 'sidebar-profile-menu-compact')} data-open={profileMenuOpen} role="menu" aria-hidden={!profileMenuOpen}>
           <Link
             href={isClient ? '/portal/profile' : '/settings'}
@@ -901,7 +926,7 @@ export function AppShell({
             <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
               <p key={pageTitle} className="app-navbar-title truncate font-sans text-xl">
                 {pageTitle.split(' ').map((word, index) => (
-                  <span key={index}>{index > 0 ? ' ' : ''}<span className="app-navbar-title-word" style={{ animationDelay: `${index * 60}ms` }}>{word}</span></span>
+                  <span key={index}>{index > 0 ? ' ' : ''}<span className="app-navbar-title-word" style={{ animationDelay: `${index * 60}ms` }}>{pageTitle === 'GoChat' ? <><span className="text-[#95C12C]">Go</span>Chat</> : word}</span></span>
                 ))}
               </p>
             </div>
@@ -949,7 +974,7 @@ export function AppShell({
           </div>
         )}
         <div className="app-main min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:#9aa8b8_transparent] [scrollbar-width:thin]">
-          <main className="app-page-main mx-auto w-full overflow-x-clip p-3 print:p-0 sm:p-4 lg:px-6 lg:pb-4 lg:pt-4">
+          <main className={pathname === '/messages' || pathname === '/portal/messages' ? 'app-page-main w-full overflow-x-clip p-0' : 'app-page-main mx-auto w-full overflow-x-clip p-3 print:p-0 sm:p-4 lg:px-6 lg:pb-4 lg:pt-4'}>
             {navigation?.from === pathname ? (
               <Suspense fallback={<span role="status" className="sr-only">Loading page…</span>}>
                 <SidebarRouteLoading destination={navigation.to} isClient={isClient} />

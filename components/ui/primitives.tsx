@@ -104,7 +104,7 @@ const AVATAR_COLORS = [
   'bg-amber-100 text-amber-800', 'bg-sky-100 text-sky-700', 'bg-rose-100 text-rose-700',
 ]
 
-export function Avatar({ name, src, role, size = 'md', className }: { name: string | null | undefined; src?: string | null; role?: AppRole; size?: 'xs' | 'sm' | 'md' | 'lg'; className?: string }) {
+export function Avatar({ name, src, role, size = 'md', className, showTitle = true }: { name: string | null | undefined; src?: string | null; role?: AppRole; size?: 'xs' | 'sm' | 'md' | 'lg'; className?: string; showTitle?: boolean }) {
   const sizes = { xs: 'h-5 w-5 text-xs', sm: 'h-7 w-7 text-xs', md: 'h-9 w-9 text-sm', lg: 'h-12 w-12 text-base' }
   const imageSize = { xs: 40, sm: 56, md: 72, lg: 128 }[size]
   const imageSizes = { xs: '40px', sm: '56px', md: '72px', lg: '128px' }[size]
@@ -116,7 +116,7 @@ export function Avatar({ name, src, role, size = 'md', className }: { name: stri
   useEffect(() => setImageFailed(false), [imageSrc])
   return (
     <span
-      title={name ?? undefined}
+      title={showTitle ? name ?? undefined : undefined}
       className={cn('inline-flex flex-shrink-0 items-center justify-center rounded-full font-semibold',
         sizes[size], (role ? ROLE_STYLES[role].avatar : undefined) ?? AVATAR_COLORS[hash % AVATAR_COLORS.length], className)}
     >

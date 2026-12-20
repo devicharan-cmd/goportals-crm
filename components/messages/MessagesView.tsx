@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { BellOff, Camera, ChevronLeft, FileText, Image as ImageIcon, Info, MessageSquare, MoreVertical, Paperclip, Pin, Search, Send, Smile, SquarePen, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { NewChatPanel } from '@/components/messages/NewChatPanel'
+import { GoChatInboxSkeleton } from '@/components/messages/GoChatSkeleton'
 import { ChatPanelTransition } from '@/components/messages/ChatPanelTransition'
 import { useChatEvents } from '@/components/messages/useChatEvents'
 import { Avatar } from '@/components/ui/primitives'
@@ -23,6 +24,7 @@ const filters: { key: Filter; label: string }[] = [
 
 export function MessagesView({ me }: { me: { id: string; role: string; jobTitle: string | null } }) {
   const supabase = useMemo(() => createClient(), [])
+  const [inboxLoading, setInboxLoading] = useState(true)
   const [chats, setChats] = useState<Chat[]>([])
   const [directory, setDirectory] = useState<Person[]>([])
   const [creatableClients, setCreatableClients] = useState<CreatableClient[]>([])
@@ -142,11 +144,17 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       if (item?.imagePath) void signFiles([item.imagePath])
       return
     }
-    const result = await supabase.rpc('chat_inbox')
-    if (result.error) { setError(result.error.message); return }
-    const items = (result.data ?? []) as Chat[]
-    setChats(items)
-    void signFiles(items.flatMap(chat => chat.imagePath ? [chat.imagePath] : []))
+    try {
+      const result = await supabase.rpc('chat_inbox')
+      if (result.error) { setError(result.error.message); return }
+      const items = (result.data ?? []) as Chat[]
+      setChats(items)
+      void signFiles(items.flatMap(chat => chat.imagePath ? [chat.imagePath] : []))
+    } catch {
+      setError('Unable to load conversations. Please refresh to try again.')
+    } finally {
+      setInboxLoading(false)
+    }
   }, [supabase, signFiles])
 
   const load = useCallback(async () => {
@@ -623,7 +631,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         onPhotoChange={setGroupPhoto}
         onStartChat={person => { void startDirect(person) }}
         onCreateGroup={() => { void createGroup() }}
-      /> : <>
+      /> : inboxLoading ? <GoChatInboxSkeleton /> : <>
       <div className="gochat-top-section border-b border-[#e5e8e0] px-[14px] pb-[10px] pt-3">
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1"><Search aria-hidden="true" className="crm-toolbar-search-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input type="search" aria-label="Search chats" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search or start a new chat" className="form-field search-input-with-icon crm-toolbar-search gochat-search-field h-9 w-full !text-[13px] !leading-[19.5px]"/></div>
@@ -631,7 +639,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         </div>
         <div className="mt-2 flex gap-1.5 overflow-x-auto">{filters.map(f => <button key={f.key} onClick={() => setFilter(f.key)} className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs ${filter === f.key ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-[#d6dad0] text-[#47534d]'}`}>{f.label}</button>)}</div>
       </div>
-      <div className="flex-1 overflow-y-auto">{visible.length ? visible.map(chat => <button key={chat.id} onClick={() => { openConversation(chat.id); setInfo(false) }} className={`flex w-full items-center gap-3 border-b border-[#e5e8e0] px-4 py-3 text-left hover:bg-[#f2f4ee] ${selected === chat.id ? 'bg-[#e3ece8]' : ''}`}><ChatAvatar person={{ name: chatName(chat,me.id), avatar: chat.kind==='group' ? signedUrls[chat.imagePath ?? ''] ?? null : chat.members.find(p=>p.id!==me.id)?.avatar ?? null, role: chat.kind === 'direct' ? chat.members.find(p=>p.id!==me.id)?.role : undefined }}/><span className="min-w-0 flex-1"><span className="block truncate font-medium text-[#15201c]">{chatName(chat,me.id)}</span><span className="block truncate text-sm text-[#66726c]">{Object.values(typingActors).some(actor => actor.conversationId === chat.id) ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span> : chat.lastMessage?.body || 'Start a conversation'}</span></span>{chat.unread > 0 && <span className="rounded-full bg-[#1d4b40] px-2 py-0.5 text-xs font-bold text-[#c9ec5e]">{chat.unread}</span>}</button>) : <p className="p-8 text-center text-sm text-[#66726c]">No conversations here. Start a chat with the button above.</p>}</div>
+      <div className="flex-1 overflow-y-auto motion-safe:animate-[spring-directory-enter_450ms_cubic-bezier(0.16,1,0.3,1)_both]">{visible.length ? visible.map(chat => <button key={chat.id} onClick={() => { openConversation(chat.id); setInfo(false) }} className={`flex w-full items-center gap-3 border-b border-[#e5e8e0] px-4 py-3 text-left hover:bg-[#f2f4ee] ${selected === chat.id ? 'bg-[#e3ece8]' : ''}`}><ChatAvatar person={{ name: chatName(chat,me.id), avatar: chat.kind==='group' ? signedUrls[chat.imagePath ?? ''] ?? null : chat.members.find(p=>p.id!==me.id)?.avatar ?? null, role: chat.kind === 'direct' ? chat.members.find(p=>p.id!==me.id)?.role : undefined }}/><span className="min-w-0 flex-1"><span className="block truncate font-medium text-[#15201c]">{chatName(chat,me.id)}</span><span className="block truncate text-sm text-[#66726c]">{Object.values(typingActors).some(actor => actor.conversationId === chat.id) ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span> : chat.lastMessage?.body || 'Start a conversation'}</span></span>{chat.unread > 0 && <span className="rounded-full bg-[#1d4b40] px-2 py-0.5 text-xs font-bold text-[#c9ec5e]">{chat.unread}</span>}</button>) : <p className="p-8 text-center text-sm text-[#66726c]">No conversations here. Start a chat with the button above.</p>}</div>
       </>}
       </ChatPanelTransition>
     </aside>

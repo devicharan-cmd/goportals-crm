@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { addDays, format, parse, isValid } from 'date-fns'
-import { CalendarDays, Check, ChevronDown, KanbanSquare, List, Send, UserRound, UsersRound, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, KanbanSquare, List, Network, Send, UserRound, UsersRound, X } from 'lucide-react'
 import { LuBuilding2 as ClientIcon } from 'react-icons/lu'
 import { AssigneeOptionContent } from '@/components/tasks/AssigneeOptionContent'
 import { TaskDateField } from '@/components/tasks/TaskDateField'
@@ -207,14 +207,14 @@ export function TaskFilterToolbar({
   const select = 'task-filter-select h-9 w-full !justify-start rounded-xl px-2.5 pr-2 py-1 !text-xs [&>span]:!flex-none sm:max-lg:h-8 sm:max-lg:px-2 sm:max-lg:!text-[11px] max-sm:h-8 max-sm:rounded-xl max-sm:px-1.5 max-sm:!text-[10px]'
   const selectedOptionClassName = 'bg-[var(--crm-panel)] text-[var(--crm-ink)]'
   const selectedCheckClassName = 'text-[var(--crm-review)]'
-  const staffOptions = (label: string, staff: Option[], showUsersIcon = false) => [
+  const staffOptions = (label: string, staff: Option[], StaffIcon?: typeof UserRound) => [
     {
       value: '',
       text: label,
       label: (
         <span className="flex min-w-0 items-center gap-1.5">
           <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
-            {showUsersIcon ? <UsersRound className="h-4 w-4 text-slate-500" /> : null}
+            {StaffIcon ? <StaffIcon className="h-4 w-4 text-slate-500" /> : null}
           </span>
           <span>{label}</span>
         </span>
@@ -242,7 +242,7 @@ export function TaskFilterToolbar({
       value: '',
       text: 'All clients',
       label: (
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="relative -left-1.5 flex min-w-0 items-center gap-1.5">
           <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-start">
             <ClientIcon className="h-4 w-4 text-slate-500" />
           </span>
@@ -255,7 +255,7 @@ export function TaskFilterToolbar({
       value: option.value,
       text: option.label,
       label: (
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="relative -left-1.5 flex min-w-0 items-center gap-1.5">
           <CompanyAvatar name={option.label} src={option.avatarUrl} size="sm" className="h-6 w-6 text-xs" />
           <span className="truncate text-xs leading-4">{option.label}</span>
         </span>
@@ -270,7 +270,7 @@ export function TaskFilterToolbar({
       label: (
         <span className="flex min-w-0 items-center gap-1.5">
           <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
-            <UsersRound className="h-4 w-4 text-slate-500" />
+            <Network className="h-4 w-4 text-slate-500" />
           </span>
           <span>All departments</span>
         </span>
@@ -450,7 +450,7 @@ export function TaskFilterToolbar({
                   person.value !== 'none'
                   && person.value !== 'unassigned'
                   && person.label.trim().toLowerCase() !== 'unassigned',
-                ), true)}
+                ), UserRound)}
                 onChange={event => onAssigneeChange(event.target.value)}
               />
             </div>
@@ -473,7 +473,7 @@ export function TaskFilterToolbar({
                 value={assignedBy}
                 selectedOptionClassName={selectedOptionClassName}
                 selectedCheckClassName={selectedCheckClassName}
-                options={staffOptions('Any assigner', assigners, true)}
+                options={staffOptions('Any assigner', assigners, UserRound)}
                 onChange={event => onAssignedByChange(event.target.value)}
               />
             </div>

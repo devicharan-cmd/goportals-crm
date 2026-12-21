@@ -23,11 +23,13 @@ type Props = {
   sender?: Person
   showSender?: boolean
   replyText: string | undefined
+  replyLabel?: string
   fileUrl: string | undefined
   receipt: { recipients: number; delivered: number; read_count: number } | undefined
   menuOpen: boolean
   onMenuChange: (id: string | null) => void
   onReply: () => void
+  onReplyPrivately?: () => void
   onForward: () => void
   onEdit: () => void
   onDelete: () => void
@@ -49,8 +51,8 @@ export function DoubleCheck({ read }: { read: boolean }) {
   </svg>
 }
 
-export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, fileUrl, receipt, menuOpen,
-  onMenuChange, onReply, onForward, onEdit, onDelete, onReact, onRetry, onVote, onMessageSender, onHideDeleted }: Props) {
+export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, replyLabel, fileUrl, receipt, menuOpen,
+  onMenuChange, onReply, onReplyPrivately, onForward, onEdit, onDelete, onReact, onRetry, onVote, onMessageSender, onHideDeleted }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const bubble = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -188,7 +190,15 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         </div>
       </div>
       {group && !mine && (showSender || !!m.deletedAt) && <div className={`text-[12.8px] font-medium leading-[22px] ${senderColor ?? 'text-[#1d4b40]'}`}>{m.senderName || sender?.name || 'Unknown sender'}</div>}
-      {!m.deletedAt && m.replyTo && <div className="mb-1 border-l-2 border-[#1d4b40] bg-[#fdfdfa]/50 px-2 text-xs">{replyText || 'Reply to a message'}</div>}
+      {!m.deletedAt && m.replyTo && (replyLabel
+        ? <div className="mb-1 flex overflow-hidden rounded-[8px] bg-[rgba(194,189,184,0.15)]">
+          <span aria-hidden="true" className="w-1 shrink-0 rounded-l-[7.5px] bg-[#1b8755]"/>
+          <div className="min-w-0 px-3 py-[7px]">
+            <div className="truncate text-[12.8px] font-medium leading-[22px] text-[#1b8755]">{replyLabel}</div>
+            <div className="truncate text-[13.2px] leading-5 text-black/60">{replyText || 'Reply to a message'}</div>
+          </div>
+        </div>
+        : <div className="mb-1 border-l-2 border-[#1d4b40] bg-[#fdfdfa]/50 px-2 text-xs">{replyText || 'Reply to a message'}</div>)}
       {!m.deletedAt && m.attachmentPath && fileUrl && (m.kind === 'image'
         ? <a href={fileUrl} target="_blank" rel="noopener noreferrer"><img src={fileUrl} alt={m.attachmentName || 'Attached image'} className="max-h-72 max-w-full rounded-lg object-contain"/></a>
         : <a href={fileUrl} download={m.attachmentName || true} className="flex items-center gap-2 text-sm text-[#1d4b40]"><FileText size={18}/>{m.attachmentName || 'Document'}</a>)}
@@ -216,6 +226,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         {m.deletedAt && onMessageSender && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onMessageSender() }}><GoChatMenuIcon name="message"/>Message {m.senderName || sender?.name}</button>}
         {mine && !m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); setInfoOpen(true) }}><GoChatMenuIcon name="info"/>Message info</button>}
         {!m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onReply(); onMenuChange(null) }}><GoChatMenuIcon name="reply"/>Reply</button>}
+        {onReplyPrivately && !m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onReplyPrivately(); onMenuChange(null) }}><GoChatMenuIcon name="private"/>Reply privately</button>}
         {!m.deletedAt && onMessageSender && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onMessageSender() }}><GoChatMenuIcon name="message"/>Message {m.senderName || sender?.name}</button>}
         {!m.deletedAt && !!m.body && <button role="menuitem" className={menuItemClass} onClick={() => { void copyMessage(); onMenuChange(null) }}><GoChatMenuIcon name="copy"/>Copy</button>}
         {!m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onForward(); onMenuChange(null) }}><GoChatMenuIcon name="forward"/>Forward</button>}

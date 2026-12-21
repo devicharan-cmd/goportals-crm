@@ -23,6 +23,7 @@ export type Person = { id: string; name: string; role: string; avatar: string | 
 export type CreatableClient = { id: string; name: string; imagePath: string | null }
 type Chat = { id: string; kind: 'direct' | 'group'; audience: 'staff' | 'client'; clientId: string | null; title: string; imagePath: string | null; creatorId: string; updatedAt: string; lastReadAt: string | null; pinnedAt: string | null; mutedUntil: string | null; members: Person[]; unread: number; lastMessage: { body: string; kind: string; senderId?: string | null; createdAt: string; deletedAt?: string | null } | null }
 export type Message = { id: string; senderId: string | null; senderName: string | null; senderRole?: string; kind: string; body: string; replyTo: string | null; createdAt: string; deletedAt: string | null; editedAt?: string | null; attachmentPath?: string | null; attachmentName?: string | null; forwardedFrom?: string | null; delivery?: 'sending' | 'failed'; privateGroup?: string; reactions?: { emoji: string; profileId: string }[]; pollOptions?: { id: string; label: string; votes: number; mine: boolean }[] }
+type ReplyContext = { messageId: string; label: string; text: string }
 type Filter = 'all' | 'unread' | 'team' | 'clients'
 type Receipt = { recipients: number; delivered: number; read_count: number }
 
@@ -69,6 +70,29 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState('')
   const [reply, setReply] = useState<Message | null>(null)
+  const [privateReplies, setPrivateReplies] = useState<Record<string, ReplyContext>>({})
+  const composerInput = useRef<HTMLInputElement>(null)
+  const privateReplyRequests = useMemo(() => {
+    const ids = new Set(messages.map(message => message.id))
+    return JSON.stringify(messages.filter(message => !message.delivery && message.replyTo && !ids.has(message.replyTo)).map(message => message.id).sort())
+  }, [messages])
+  useEffect(() => {
+    if (!selected) return
+    const ids = JSON.parse(privateReplyRequests) as string[]
+    if (!ids.length) return
+    let live = true
+    void supabase.rpc('chat_private_reply_context', { p_conversation_id: selected, p_message_ids: ids }).then(({ data, error }) => {
+      if (!live || error) return
+      const rows = (data ?? []) as ReplyContext[]
+      setPrivateReplies(current => {
+        const next = { ...current }
+        for (const id of ids) delete next[id]
+        for (const row of rows) next[row.messageId] = row
+        return next
+      })
+    })
+    return () => { live = false }
+  }, [selected, privateReplyRequests, supabase])
   const [info, setInfo] = useState(false)
   const [newPanel, setNewPanel] = useState<'chat' | 'group' | null>(null)
   const [groupStep, setGroupStep] = useState<'members' | 'details'>('members')
@@ -609,12 +633,17 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     ? displayDirectory.filter(p => p.role !== 'client')
     : clientGroupCandidates.map(withCompanyName)
 
-  async function startDirect(person: Person) {
+  async function startDirect(person: Person, privateReply?: Message) {
     if (busy) return
     setBusy(true)
     const result = await supabase.rpc('chat_start_direct', { p_other: person.id })
     if (result.error) { setBusy(false); setError(result.error.message); return }
     await loadInbox(); openConversation(result.data as string); setNewPanel(null)
+    if (privateReply) {
+      setReply({ ...privateReply, senderRole: person.role })
+      setEditId(null)
+      window.requestAnimationFrame(() => composerInput.current?.focus())
+    }
     setBusy(false)
   }
   async function createGroup() {
@@ -655,6 +684,12 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       id: crypto.randomUUID(), senderId: me.id, senderName: null, kind: 'text',
       body: draft.trim(), replyTo: reply?.id ?? null, createdAt: new Date().toISOString(),
       deletedAt: null, delivery: 'sending',
+    }
+    if (reply?.privateGroup) {
+      setPrivateReplies(current => ({ ...current, [message.id]: {
+        messageId: message.id, label: `${reply.senderName || 'Unknown sender'} · ${reply.privateGroup}`,
+        text: reply.body || reply.attachmentName || (reply.kind === 'image' ? 'Photo' : 'Document'),
+      } }))
     }
     try {
       await chatOutbox.put({ id: message.id, profileId: me.id, conversationId, body: message.body,
@@ -957,10 +992,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="flex min-h-0 flex-1 flex-col space-y-1 overflow-y-auto overflow-x-auto touch-auto py-3 pl-3 pr-[calc(32px_-_var(--gochat-scrollbar-width,0px))] sm:pl-6">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="mt-auto space-y-[2px]">{displayMessages.map((m, index) => <Fragment key={m.id}>{(index === 0 || new Date(m.createdAt).toDateString() !== new Date(displayMessages[index - 1].createdAt).toDateString()) && <div className="sticky top-0 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(m.createdAt)}</span></div>}<div key={m.id} className={`group flex ${m.kind === 'system' ? 'my-1.5 justify-center' + (displayMessages[index + 1] && displayMessages[index + 1].kind !== 'system' && new Date(displayMessages[index + 1].createdAt).toDateString() === new Date(m.createdAt).toDateString() ? ' mb-[12px]!' : '') : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>{m.kind === 'system' ? <div className="max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60">{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
   sender={active.members.find(member => member.id === m.senderId)}
   showSender={index === 0 || displayMessages[index - 1].kind === 'system' || displayMessages[index - 1].senderId !== m.senderId || new Date(displayMessages[index - 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString()}
-  replyText={messages.find(item => item.id === m.replyTo)?.body}
+  replyText={privateReplies[m.id]?.text ?? messages.find(item => item.id === m.replyTo)?.body}
+  replyLabel={privateReplies[m.id]?.label}
   fileUrl={m.attachmentPath ? signedUrls[m.attachmentPath] : undefined} receipt={receipts[m.id]}
   menuOpen={messageMenu === m.id} onMenuChange={setMessageMenu}
   onReply={() => setReply(m)} onForward={() => setForwardId(m.id)}
+  onReplyPrivately={active.kind === 'group' && m.senderId !== me.id && !m.deletedAt && active.members.some(member => member.id === m.senderId)
+    ? () => { const person = active.members.find(member => member.id === m.senderId); if (person) void startDirect(person, { ...m, privateGroup: active.title }) }
+    : undefined}
   onEdit={() => { setEditId(m.id); setDraft(m.body) }}
   onDelete={() => void messageAction(m.id, 'delete')}
   onHideDeleted={() => hideDeletedMessage(m.id)}
@@ -977,7 +1016,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           <div className="flex items-center overflow-hidden rounded-[8px] bg-[rgba(194,189,184,0.15)]">
             <span aria-hidden="true" className="w-1 shrink-0 self-stretch rounded-l-[7.5px] bg-[#1b8755]"/>
             <div className="min-w-0 flex-1 overflow-hidden py-[7px] pl-[11px] pr-3 pb-[10px]">
-              <div className={`truncate text-[12.8px] font-medium leading-[22px] ${replyNameColor ?? 'text-[#1d4b40]'}`}>{reply.senderName || 'You'}</div>
+              <div className={`truncate text-[12.8px] font-medium leading-[22px] ${replyNameColor ?? 'text-[#1d4b40]'}`}>{reply.privateGroup ? `${reply.senderName || 'Unknown sender'} · ${reply.privateGroup}` : reply.senderName || 'You'}</div>
               <div className="truncate text-[13.2px] font-normal leading-5 text-black/60">{reply.deletedAt ? 'This message was deleted' : reply.body || reply.attachmentName || (reply.kind === 'image' ? 'Photo' : 'Document')}</div>
             </div>
             <div className="flex w-16 shrink-0 justify-center">
@@ -1007,7 +1046,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
               {GOCHAT_PICKER_EMOJIS.map(e => <button key={e} type="button" aria-label={e} className="rounded p-1 text-lg hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee]" onClick={() => {setDraft(draft+e);setEmojiOpen(false)}}>{e}</button>)}
             </div>
           </div>}
-          <input value={draft} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}} onKeyDown={e => {if(e.key==='Enter' && !e.nativeEvent.isComposing) void send()}} placeholder="Type a message" aria-label="Message" className="gochat-composer-input" style={{
+          <input ref={composerInput} value={draft} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}} onKeyDown={e => {if(e.key==='Enter' && !e.nativeEvent.isComposing) void send()}} placeholder="Type a message" aria-label="Message" className="gochat-composer-input" style={{
             flex: '1 1 0%', width: 0, minWidth: 0, height: 40, marginInlineEnd: 11,
             padding: '0 16px', border: '1px solid var(--crm-border, #d6dad0)',
             borderRadius: 9999, backgroundColor: 'var(--crm-surface, #fdfdfa)',

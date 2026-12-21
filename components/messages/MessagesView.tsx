@@ -898,7 +898,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
             {groupFile && (last?.kind === 'image' ? <ImageIcon size={16} className="shrink-0" aria-label="Image"/> : <FileText size={16} className="shrink-0" aria-label="Document"/>)}
             <span className="truncate">{outgoing && !groupMessage ? 'You: ' : ''}{groupFile ? (last?.kind === 'image' ? 'Photo' : attachmentName || 'Document') : directFile ? attachmentName || (last?.kind === 'image' ? 'Photo' : 'Document') : chatPreview(chat, me.id)}</span></>}
         </span>
-        {chat.unread > 0 && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#1d4b40] px-1.5 text-xs font-bold text-[#c9ec5e]">{chat.unread}</span>}
+        {chat.unread > 0 && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#C9EC5E] px-1.5 text-xs font-bold text-[#011B26]">{chat.unread}</span>}
       </span>
     </span>
   </button>

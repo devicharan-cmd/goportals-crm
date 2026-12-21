@@ -1758,8 +1758,8 @@ button[aria-haspopup="listbox"]:focus {
   background-color: #e7ebe4;
 }
 @keyframes dashboard-skeleton-tone {
-  from { opacity: 1; }
-  to { opacity: 0.5; }
+  from { background-color: #e7ebe4; }
+  to { background-color: #f1f3ee; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .dashboard-skeleton-placeholder {

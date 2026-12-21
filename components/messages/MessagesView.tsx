@@ -13,6 +13,7 @@ import { Avatar } from '@/components/ui/primitives'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import { showErrorToast, showGroupCreatedToast } from '@/lib/ui-toast'
 import { chatOutbox } from '@/lib/gochat/outbox'
+import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
 import { dateKeyInTimeZone } from '@/lib/utils'
 import type { AppRole } from '@/types/database'
 
@@ -106,43 +107,51 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const sendingIds = useRef(new Set<string>())
   const [receipts, setReceipts] = useState<Record<string, Receipt>>({})
   const readThrough = useRef<Record<string, string>>({})
-  const [previewReceipts, setPreviewReceipts] = useState<Record<string, { createdAt: string; receipt: Receipt }>>({})
+  const [previewDetails, setPreviewDetails] = useState<Record<string, { createdAt: string; receipt?: Receipt; attachmentName?: string }>>({})
   const [receiptVersion, setReceiptVersion] = useState(0)
-  const outgoingPreviews = JSON.stringify(chats.flatMap(chat =>
-    chat.lastMessage?.senderId === me.id && chat.lastMessage.kind !== 'system'
-      ? [{ chatId: chat.id, createdAt: chat.lastMessage.createdAt }] : []))
+  const previewRequests = JSON.stringify(chats.flatMap(chat => {
+    const last = chat.lastMessage
+    if (!last || last.kind === 'system') return []
+    const outgoing = last.senderId === me.id
+    const filePreview = last.kind === 'document' || last.kind === 'image'
+    return outgoing || filePreview ? [{ chatId: chat.id, createdAt: last.createdAt, senderId: last.senderId, outgoing }] : []
+  }))
 
   useEffect(() => {
-    const previews = JSON.parse(outgoingPreviews) as { chatId: string; createdAt: string }[]
+    const previews = JSON.parse(previewRequests) as { chatId: string; createdAt: string; senderId?: string | null; outgoing: boolean }[]
     if (!previews.length) return
     let live = true
     async function refreshPreviews() {
-      const next: Record<string, { createdAt: string; receipt: Receipt }> = {}
-      // The inbox supplies timestamps. Resolve only its latest outgoing messages.
+      const next: Record<string, { createdAt: string; receipt?: Receipt; attachmentName?: string }> = {}
+      // Resolve the inbox's latest messages without loading entire conversations.
       for (let offset = 0; offset < previews.length; offset += 50) {
         const batch = previews.slice(offset, offset + 50)
-        const result = await supabase.from('chat_messages').select('id, conversation_id, created_at')
+        const result = await supabase.from('chat_messages').select('id, conversation_id, created_at, sender_id, attachment_name, deleted_at')
           .in('conversation_id', batch.map(item => item.chatId))
           .in('created_at', batch.map(item => item.createdAt))
-          .eq('sender_id', me.id).order('created_at', { ascending: false }).order('id', { ascending: false })
+          .order('created_at', { ascending: false }).order('id', { ascending: false })
         if (!live || result.error) return
-        const rows = (result.data ?? []) as { id: string; conversation_id: string; created_at: string }[]
+        const rows = (result.data ?? []) as { id: string; conversation_id: string; created_at: string; sender_id: string | null; attachment_name: string | null; deleted_at: string | null }[]
         await Promise.all(batch.map(async item => {
           const row = rows.find(message => message.conversation_id === item.chatId
-            && Date.parse(message.created_at) === Date.parse(item.createdAt))
+            && message.sender_id === item.senderId && Date.parse(message.created_at) === Date.parse(item.createdAt))
           if (!row) return
+          const detail: { createdAt: string; receipt?: Receipt; attachmentName?: string } = { createdAt: item.createdAt }
+          if (!row.deleted_at && row.attachment_name) detail.attachmentName = row.attachment_name
+          next[item.chatId] = detail
+          if (!item.outgoing) return
           const summary = await supabase.rpc('chat_receipt_summary', {
             p_conversation_id: item.chatId, p_message_ids: [row.id],
           })
           const receipt = (summary.data as Receipt[] | null)?.[0]
-          if (!summary.error && receipt) next[item.chatId] = { createdAt: item.createdAt, receipt }
+          if (!summary.error && receipt) detail.receipt = receipt
         }))
       }
-      if (live) setPreviewReceipts(next)
+      if (live) setPreviewDetails(next)
     }
     void refreshPreviews().catch(() => {})
     return () => { live = false }
-  }, [outgoingPreviews, receiptVersion, me.id, supabase])
+  }, [previewRequests, receiptVersion, supabase])
   const hasOlder = useRef(true)
   const detailVersions = useRef<Record<string, number>>({})
   const detailSequence = useRef(0)
@@ -772,7 +781,16 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const last = chat.lastMessage
   const outgoing = !!last && last.kind !== 'system' && last.senderId === me.id
   const currentMessage = selected === chat.id && last ? messages.find(message => message.createdAt === last.createdAt && message.senderId === last.senderId) : undefined
-  const preview = previewReceipts[chat.id]
+  const preview = previewDetails[chat.id]
+  const directFile = chat.kind === 'direct' && !!last && (last.kind === 'document' || last.kind === 'image')
+    && last.body !== 'This message was deleted'
+  const groupMessage = chat.kind === 'group' && !!last && last.kind !== 'system' && last.body !== 'This message was deleted'
+  const groupFile = groupMessage && (last?.kind === 'document' || last?.kind === 'image')
+  const groupSender = groupMessage && !outgoing
+    ? chat.members.find(member => member.id === last?.senderId)?.name
+      || directory.find(person => person.id === last?.senderId)?.name || 'Someone'
+    : null
+  const attachmentName = preview?.createdAt === last?.createdAt ? preview?.attachmentName : undefined
   const receipt = (currentMessage ? receipts[currentMessage.id] : undefined)
     ?? (preview?.createdAt === last?.createdAt ? preview?.receipt : undefined)
   const read = !!receipt && receipt.recipients > 0 && receipt.read_count === receipt.recipients
@@ -785,13 +803,17 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     <span className="min-w-0 flex-1">
       <span className="flex items-baseline justify-between gap-2">
         <span className="truncate font-medium text-[#15201c]">{chatName(chat, me.id)}</span>
-        {last && <time dateTime={last.createdAt} className="shrink-0 text-[11px] text-[#66726c]">{chatListTime(last.createdAt)}</time>}
+        {last && <time dateTime={last.createdAt} className={`shrink-0 text-[11px] ${chat.kind === 'direct' && chat.unread > 0 ? 'text-[#1d4b40]' : 'text-[#66726c]'}`}>{chatListTime(last.createdAt)}</time>}
       </span>
       <span className="flex min-w-0 items-center justify-between gap-2 text-sm text-[#66726c]">
         <span className="flex min-w-0 items-center gap-1">
         {Object.values(typingActors).some(actor => actor.conversationId === chat.id)
           ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
-          : <>{outgoing && (delivered ? <DoubleCheck read={read}/> : <Check size={16} className="shrink-0" aria-label="Sent"/>)}<span className="truncate">{outgoing ? 'You: ' : ''}{chatPreview(chat, me.id)}</span></>}
+          : <>{outgoing && (delivered ? <DoubleCheck read={read}/> : <Check size={16} className="shrink-0" aria-label="Sent"/>)}
+            {groupMessage && <span className="max-w-[55%] shrink-0 truncate">{outgoing ? 'You' : groupSender}:</span>}
+            {directFile && (last?.kind === 'image' ? <ImageIcon size={16} className="shrink-0" aria-label="Image"/> : <FileText size={16} className="shrink-0" aria-label="Document"/>)}
+            {groupFile && (last?.kind === 'image' ? <ImageIcon size={16} className="shrink-0" aria-label="Image"/> : <FileText size={16} className="shrink-0" aria-label="Document"/>)}
+            <span className="truncate">{outgoing && !groupMessage ? 'You: ' : ''}{groupFile ? (last?.kind === 'image' ? 'Photo' : attachmentName || 'Document') : directFile ? attachmentName || (last?.kind === 'image' ? 'Photo' : 'Document') : chatPreview(chat, me.id)}</span></>}
         </span>
         {chat.unread > 0 && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#1d4b40] px-1.5 text-xs font-bold text-[#c9ec5e]">{chat.unread}</span>}
       </span>
@@ -804,6 +826,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     <section className={`gochat-scroll gochat-conversation-surface min-w-0 flex-1 ${active && !newPanel ? 'flex' : 'hidden md:flex'} flex-col`}>
       {active ? <><header className="flex h-[66px] shrink-0 items-center gap-3 border-b border-[#e5e8e0] bg-[#fdfdfa] px-4"><button className="md:hidden" onClick={() => openConversation(null)} aria-label="Back"><ChevronLeft/></button><button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setInfo(!info)}><ChatAvatar group={active.kind === 'group'} person={{name:chatName(active,me.id),avatar:active.kind==='group' ? signedUrls[active.imagePath ?? ''] ?? null : active.members.find(p=>p.id!==me.id)?.avatar ?? null, role: active.kind === 'direct' ? active.members.find(p=>p.id!==me.id)?.role : undefined}}/><span className="min-w-0"><strong className="block truncate font-semibold text-[#15201c]">{chatName(active,me.id)}</strong><small className="text-[#66726c]">{typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? groupMemberNames(active, me.id) : 'Contact info'}</small></span></button><button onClick={() => setInfo(!info)} aria-label="Chat info"><Info size={19}/></button><div className="relative"><button onClick={() => setMenu(!menu)} aria-label="Chat menu" className="p-2 pr-[calc(97px/12)]"><MoreVertical size={19}/></button>{menu && <div className="absolute right-0 top-10 z-20 w-44 rounded-xl border bg-[#fdfdfa] p-1 shadow-lg">{[[active.pinnedAt?'unpin':'pin',Pin],[active.mutedUntil?'unmute':'mute',BellOff],['clear',X]].map(([action,Icon]) => <button key={action as string} onClick={() => void preference(action as string)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-[#f2f4ee]"><Icon size={15}/>{action as string}</button>)}</div>}</div></header>
         <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="flex min-h-0 flex-1 flex-col space-y-1 overflow-y-auto overflow-x-auto touch-auto py-3 pl-3 pr-[calc(32px_-_var(--gochat-scrollbar-width,0px))] sm:pl-6">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="mt-auto space-y-1">{displayMessages.map((m, index) => <Fragment key={m.id}>{(index === 0 || new Date(m.createdAt).toDateString() !== new Date(displayMessages[index - 1].createdAt).toDateString()) && <div className="sticky top-0 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(m.createdAt)}</span></div>}<div key={m.id} className={`group flex ${m.kind === 'system' ? 'my-1.5 justify-center' + (displayMessages[index + 1] && displayMessages[index + 1].kind !== 'system' && new Date(displayMessages[index + 1].createdAt).toDateString() === new Date(m.createdAt).toDateString() ? ' mb-[12px]!' : '') : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>{m.kind === 'system' ? <div className="max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60">{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
+  canDeleteOthers={active.kind === 'group' && active.members.some(member => member.id === me.id && member.admin)}
   replyText={messages.find(item => item.id === m.replyTo)?.body}
   fileUrl={m.attachmentPath ? signedUrls[m.attachmentPath] : undefined} receipt={receipts[m.id]}
   menuOpen={messageMenu === m.id} onMenuChange={setMessageMenu}
@@ -815,7 +838,11 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         {reply && <div className="flex items-center justify-between border-t bg-[#fdfdfa] px-4 py-2 text-xs">Replying to {reply.senderName}<button onClick={() => setReply(null)}><X size={15}/></button></div>}
         <div className="relative flex items-center gap-2 border-t border-[#e5e8e0] bg-[#fdfdfa] p-3">
           <button onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emoji"><Smile size={20}/></button>
-          {emojiOpen && <div className="absolute bottom-14 left-3 z-10 grid grid-cols-6 gap-1 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg">{['😀','😂','😊','😍','👍','🙏','❤️','🎉','🔥','✅','👀','😢'].map(e => <button key={e} onClick={() => {setDraft(draft+e);setEmojiOpen(false)}}>{e}</button>)}</div>}
+          {emojiOpen && <div aria-label="Choose an emoji" className="gochat-emoji-picker absolute bottom-17 left-3 z-20 w-[320px] max-w-[calc(100%-24px)] overflow-hidden rounded-xl border border-[#d6dad0] bg-[#fdfdfa] shadow-lg">
+            <div className="gochat-emoji-scroll grid max-h-56 grid-cols-8 gap-1 overflow-y-auto p-2">
+              {GOCHAT_PICKER_EMOJIS.map(e => <button key={e} type="button" aria-label={e} className="rounded p-1 text-lg hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee]" onClick={() => {setDraft(draft+e);setEmojiOpen(false)}}>{e}</button>)}
+            </div>
+          </div>}
           <div className="relative"><button onClick={() => setAttachOpen(!attachOpen)} aria-label="Attach"><Paperclip size={20}/></button>
             {attachOpen && <div className="absolute bottom-10 left-0 z-20 w-44 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg">
               <label className="flex cursor-pointer gap-2 p-2"><ImageIcon size={17}/>Photos<input hidden type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => { if(e.target.files?.[0]) void upload(e.target.files[0]); e.target.value=''; setAttachOpen(false) }}/></label>

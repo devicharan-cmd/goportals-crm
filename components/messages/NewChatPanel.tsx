@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Check, Folder, Search, Smile, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Check, Folder, LoaderCircle, Search, Smile, Trash2, X } from 'lucide-react'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { MdGroupAdd } from 'react-icons/md'
 import type { CreatableClient, Person } from '@/components/messages/MessagesView'
@@ -267,7 +267,7 @@ export function NewChatPanel(props: Props) {
         <p className="mt-5 text-xs text-[#66726c]">{props.groupMembers.length} {props.groupMembers.length === 1 ? 'member' : 'members'} selected</p>
         <div className="mt-3 flex flex-wrap gap-2">{selectedPeople.map(person => <span key={person.id} className="rounded-full bg-[#e3ece8] px-3 py-1 text-xs text-[#1d4b40]">{directoryName(person)}</span>)}</div>
         <div className="mt-8 flex justify-center">
-          <button type="button" aria-label="Create group" disabled={props.busy || !props.groupTitle.trim() || !props.groupMembers.length || props.groupAudience === 'client' && !props.groupClient} onClick={props.onCreateGroup} className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--crm-review)] text-white shadow-sm hover:brightness-110 disabled:opacity-40"><Check size={24}/></button>
+          <button type="button" aria-label={props.busy ? 'Creating group' : 'Create group'} aria-busy={props.busy} disabled={props.busy || !props.groupTitle.trim() || !props.groupMembers.length || props.groupAudience === 'client' && !props.groupClient} onClick={props.onCreateGroup} className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--crm-review)] text-white shadow-sm hover:brightness-110 disabled:opacity-40 aria-busy:opacity-100">{props.busy ? <LoaderCircle aria-hidden="true" className="h-6 w-6 animate-spin motion-reduce:animate-none"/> : <Check size={24}/>}</button>
         </div>
       </div>
     </>}

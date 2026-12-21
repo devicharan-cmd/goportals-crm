@@ -926,7 +926,7 @@ export function AppShell({
             <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
               <p key={pageTitle} className="app-navbar-title truncate font-sans text-xl">
                 {pageTitle.split(' ').map((word, index) => (
-                  <span key={index}>{index > 0 ? ' ' : ''}<span className="app-navbar-title-word" style={{ animationDelay: `${index * 60}ms` }}>{pageTitle === 'GoChat' ? <><span className="text-[#95C12C]">Go</span>Chat</> : word}</span></span>
+                  <span key={index}>{index > 0 ? ' ' : ''}<span className="app-navbar-title-word" style={{ animationDelay: `${index * 60}ms` }}>{pageTitle === 'GoChat' ? <><span className="text-[#95C12C]">Go</span><span className="text-[#045E80]">Chat</span></> : word}</span></span>
                 ))}
               </p>
             </div>

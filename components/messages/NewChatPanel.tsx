@@ -158,8 +158,8 @@ export function NewChatPanel(props: Props) {
   const people = useMemo(() => {
     const source = props.mode === 'chat' ? props.directory : props.groupCandidates
     const query = search.trim().toLocaleLowerCase()
-    return source.filter(person => !query || person.name.toLocaleLowerCase().includes(query))
-      .sort((a, b) => a.name.localeCompare(b.name))
+    return source.filter(person => !query || directoryName(person).toLocaleLowerCase().includes(query))
+      .sort((a, b) => directoryName(a).localeCompare(directoryName(b)))
   }, [props.mode, props.directory, props.groupCandidates, search])
   const selectedPeople = props.groupCandidates.filter(person => props.groupMembers.includes(person.id))
 
@@ -187,11 +187,11 @@ export function NewChatPanel(props: Props) {
           <MdGroupAdd aria-hidden="true" size={24} className="shrink-0"/>
         </span>New group</button>}
         {people.map((person, index) => {
-          const letter = person.name.slice(0, 1).toLocaleUpperCase() || '#'
-          const previous = people[index - 1]?.name.slice(0, 1).toLocaleUpperCase()
+          const letter = directoryName(person).slice(0, 1).toLocaleUpperCase() || '#'
+          const previous = people[index - 1] ? directoryName(people[index - 1]).slice(0, 1).toLocaleUpperCase() : undefined
           return <div key={person.id}>
             {letter !== previous && <div className="px-5 pb-1 pt-5 text-xs font-semibold text-[#66726c]">{letter}</div>}
-            <button type="button" disabled={props.busy} onClick={() => props.onStartChat(person)} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-[#f2f4ee] disabled:opacity-50"><PersonAvatar person={person}/><span className="min-w-0 truncate text-sm font-medium text-[#15201c]">{person.name}</span></button>
+            <button type="button" disabled={props.busy} onClick={() => props.onStartChat(person)} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-[#f2f4ee] disabled:opacity-50"><PersonAvatar person={person}/><span className="min-w-0 truncate text-sm font-medium text-[#15201c]">{directoryName(person)}</span></button>
           </div>
         })}
         {!people.length && <p className="px-5 py-8 text-center text-sm text-[#66726c]">{search ? 'No people match your search.' : 'No people are available to chat with yet.'}</p>}
@@ -207,16 +207,16 @@ export function NewChatPanel(props: Props) {
         </svg>
         <div className="gochat-member-search-input">
           <input type="search" aria-label="Search group members" placeholder="Search people" value={search} onChange={event => setSearch(event.target.value)} />
-          {selectedPeople.map(person => <button type="button" key={person.id} onClick={() => props.onMembersChange(props.groupMembers.filter(id => id !== person.id))} className="flex max-w-full items-center gap-1 rounded-full bg-[#e3ece8] px-3 py-1 text-xs text-[#1d4b40]">{person.name}<X size={13}/></button>)}
+          {selectedPeople.map(person => <button type="button" key={person.id} onClick={() => props.onMembersChange(props.groupMembers.filter(id => id !== person.id))} className="flex max-w-full items-center gap-1 rounded-full bg-[#e3ece8] px-3 py-1 text-xs text-[#1d4b40]">{directoryName(person)}<X size={13}/></button>)}
         </div>
       </div></div>
       <div className="min-h-0 flex-1 overflow-y-auto">{people.map((person, index) => {
         const selected = props.groupMembers.includes(person.id)
-        const letter = person.name.slice(0, 1).toLocaleUpperCase() || '#'
-        const previous = people[index - 1]?.name.slice(0, 1).toLocaleUpperCase()
+        const letter = directoryName(person).slice(0, 1).toLocaleUpperCase() || '#'
+        const previous = people[index - 1] ? directoryName(people[index - 1]).slice(0, 1).toLocaleUpperCase() : undefined
         return <div key={person.id}>
           {props.groupAudience === 'staff' && letter !== previous && <div className="px-5 pb-1 pt-5 text-xs font-semibold text-[#66726c]">{letter}</div>}
-          <button type="button" onClick={() => props.onMembersChange(selected ? props.groupMembers.filter(id => id !== person.id) : [...props.groupMembers, person.id])} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-[#f2f4ee]"><PersonAvatar person={person}/><span className="min-w-0 flex-1 truncate text-sm font-medium text-[#15201c]">{person.name}</span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-[#d6dad0]'}`}>{selected && <Check size={13}/>}</span></button>
+          <button type="button" onClick={() => props.onMembersChange(selected ? props.groupMembers.filter(id => id !== person.id) : [...props.groupMembers, person.id])} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-[#f2f4ee]"><PersonAvatar person={person}/><span className="min-w-0 flex-1 truncate text-sm font-medium text-[#15201c]">{directoryName(person)}</span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-[#d6dad0]'}`}>{selected && <Check size={13}/>}</span></button>
         </div>
       })}{!people.length && <p className="px-5 py-8 text-center text-sm text-[#66726c]">{props.groupAudience === 'client' && !props.groupClient ? 'Select a client to see available members.' : search ? 'No people match your search.' : 'No people are available to add.'}</p>}</div>
       <div className="border-t border-[#e5e8e0] p-3"><button type="button" disabled={!props.groupMembers.length} onClick={() => setStep('details')} className="w-full rounded-lg bg-[#1d4b40] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Next</button></div>
@@ -265,7 +265,7 @@ export function NewChatPanel(props: Props) {
           </div>
         </div>
         <p className="mt-5 text-xs text-[#66726c]">{props.groupMembers.length} {props.groupMembers.length === 1 ? 'member' : 'members'} selected</p>
-        <div className="mt-3 flex flex-wrap gap-2">{selectedPeople.map(person => <span key={person.id} className="rounded-full bg-[#e3ece8] px-3 py-1 text-xs text-[#1d4b40]">{person.name}</span>)}</div>
+        <div className="mt-3 flex flex-wrap gap-2">{selectedPeople.map(person => <span key={person.id} className="rounded-full bg-[#e3ece8] px-3 py-1 text-xs text-[#1d4b40]">{directoryName(person)}</span>)}</div>
         <div className="mt-8 flex justify-center">
           <button type="button" aria-label="Create group" disabled={props.busy || !props.groupTitle.trim() || !props.groupMembers.length || props.groupAudience === 'client' && !props.groupClient} onClick={props.onCreateGroup} className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--crm-review)] text-white shadow-sm hover:brightness-110 disabled:opacity-40"><Check size={24}/></button>
         </div>
@@ -295,7 +295,14 @@ export function NewChatPanel(props: Props) {
   </div>
 }
 
+function directoryName(person: Person) {
+  return person.role === 'client' && person.companyName ? person.companyName : person.name
+}
+
 function PersonAvatar({ person }: { person: Person }) {
+  if (person.role === 'client') {
+    return <CompanyAvatar name={directoryName(person)} src={person.companyImageUrl} size="sm" className="h-10 w-10 !rounded-full" />
+  }
   return <Avatar name={person.name} src={person.avatar} role={person.role as AppRole} size="md" className="h-10 w-10" />
 }
 

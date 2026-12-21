@@ -358,7 +358,7 @@ export function AppShell({
         if (!active) return
         setLiveCounts(previous => ({ ...previous, ...updates }))
       } catch {
-        if (active) showErrorToast('Live counts could not be refreshed. Notification, urgent-task, and approval badges may be out of date; refresh the page to try again.')
+        if (active) showErrorToast('Some notification and task badges could not be updated. Refresh the page to try again.')
       }
     }
 

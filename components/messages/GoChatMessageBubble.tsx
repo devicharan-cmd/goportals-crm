@@ -26,7 +26,7 @@ type Props = {
 
 const menuItemClass = 'flex min-h-[38px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-2.5 py-[7px] text-left text-[13px] font-medium leading-[1.3] text-[var(--crm-muted)] transition-[background-color,color] duration-[180ms] ease-[ease] hover:bg-[var(--crm-panel)] hover:text-[var(--crm-ink)] focus-visible:bg-[var(--crm-panel)]'
 
-function DoubleCheck({ read }: { read: boolean }) {
+export function DoubleCheck({ read }: { read: boolean }) {
   return <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" role="img"
     aria-label={read ? 'Read' : 'Delivered'} className={read ? 'text-[#007bfc]' : 'text-[rgba(0,0,0,0.6)]'}>
     <path d="M14.73 6.01a1 1 0 0 1 1.41-.15l.01.01a1 1 0 0 1 .15 1.41L7.6 18.01a1 1 0 0 1-.73.37h-.05c-.26 0-.52-.11-.71-.3l-4.03-4.09a.99.99 0 0 1 0-1.41.99.99 0 0 1 1.41 0l3.25 3.29 7.99-9.86Zm5.71.12a1 1 0 0 1 1.41-.15h-.01a1 1 0 0 1 .15 1.41l-8.41 10.45a1 1 0 0 1-.73.37h-.05a1 1 0 0 1-.71-.3l-1.36-1.26a.55.55 0 0 1-.02-.81l.56-.68c.21-.2.53-.21.75-.03l.71.58 7.71-9.58Z"/>

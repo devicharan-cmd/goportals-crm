@@ -1,13 +1,13 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BellOff, Camera, Check, CheckCheck, ChevronLeft, FileText, Image as ImageIcon, Info, MessageSquare, MoreVertical, Paperclip, Pin, Search, Send, Smile, SquarePen, Users, X } from 'lucide-react'
+import { BellOff, Camera, Check, ChevronLeft, FileText, Image as ImageIcon, Info, MessageSquare, MoreVertical, Paperclip, Pin, Search, Send, Smile, SquarePen, Users, X } from 'lucide-react'
 import { MdPeople } from 'react-icons/md'
 import { createClient } from '@/lib/supabase/client'
 import { NewChatPanel } from '@/components/messages/NewChatPanel'
 import { GoChatInboxSkeleton } from '@/components/messages/GoChatSkeleton'
 import { ChatPanelTransition } from '@/components/messages/ChatPanelTransition'
-import { GoChatMessageBubble } from '@/components/messages/GoChatMessageBubble'
+import { DoubleCheck, GoChatMessageBubble } from '@/components/messages/GoChatMessageBubble'
 import { useChatEvents } from '@/components/messages/useChatEvents'
 import { Avatar } from '@/components/ui/primitives'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
@@ -21,6 +21,19 @@ export type CreatableClient = { id: string; name: string; imagePath: string | nu
 type Chat = { id: string; kind: 'direct' | 'group'; audience: 'staff' | 'client'; clientId: string | null; title: string; imagePath: string | null; creatorId: string; updatedAt: string; lastReadAt: string | null; pinnedAt: string | null; mutedUntil: string | null; members: Person[]; unread: number; lastMessage: { body: string; kind: string; senderId?: string | null; createdAt: string } | null }
 export type Message = { id: string; senderId: string | null; senderName: string | null; kind: string; body: string; replyTo: string | null; createdAt: string; deletedAt: string | null; editedAt?: string | null; attachmentPath?: string | null; attachmentName?: string | null; forwardedFrom?: string | null; delivery?: 'sending' | 'failed'; reactions?: { emoji: string; profileId: string }[]; pollOptions?: { id: string; label: string; votes: number; mine: boolean }[] }
 type Filter = 'all' | 'unread' | 'team' | 'clients'
+type Receipt = { recipients: number; delivered: number; read_count: number }
+
+function reconcileReadChat(chat: Chat, readAt: string | undefined): Chat {
+  if (!readAt) return chat
+  const readTime = Date.parse(readAt)
+  const serverReadTime = chat.lastReadAt ? Date.parse(chat.lastReadAt) : 0
+  if (serverReadTime >= readTime) return chat
+  return {
+    ...chat,
+    lastReadAt: readAt,
+    unread: !chat.lastMessage || Date.parse(chat.lastMessage.createdAt) <= readTime ? 0 : chat.unread,
+  }
+}
 
 const filters: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' }, { key: 'unread', label: 'Unread' }, { key: 'team', label: 'Team' },
@@ -91,7 +104,45 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const drafts = useRef<Record<string, { text: string; reply: Message | null; editId: string | null }>>({})
   const pendingMessages = useRef<Record<string, Message[]>>({})
   const sendingIds = useRef(new Set<string>())
-  const [receipts, setReceipts] = useState<Record<string, { recipients: number; delivered: number; read_count: number }>>({})
+  const [receipts, setReceipts] = useState<Record<string, Receipt>>({})
+  const readThrough = useRef<Record<string, string>>({})
+  const [previewReceipts, setPreviewReceipts] = useState<Record<string, { createdAt: string; receipt: Receipt }>>({})
+  const [receiptVersion, setReceiptVersion] = useState(0)
+  const outgoingPreviews = JSON.stringify(chats.flatMap(chat =>
+    chat.lastMessage?.senderId === me.id && chat.lastMessage.kind !== 'system'
+      ? [{ chatId: chat.id, createdAt: chat.lastMessage.createdAt }] : []))
+
+  useEffect(() => {
+    const previews = JSON.parse(outgoingPreviews) as { chatId: string; createdAt: string }[]
+    if (!previews.length) return
+    let live = true
+    async function refreshPreviews() {
+      const next: Record<string, { createdAt: string; receipt: Receipt }> = {}
+      // The inbox supplies timestamps. Resolve only its latest outgoing messages.
+      for (let offset = 0; offset < previews.length; offset += 50) {
+        const batch = previews.slice(offset, offset + 50)
+        const result = await supabase.from('chat_messages').select('id, conversation_id, created_at')
+          .in('conversation_id', batch.map(item => item.chatId))
+          .in('created_at', batch.map(item => item.createdAt))
+          .eq('sender_id', me.id).order('created_at', { ascending: false }).order('id', { ascending: false })
+        if (!live || result.error) return
+        const rows = (result.data ?? []) as { id: string; conversation_id: string; created_at: string }[]
+        await Promise.all(batch.map(async item => {
+          const row = rows.find(message => message.conversation_id === item.chatId
+            && Date.parse(message.created_at) === Date.parse(item.createdAt))
+          if (!row) return
+          const summary = await supabase.rpc('chat_receipt_summary', {
+            p_conversation_id: item.chatId, p_message_ids: [row.id],
+          })
+          const receipt = (summary.data as Receipt[] | null)?.[0]
+          if (!summary.error && receipt) next[item.chatId] = { createdAt: item.createdAt, receipt }
+        }))
+      }
+      if (live) setPreviewReceipts(next)
+    }
+    void refreshPreviews().catch(() => {})
+    return () => { live = false }
+  }, [outgoingPreviews, receiptVersion, me.id, supabase])
   const hasOlder = useRef(true)
   const detailVersions = useRef<Record<string, number>>({})
   const detailSequence = useRef(0)
@@ -166,7 +217,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (id) {
       const result = await supabase.rpc('chat_inbox_item', { p_conversation_id: id })
       if (result.error) { setError(result.error.message); return }
-      const item = result.data as Chat | null
+      const rawItem = result.data as Chat | null
+      const item = rawItem ? reconcileReadChat(rawItem, readThrough.current[id]) : null
       setChats(current => {
         const next = current.filter(chat => chat.id !== id)
         if (item) next.push(item)
@@ -178,7 +230,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     try {
       const result = await supabase.rpc('chat_inbox')
       if (result.error) { setError(result.error.message); return }
-      const items = (result.data ?? []) as Chat[]
+      const items = ((result.data ?? []) as Chat[]).map(chat => reconcileReadChat(chat, readThrough.current[chat.id]))
       setChats(items)
       void signFiles(items.flatMap(chat => chat.imagePath ? [chat.imagePath] : []))
     } catch {
@@ -187,6 +239,16 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       setInboxLoading(false)
     }
   }, [supabase, signFiles])
+
+  const markReadThrough = useCallback(async (id: string, message: Message) => {
+    if (document.visibilityState !== 'visible') return
+    const result = await supabase.rpc('chat_mark_read_through', { p_conversation_id: id, p_message_id: message.id })
+    if (result.error) return
+    const previous = readThrough.current[id]
+    if (!previous || Date.parse(message.createdAt) > Date.parse(previous)) readThrough.current[id] = message.createdAt
+    setChats(current => current.map(chat => chat.id === id ? reconcileReadChat(chat, readThrough.current[id]) : chat))
+    void loadInbox(id)
+  }, [supabase, loadInbox])
 
   const load = useCallback(async () => {
     const [, people, clients] = await Promise.all([loadInbox(), supabase.rpc('chat_directory'), supabase.rpc('chat_creatable_clients')])
@@ -254,9 +316,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     else setOlderAvailable(true)
     void signFiles(items.flatMap(message => message.attachmentPath ? [message.attachmentPath] : []))
     if (document.visibilityState === 'visible' && items.length) {
-      void supabase.rpc('chat_mark_read_through', { p_conversation_id: id, p_message_id: items[items.length - 1].id })
+      void markReadThrough(id, items[items.length - 1])
     }
-  }, [supabase, signFiles, syncReceipts])
+  }, [supabase, signFiles, syncReceipts, markReadThrough])
 
   async function fetchOne(conversationId: string, messageId: string) {
     const version = ++detailSequence.current
@@ -278,7 +340,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     void syncReceipts(conversationId, [message])
     if (message.attachmentPath) void signFiles([message.attachmentPath])
     if (document.visibilityState === 'visible') {
-      void supabase.rpc('chat_mark_read_through', { p_conversation_id: conversationId, p_message_id: message.id })
+      void markReadThrough(conversationId, message)
     }
   }
 
@@ -325,6 +387,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   useChatEvents(supabase, me.id, event => {
     const id = event.conversation_id
     if (!id) return
+    if (event.event_kind === 'receipts') setReceiptVersion(version => version + 1)
     if (event.event_kind === 'typing') {
       if (!event.actor_id) return
       const actor = chats.find(chat => chat.id === id)?.members.find(person => person.id === event.actor_id)
@@ -345,6 +408,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       else void fetchLatest(id)
     }
   }, () => {
+    setReceiptVersion(version => version + 1)
     void loadInbox()
     const id = selectedRef.current
     if (id) {
@@ -708,7 +772,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const last = chat.lastMessage
   const outgoing = !!last && last.kind !== 'system' && last.senderId === me.id
   const currentMessage = selected === chat.id && last ? messages.find(message => message.createdAt === last.createdAt && message.senderId === last.senderId) : undefined
-  const receipt = currentMessage ? receipts[currentMessage.id] : undefined
+  const preview = previewReceipts[chat.id]
+  const receipt = (currentMessage ? receipts[currentMessage.id] : undefined)
+    ?? (preview?.createdAt === last?.createdAt ? preview?.receipt : undefined)
   const read = !!receipt && receipt.recipients > 0 && receipt.read_count === receipt.recipients
   const delivered = !!receipt && receipt.delivered > 0
   return <button key={chat.id} onClick={() => { openConversation(chat.id); setInfo(false) }}
@@ -721,13 +787,15 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         <span className="truncate font-medium text-[#15201c]">{chatName(chat, me.id)}</span>
         {last && <time dateTime={last.createdAt} className="shrink-0 text-[11px] text-[#66726c]">{chatListTime(last.createdAt)}</time>}
       </span>
-      <span className="flex min-w-0 items-center gap-1 text-sm text-[#66726c]">
+      <span className="flex min-w-0 items-center justify-between gap-2 text-sm text-[#66726c]">
+        <span className="flex min-w-0 items-center gap-1">
         {Object.values(typingActors).some(actor => actor.conversationId === chat.id)
           ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
-          : <>{outgoing && (delivered ? <CheckCheck size={15} className={`shrink-0 ${read ? 'text-[#045e80]' : ''}`} aria-label={read ? 'Read' : 'Delivered'}/> : <Check size={15} className="shrink-0" aria-label="Sent"/>)}<span className="truncate">{outgoing ? 'You: ' : ''}{chatPreview(chat, me.id)}</span></>}
+          : <>{outgoing && (delivered ? <DoubleCheck read={read}/> : <Check size={16} className="shrink-0" aria-label="Sent"/>)}<span className="truncate">{outgoing ? 'You: ' : ''}{chatPreview(chat, me.id)}</span></>}
+        </span>
+        {chat.unread > 0 && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#1d4b40] px-1.5 text-xs font-bold text-[#c9ec5e]">{chat.unread}</span>}
       </span>
     </span>
-    {chat.unread > 0 && <span className="rounded-full bg-[#1d4b40] px-2 py-0.5 text-xs font-bold text-[#c9ec5e]">{chat.unread}</span>}
   </button>
 }) : <p className="p-8 text-center text-sm text-[#66726c]">No conversations here. Start a chat with the button above.</p>}</div>
       </>}

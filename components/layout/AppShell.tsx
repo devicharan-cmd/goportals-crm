@@ -30,6 +30,7 @@ import { IoLogOutOutline as SignOutIcon, IoSettingsOutline as Settings } from 'r
 import { createClient } from '@/lib/supabase/client'
 import { useChatEvents } from '@/components/messages/useChatEvents'
 import { useGoChatTransport } from '@/components/messages/useGoChatTransport'
+import type { GoChatReadState } from '@/lib/gochat/read-state'
 import { rafThrottle } from '@/lib/raf-throttle'
 import { Logo } from '@/components/layout/Logo'
 import { SidebarRouteLoading } from '@/components/layout/SidebarRouteLoading'
@@ -143,19 +144,36 @@ export function AppShell({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [liveCounts, setLiveCounts] = useState(counts)
   const [unreadChats, setUnreadChats] = useState(0)
+  const pendingChatReads = useRef(new Set<string>())
+  const unreadRequest = useRef(0)
   const chatClient = useMemo(() => createClient(), [])
   const reconcileChat = useGoChatTransport(chatClient, user.id)
   const refreshUnreadChats = () => {
+    const request = ++unreadRequest.current
     void chatClient.rpc('chat_unread_count').then(({ data, error }) => {
-      if (!error) setUnreadChats(Number(data ?? 0))
+      if (!error && request === unreadRequest.current && !pendingChatReads.current.size) setUnreadChats(Number(data ?? 0))
     })
   }
   useEffect(() => {
     refreshUnreadChats()
+    const onRead = (event: Event) => {
+      const { conversationId, phase } = (event as CustomEvent<GoChatReadState>).detail
+      if (phase === 'pending') {
+        if (pendingChatReads.current.has(conversationId)) return
+        pendingChatReads.current.add(conversationId)
+        ++unreadRequest.current
+        setUnreadChats(count => Math.max(0, count - 1))
+      } else {
+        pendingChatReads.current.delete(conversationId)
+        refreshUnreadChats()
+      }
+    }
+    window.addEventListener('gochat-read-state', onRead)
+    return () => window.removeEventListener('gochat-read-state', onRead)
   }, [chatClient])
   useChatEvents(chatClient, user.id, event => {
     if (event.event_kind === 'message') void reconcileChat()
-    if (event.event_kind !== 'typing') refreshUnreadChats()
+    if (event.event_kind !== 'typing' && event.event_kind !== 'receipts') refreshUnreadChats()
   }, () => { refreshUnreadChats(); void reconcileChat() })
   const [isOffline, setIsOffline] = useState(false)
   const [networkRevision, setNetworkRevision] = useState(0)

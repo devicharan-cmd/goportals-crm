@@ -2,11 +2,19 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, Clock, Copy, FileText, Forward, Info, Pencil, Reply, SmilePlus, Trash2 } from 'lucide-react'
+import { Roboto } from 'next/font/google'
+import { Ban, Check, ChevronDown, Clock, FileText, Reply, SmilePlus } from 'lucide-react'
+import { HiOutlinePencil } from 'react-icons/hi'
+import { GoChatMenuIcon } from './GoChatMenuIcon'
 import { showErrorToast } from '@/lib/ui-toast'
 import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
 import { Avatar } from '@/components/ui/primitives'
+import { ROLE_STYLES } from '@/lib/constants'
+import type { AppRole } from '@/types/database'
+
 import type { Message, Person } from './MessagesView'
+
+export const goChatReferenceFont = Roboto({ subsets: ['latin'], weight: 'variable', style: ['normal', 'italic'], display: 'swap' })
 
 type Props = {
   message: Message
@@ -26,9 +34,13 @@ type Props = {
   onReact: (emoji: string) => void
   onRetry: () => void
   onVote: (id: string) => void
+  onMessageSender?: () => void
+  onHideDeleted: () => void
 }
 
-const menuItemClass = 'flex min-h-[38px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-2.5 py-[7px] text-left text-[13px] font-medium leading-[1.3] text-[var(--crm-muted)] transition-[background-color,color] duration-[180ms] ease-[ease] hover:bg-[var(--crm-panel)] hover:text-[var(--crm-ink)] focus-visible:bg-[var(--crm-panel)]'
+const menuItemBaseClass = 'flex min-h-9 w-full cursor-pointer items-center rounded-xl border-0 bg-transparent pr-3 text-left text-[14px] font-normal leading-5 text-[#0a0a0a] transition-colors'
+const menuItemClass = `${menuItemBaseClass} hover:bg-[var(--crm-panel)] focus-visible:bg-[var(--crm-panel)]`
+const deleteMenuItemClass = `${menuItemBaseClass} hover:bg-[#FEF3F2] focus-visible:bg-[#FEF3F2]`
 
 export function DoubleCheck({ read }: { read: boolean }) {
   return <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" role="img"
@@ -38,7 +50,7 @@ export function DoubleCheck({ read }: { read: boolean }) {
 }
 
 export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, fileUrl, receipt, menuOpen,
-  onMenuChange, onReply, onForward, onEdit, onDelete, onReact, onRetry, onVote }: Props) {
+  onMenuChange, onReply, onForward, onEdit, onDelete, onReact, onRetry, onVote, onMessageSender, onHideDeleted }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const bubble = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -62,7 +74,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     const viewport = bubble.current?.closest('[data-gochat-message-scroll]')?.getBoundingClientRect()
     if (!anchor || !viewport) return
     const space = mine ? anchor.left - viewport.left : viewport.right - anchor.right
-    setToolbarAbove(space < (m.deletedAt ? 38 : 112))
+    setToolbarAbove(space < 112)
   }
 
   useLayoutEffect(() => {
@@ -93,6 +105,8 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node) && !reactionTrigger.current?.contains(event.target as Node)) {
         onMenuChange(null)
         setPickerOpen(false)
+        if (document.activeElement === trigger.current) trigger.current?.blur()
+        if (document.activeElement === reactionTrigger.current) reactionTrigger.current?.blur()
       }
     }
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -108,12 +122,12 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       onMenuChange(null)
       setPickerOpen(false)
     }
-    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('pointerdown', closeOutside, true)
     document.addEventListener('keydown', closeOnEscape)
     window.addEventListener('resize', closeOnMove)
     window.addEventListener('scroll', closeOnMove, true)
     return () => {
-      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('pointerdown', closeOutside, true)
       document.removeEventListener('keydown', closeOnEscape)
       window.removeEventListener('resize', closeOnMove)
       window.removeEventListener('scroll', closeOnMove, true)
@@ -150,66 +164,73 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
 
   const read = !!receipt && receipt.recipients > 0 && receipt.read_count === receipt.recipients
   const delivered = !!receipt && receipt.delivered > 0
+  const senderColor = sender?.role ? ROLE_STYLES[sender.role as AppRole]?.avatar.split(' ').find(value => value.startsWith('text-')) : undefined
   const timeLabel = new Date(m.createdAt).toLocaleTimeString('en-US', {
     hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata',
   }).replace(/[\u00a0\u202f]/g, ' ')
   return <div className={`flex w-full min-w-0 ${mine ? 'justify-end' : 'justify-start'}`}>
-    {group && !mine && <div className="mr-2.5 w-7 shrink-0 pt-0.5">
-      {showSender && <Avatar name={sender?.name || m.senderName} src={sender?.avatar} size="sm" />}
+    {group && !mine && <div className="mr-3 w-7 shrink-0">
+      {showSender && <Avatar name={sender?.name || m.senderName} src={sender?.avatar} role={sender?.role as AppRole | undefined} size="sm" />}
     </div>}
-    <div ref={bubble} onMouseEnter={positionToolbar} onFocus={positionToolbar} className={`group/message relative w-max max-w-[80%] rounded-[8px] pl-[9px] pr-[7px] pt-[6px] pb-[8px] shadow-sm ${mine ? 'mr-2 rounded-tr-none bg-[#d9fdd3]' : 'rounded-tl-none bg-[#fdfdfa]'}`}>
-      <span aria-hidden="true" className={`pointer-events-none absolute top-0 h-2.5 w-2 [clip-path:path('M0_0H8C4_2_2.5_5.5_0_10Z')] ${mine ? '-right-2 bg-[#d9fdd3]' : '-left-2 -scale-x-100 bg-[#fdfdfa]'}`} />
-      <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 ${toolbarAbove ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-1/2 -translate-y-1/2 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-focus-within/message:pointer-events-auto'}`}>
+    <div ref={bubble} onMouseEnter={positionToolbar} onFocus={positionToolbar} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max max-w-[80%] rounded-[7.5px] pl-[9px] pr-[7px] pt-[6px] pb-[8px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : 'gochat-message-bubble-incoming'} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
+      {!m.deletedAt && mine && <span aria-hidden="true" className="pointer-events-none absolute -right-2 top-0 h-2.5 w-2 [clip-path:path('M0_0H8C4_2_2.5_5.5_0_10Z')] gochat-message-bubble-outgoing" />}
+      {!m.deletedAt && !mine && showSender && <svg aria-hidden="true" width="8" height="13" viewBox="0 0 8 13" className="pointer-events-none absolute -left-2 top-0">
+        <path fill="#00000020" d="M1.533,3.568L8,12.193V1H2.812 C1.042,1,0.474,2.156,1.533,3.568z" />
+        <path fill="var(--WDS-systems-bubble-surface-incoming)" d="M1.533,2.568L8,11.193V0L2.812,0C1.042,0,0.474,1.156,1.533,2.568z" />
+      </svg>}
+      <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 ${toolbarAbove ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-0 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-focus-within/message:pointer-events-auto'}`}>
         <div className="flex items-center gap-0.5 rounded-full border border-[#d6dad0] bg-[#fdfdfa] px-1 py-0.5 text-[#66726c] shadow-sm">
           {!m.deletedAt && <>
             <button ref={reactionTrigger} type="button" aria-label="React to message" aria-expanded={pickerOpen} onClick={toggleReactions} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><SmilePlus size={16}/></button>
             <button type="button" aria-label="Reply to message" onClick={onReply} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><Reply size={16}/></button>
           </>}
-          <button ref={trigger} type="button" aria-label="Message actions" aria-expanded={menuOpen} onClick={toggleMenu} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><ChevronDown size={16}/></button>
+          <button ref={trigger} type="button" aria-label="Message actions" aria-expanded={menuOpen} onClick={toggleMenu} className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${menuOpen ? 'rotate-180' : ''}`}/></button>
         </div>
       </div>
-      {group && !mine && showSender && <div className="text-xs font-semibold text-[#1d4b40]">{m.senderName || sender?.name || 'Unknown sender'}</div>}
-      {m.replyTo && <div className="mb-1 border-l-2 border-[#1d4b40] bg-[#fdfdfa]/50 px-2 text-xs">{replyText || 'Reply to a message'}</div>}
-      {m.attachmentPath && fileUrl && (m.kind === 'image'
+      {group && !mine && (showSender || !!m.deletedAt) && <div className={`text-[12.8px] font-medium leading-[22px] ${senderColor ?? 'text-[#1d4b40]'}`}>{m.senderName || sender?.name || 'Unknown sender'}</div>}
+      {!m.deletedAt && m.replyTo && <div className="mb-1 border-l-2 border-[#1d4b40] bg-[#fdfdfa]/50 px-2 text-xs">{replyText || 'Reply to a message'}</div>}
+      {!m.deletedAt && m.attachmentPath && fileUrl && (m.kind === 'image'
         ? <a href={fileUrl} target="_blank" rel="noopener noreferrer"><img src={fileUrl} alt={m.attachmentName || 'Attached image'} className="max-h-72 max-w-full rounded-lg object-contain"/></a>
         : <a href={fileUrl} download={m.attachmentName || true} className="flex items-center gap-2 text-sm text-[#1d4b40]"><FileText size={18}/>{m.attachmentName || 'Document'}</a>)}
-      <div className="font-[Roboto_Variable,Roboto,Segoe_UI,Helvetica_Neue,Helvetica,Arial,sans-serif] text-[14px] leading-5 text-[#15201c]">
-        {!!m.body && <><span className="whitespace-pre-wrap break-words">{m.body}</span>{' '}</>}
-        <span className={`relative top-[7.5px] inline-block whitespace-nowrap align-baseline text-[11px] leading-[15px] text-[#66726c] ${mine && m.delivery !== 'failed' ? 'pr-[19px]' : ''}`}>
-          {m.editedAt && <span className="mr-1">edited</span>}
-          {timeLabel}
-          {mine && <span className={m.delivery === 'failed' ? 'ml-1 inline-block' : 'absolute right-0 top-1/2 flex w-[16px] -translate-y-1/2 items-center justify-center'}>
-            {m.delivery === 'sending' ? <Clock size={14} aria-label="Sending"/> : m.delivery === 'failed'
-              ? <button onClick={onRetry} className="text-red-700 underline">Retry</button>
-              : read || delivered ? <DoubleCheck read={read}/>
-                : <Check size={16} aria-label="Sent"/>}
-          </span>}
+      <div className={`${mine ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
+        {m.deletedAt ? <span className={`${mine ? 'flex' : 'inline-flex align-bottom'} items-center text-[14.2px] italic leading-[19px] text-black/60`}>
+          <span className="-ml-[2px] mr-[7px] flex w-[24px] shrink-0 items-center"><Ban size={22}/></span>
+          <span>{mine ? 'You deleted this message' : 'This message was deleted'}</span>
+        </span> : <span className="min-w-0 whitespace-pre-wrap break-words text-[14px] leading-5">{m.body}</span>}
+        <span className={`relative top-[5px] inline-flex h-[15px] shrink-0 items-center gap-[2px] whitespace-nowrap text-[12px] font-normal not-italic leading-[16px] text-black/60 ${mine ? '' : 'ml-[4px] align-bottom'}`}>
+          {!m.deletedAt && m.editedAt && <span className="mr-1">edited</span>}{timeLabel}
+          {mine && !m.deletedAt && (m.delivery === 'sending' ? <Clock size={14} aria-label="Sending"/> : m.delivery === 'failed'
+            ? <button onClick={onRetry} className="text-red-700 underline">Retry</button>
+            : read || delivered ? <DoubleCheck read={read}/> : <Check size={16} aria-label="Sent"/>)}
         </span>
       </div>
-      {m.forwardedFrom && <small className="text-[#66726c]">Forwarded</small>}
-      {m.kind === 'poll' && m.pollOptions?.map(option => <button key={option.id} onClick={() => onVote(option.id)} className="mt-1 flex w-full justify-between rounded-lg border bg-[#fdfdfa] px-3 py-2 text-left text-sm"><span>{option.mine ? 'Yes ' : 'No '}{option.label}</span><span>{option.votes}</span></button>)}
-      {!!m.reactions?.length && <div className="mt-1 text-xs">{m.reactions.map(r => r.emoji).join(' ')}</div>}
+      {!m.deletedAt && m.forwardedFrom && <small className="text-[#66726c]">Forwarded</small>}
+      {!m.deletedAt && m.kind === 'poll' && m.pollOptions?.map(option => <button key={option.id} onClick={() => onVote(option.id)} className="mt-1 flex w-full justify-between rounded-lg border bg-[#fdfdfa] px-3 py-2 text-left text-sm"><span>{option.mine ? 'Yes ' : 'No '}{option.label}</span><span>{option.votes}</span></button>)}
+      {!m.deletedAt && !!m.reactions?.length && <div className="mt-1 text-xs">{m.reactions.map(r => r.emoji).join(' ')}</div>}
     </div>
-    {menuOpen && createPortal(<div ref={menu} role="menu" className="gochat-message-menu" style={menuPosition ? {
+    {menuOpen && createPortal(<div ref={menu} role="menu" className={`gochat-message-menu ${goChatReferenceFont.className}`} style={menuPosition ? {
       top: menuPosition.top, left: menuPosition.left, maxHeight: menuPosition.maxHeight,
       transformOrigin: menuPosition.origin,
       '--menu-enter-y': menuPosition.origin.startsWith('bottom') ? '8px' : '-8px',
     } as React.CSSProperties : { visibility: 'hidden' }}>
-        {mine && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); setInfoOpen(true) }}><Info size={14}/>Message info</button>}
-        <button role="menuitem" className={menuItemClass} onClick={() => { onReply(); onMenuChange(null) }}><Reply size={14}/>Reply</button>
-        {!!m.body && <button role="menuitem" className={menuItemClass} onClick={() => { void copyMessage(); onMenuChange(null) }}><Copy size={14}/>Copy</button>}
-        <button role="menuitem" className={menuItemClass} onClick={() => { onForward(); onMenuChange(null) }}><Forward size={14}/>Forward</button>
+        {m.deletedAt && onMessageSender && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onMessageSender() }}><GoChatMenuIcon name="message"/>Message {m.senderName || sender?.name}</button>}
+        {mine && !m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); setInfoOpen(true) }}><GoChatMenuIcon name="info"/>Message info</button>}
+        {!m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onReply(); onMenuChange(null) }}><GoChatMenuIcon name="reply"/>Reply</button>}
+        {!m.deletedAt && onMessageSender && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onMessageSender() }}><GoChatMenuIcon name="message"/>Message {m.senderName || sender?.name}</button>}
+        {!m.deletedAt && !!m.body && <button role="menuitem" className={menuItemClass} onClick={() => { void copyMessage(); onMenuChange(null) }}><GoChatMenuIcon name="copy"/>Copy</button>}
+        {!m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onForward(); onMenuChange(null) }}><GoChatMenuIcon name="forward"/>Forward</button>}
         {mine && !m.deletedAt &&
-          <button role="menuitem" className={menuItemClass} onClick={() => { onEdit(); onMenuChange(null) }}><Pencil size={14}/>Edit</button>
+          <button role="menuitem" className={menuItemClass} onClick={() => { onEdit(); onMenuChange(null) }}><span aria-hidden="true" className="flex w-10 shrink-0 justify-center"><HiOutlinePencil size={18}/></span>Edit</button>
         }
-        {mine && !m.deletedAt &&
-          <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); setDeleteOpen(true) }}><Trash2 size={14}/>Delete</button>
-        }
+        {(m.deletedAt || mine) && <>
+          <div aria-hidden="true" className="my-1 border-t border-black/10" />
+          <button role="menuitem" className={deleteMenuItemClass} onClick={() => { onMenuChange(null); setDeleteOpen(true) }}><GoChatMenuIcon name="delete"/>Delete</button>
+        </>}
     </div>, document.body)}
     {deleteOpen && createPortal(<div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => setDeleteOpen(false)}>
       <div role="dialog" aria-modal="true" aria-labelledby={`delete-message-${m.id}`} onClick={event => event.stopPropagation()} className="w-full max-w-[350px] rounded-[24px] border border-[#d6dad0] bg-[#fdfdfa] p-5 shadow-xl">
         <h2 id={`delete-message-${m.id}`} className="mb-5 text-center text-xl font-medium text-[#15201c]">Delete message?</h2>
-        <button type="button" onClick={() => { setDeleteOpen(false); onDelete() }} className="w-full rounded-full border border-[#d6dad0] bg-transparent px-4 py-2.5 text-sm font-medium text-[#b42318] hover:bg-[#f2f4ee]">Delete for everyone</button>
+        <button type="button" onClick={() => { setDeleteOpen(false); if (m.deletedAt) onHideDeleted(); else onDelete() }} className="w-full rounded-full border border-[#d6dad0] bg-transparent px-4 py-2.5 text-sm font-medium text-[#b42318] hover:bg-[#f2f4ee]">{m.deletedAt ? 'Remove from this view' : 'Delete for everyone'}</button>
         <button type="button" autoFocus onClick={() => setDeleteOpen(false)} className="mt-2 w-full rounded-full px-4 py-2.5 text-sm font-medium text-[#1d4b40] hover:bg-[#f2f4ee]">Cancel</button>
       </div>
     </div>, document.body)}

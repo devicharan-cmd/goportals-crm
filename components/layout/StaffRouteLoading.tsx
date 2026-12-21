@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { TaskPageSkeleton } from '@/components/tasks/TaskPageSkeleton'
 
 function Placeholder({ className = '' }: { className?: string }) {
-  return <div aria-hidden="true" className={`motion-safe:animate-pulse rounded-md bg-slate-200/80 ${className}`} />
+  return <div aria-hidden="true" className={`dashboard-skeleton-placeholder rounded-md ${className}`} />
 }
 
 function DashboardPlaceholder({ className = '' }: { className?: string }) {

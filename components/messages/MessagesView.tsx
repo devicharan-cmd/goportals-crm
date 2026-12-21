@@ -8,10 +8,12 @@ import { GoChatInboxSkeleton } from '@/components/messages/GoChatSkeleton'
 import { ChatPanelTransition } from '@/components/messages/ChatPanelTransition'
 import { useChatEvents } from '@/components/messages/useChatEvents'
 import { Avatar } from '@/components/ui/primitives'
+import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
+import { showErrorToast } from '@/lib/ui-toast'
 import { chatOutbox } from '@/lib/gochat/outbox'
 import type { AppRole } from '@/types/database'
 
-export type Person = { id: string; name: string; role: string; avatar: string | null; clientId?: string | null; admin?: boolean }
+export type Person = { id: string; name: string; role: string; avatar: string | null; clientId?: string | null; companyName?: string | null; companyImageUrl?: string | null; admin?: boolean }
 export type CreatableClient = { id: string; name: string; imagePath: string | null }
 type Chat = { id: string; kind: 'direct' | 'group'; audience: 'staff' | 'client'; clientId: string | null; title: string; imagePath: string | null; creatorId: string; updatedAt: string; lastReadAt: string | null; pinnedAt: string | null; mutedUntil: string | null; members: Person[]; unread: number; lastMessage: { body: string; kind: string; createdAt: string } | null }
 type Message = { id: string; senderId: string | null; senderName: string | null; kind: string; body: string; replyTo: string | null; createdAt: string; deletedAt: string | null; editedAt?: string | null; attachmentPath?: string | null; attachmentName?: string | null; forwardedFrom?: string | null; delivery?: 'sending' | 'failed'; reactions?: { emoji: string; profileId: string }[]; pollOptions?: { id: string; label: string; votes: number; mine: boolean }[] }
@@ -28,6 +30,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [chats, setChats] = useState<Chat[]>([])
   const [directory, setDirectory] = useState<Person[]>([])
   const [creatableClients, setCreatableClients] = useState<CreatableClient[]>([])
+  const [companyImageUrls, setCompanyImageUrls] = useState<Record<string, string>>({})
+  const [directoryCompanies, setDirectoryCompanies] = useState<Record<string, string>>({})
   const [messages, setMessages] = useState<Message[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
@@ -46,6 +50,18 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [menu, setMenu] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (!error) return
+    const message = /failed to fetch|typeerror|networkerror|fetch failed|network request failed|load failed/i.test(error)
+      ? "Couldn't connect to GoChat. Check your connection and try again."
+      : /permission denied|not authorized|row.level security/i.test(error)
+        ? "You don't have permission to do that in GoChat."
+      : /PGRST[0-9]+|SQLSTATE|stack trace|could not find the function|relation .* does not exist/i.test(error)
+          ? "GoChat couldn't complete that action. Please try again."
+          : error
+    showErrorToast(message)
+    setError('')
+  }, [error])
   const [emojiOpen, setEmojiOpen] = useState(false)
   const [addingMember, setAddingMember] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
@@ -163,9 +179,15 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     else setDirectory((people.data ?? []) as Person[])
     if (clients.error) setError(clients.error.message)
     else setCreatableClients((clients.data ?? []) as CreatableClient[])
+    const clientIds = [...new Set(((people.data ?? []) as Person[]).flatMap(person =>
+      person.role === 'client' && person.clientId ? [person.clientId] : []))]
+    if (clientIds.length) {
+      const result = await supabase.from('clients').select('id,company_name').in('id', clientIds)
+      if (!result.error) setDirectoryCompanies(Object.fromEntries((result.data ?? []).map(client => [client.id, client.company_name])))
+    }
   }, [supabase, loadInbox])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load().catch(() => setError("Couldn't connect to GoChat. Check your connection and try again.")) }, [load])
   useEffect(() => {
     if (!groupClient || groupAudience !== 'client') { setClientGroupCandidates([]); return }
     let live = true
@@ -365,7 +387,24 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const visible = chats.filter(c => (!search || chatName(c, me.id).toLowerCase().includes(search.toLowerCase())) && (
     filter === 'all' || filter === 'unread' && c.unread > 0 || filter === 'team' && c.audience === 'staff' || filter === 'clients' && c.audience === 'client'
   ))
-  const groupCandidates = groupAudience === 'staff' ? directory.filter(p => p.role !== 'client') : clientGroupCandidates
+  useEffect(() => {
+    let live = true
+    void getClientProfileImageUrls(creatableClients.flatMap(client => client.imagePath ? [client.imagePath] : []))
+      .then(urls => { if (live) setCompanyImageUrls(urls) })
+    return () => { live = false }
+  }, [creatableClients])
+  const companyImages = useMemo(() => new Map(creatableClients.map(client =>
+    [client.id, client.imagePath ? companyImageUrls[client.imagePath] ?? null : null])), [creatableClients, companyImageUrls])
+  const companyNames = useMemo(() => new Map([...Object.entries(directoryCompanies), ...creatableClients.map(client => [client.id, client.name] as const)]), [directoryCompanies, creatableClients])
+  const withCompanyName = useCallback((person: Person): Person => ({
+    ...person,
+    companyImageUrl: person.clientId ? companyImages.get(person.clientId) ?? null : null,
+    companyName: person.role === 'client' && person.clientId ? companyNames.get(person.clientId) ?? null : null,
+  }), [companyNames, companyImages])
+  const displayDirectory = useMemo(() => directory.map(withCompanyName), [directory, withCompanyName])
+  const groupCandidates = groupAudience === 'staff'
+    ? displayDirectory.filter(p => p.role !== 'client')
+    : clientGroupCandidates.map(withCompanyName)
 
   async function startDirect(person: Person) {
     setBusy(true)
@@ -610,7 +649,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         mode={newPanel}
         groupStep={groupStep}
         onStepChange={setGroupStep}
-        directory={directory}
+        directory={displayDirectory}
         groupCandidates={groupCandidates}
         creatableClients={creatableClients}
         canCreateGroup={canCreateGroup}
@@ -665,7 +704,6 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
        </> : <div className="m-auto text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#e9ece7] text-[#66726c]"><MessageSquare aria-hidden="true" size={32} strokeWidth={1.8}/></div><h2 className="font-semibold">Select a conversation</h2><p className="mt-1 text-sm text-[#66726c]">Choose a chat or start a new one.</p></div>}
     </section>
     {info && active && <aside className="absolute inset-y-0 right-0 z-10 w-full overflow-y-auto border-l border-[#e5e8e0] bg-[#fdfdfa] p-4 shadow-lg md:relative md:w-[300px] md:shadow-none"><div className="mb-6 flex items-center gap-3"><button onClick={() => setInfo(false)} aria-label="Close info"><X size={19}/></button><h2 className="font-semibold">{active.kind === 'group' ? 'Group info' : 'Contact info'}</h2></div><div className="text-center"><ChatAvatar person={{name:chatName(active,me.id),avatar:active.kind==='group'?signedUrls[active.imagePath ?? '']??null:active.members.find(p=>p.id!==me.id)?.avatar??null,role:active.kind==='direct'?active.members.find(p=>p.id!==me.id)?.role:undefined}} large/><h3 className="mt-3 text-lg font-semibold">{chatName(active,me.id)}</h3>{active.kind==='group' && active.members.find(p=>p.id===me.id)?.admin && <button className="text-sm text-[#1d4b40]" onClick={async()=>{const title=window.prompt('Group name',active.title);if(!title?.trim())return;const result=await supabase.rpc('chat_rename_group',{p_conversation_id:active.id,p_title:title});if(result.error)setError(result.error.message);else await loadInbox()}}>Edit group name</button>}{active.kind==='group' && active.members.find(p=>p.id===me.id)?.admin && <label className='ml-3 cursor-pointer text-sm text-[#1d4b40]'>Change group image<input hidden type='file' accept='image/jpeg,image/png,image/webp,image/gif' onChange={e=>{if(e.target.files?.[0]) void uploadGroupImage(e.target.files[0]);e.target.value=''}}/></label>}</div>{active.kind === 'group' && <div className="mt-8"><div className="mb-3 flex items-center justify-between"><h4 className="text-sm font-semibold">{active.members.length} members</h4>{active.members.find(p=>p.id===me.id)?.admin && <button onClick={()=>setAddingMember(!addingMember)} className="text-sm text-[#1d4b40]">Add</button>}</div>{addingMember && <div className="max-h-48 overflow-y-auto rounded-xl border p-2">{memberCandidates.map(p=><button key={p.id} onClick={()=>{void memberAction(p,'add');setAddingMember(false)}} className="block w-full p-2 text-left text-sm hover:bg-[#f2f4ee]">{p.name}</button>)}</div>}{active.members.map(p => <div key={p.id} className="flex items-center gap-2 border-b py-2"><ChatAvatar person={p}/><span className="flex-1 truncate text-sm">{p.name}{p.id===me.id?' (You)':''}</span>{p.admin && <span className="text-xs text-[#1d4b40]">Admin</span>}{active.creatorId===me.id && p.id!==me.id && <button className="text-xs underline" onClick={() => void memberAction(p,p.admin?'demote':'promote')}>{p.admin?'Demote':'Make admin'}</button>}{active.members.find(m=>m.id===me.id)?.admin && p.id!==active.creatorId && p.id!==me.id && <button className="text-xs text-red-600 underline" onClick={()=>void memberAction(p,'remove')}>Remove</button>}</div>)}{active.members.find(p=>p.id===me.id)?.admin && <button onClick={()=>void deleteGroup()} className="mt-6 text-sm font-medium text-red-600">Delete group</button>}{active.creatorId!==me.id && <button onClick={async()=>{const result=await supabase.rpc('chat_leave_group',{p_conversation_id:active.id});if(result.error)setError(result.error.message);else {setInfo(false);openConversation(null);await loadInbox()}}} className='mt-6 block text-sm font-medium text-red-600'>Leave group</button>}</div>}</aside>}
-    {error && <div role="alert" className="fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-3 rounded-xl border border-[#d6dad0] bg-[#fdfdfa] p-3 text-sm text-[#8b2635] shadow-lg"><span>{error}</span><button type="button" aria-label="Dismiss error" onClick={() => setError('')}><X size={16}/></button></div>}
     {cameraOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"><div className="w-full max-w-lg rounded-2xl bg-[#fdfdfa] p-4"><h2 className="mb-3 font-semibold">Camera</h2><video ref={cameraVideo} autoPlay playsInline muted className="w-full rounded-lg bg-black"/><div className="mt-3 flex justify-end gap-3"><button onClick={closeCamera}>Cancel</button><button onClick={() => void captureCamera()} className="rounded-lg bg-[#1d4b40] px-4 py-2 text-white">Take photo</button></div></div></div>}
     {pollOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-[#fdfdfa] p-5"><h2 className="mb-3 font-semibold">Create poll</h2><input className="mb-2 w-full rounded-lg border p-2" placeholder="Question" value={pollQuestion} onChange={e=>setPollQuestion(e.target.value)}/>{pollOptions.map((value,i)=><input key={i} className="mb-2 w-full rounded-lg border p-2" placeholder={'Option '+(i+1)} value={value} onChange={e=>setPollOptions(pollOptions.map((v,j)=>j===i?e.target.value:v))}/>)}<button onClick={()=>setPollOptions([...pollOptions,''])} className="mr-3 text-[#1d4b40]">Add option</button><button onClick={()=>setPollOpen(false)} className="mr-3">Cancel</button><button onClick={()=>void createPoll()} className="rounded-lg bg-[#1d4b40] px-3 py-2 text-white">Create</button></div></div>}
     {forwardId && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-[#fdfdfa] p-5"><button onClick={()=>setForwardId(null)} className="float-right">Close</button><h2 className="mb-3 font-semibold">Forward to</h2>{chats.filter(c=>c.id!==selected).map(c=><button key={c.id} className="block w-full border-b p-2 text-left" onClick={async()=>{const result=await supabase.rpc('chat_forward',{p_message_id:forwardId,p_to:c.id});if(result.error)setError(result.error.message);else setForwardId(null)}}>{chatName(c,me.id)}</button>)}</div></div>}

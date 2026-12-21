@@ -11,7 +11,6 @@ type Props = {
   message: Message
   mine: boolean
   group: boolean
-  canDeleteOthers: boolean
   replyText: string | undefined
   fileUrl: string | undefined
   receipt: { recipients: number; delivered: number; read_count: number } | undefined
@@ -35,7 +34,7 @@ export function DoubleCheck({ read }: { read: boolean }) {
   </svg>
 }
 
-export function GoChatMessageBubble({ message: m, mine, group, canDeleteOthers, replyText, fileUrl, receipt, menuOpen,
+export function GoChatMessageBubble({ message: m, mine, group, replyText, fileUrl, receipt, menuOpen,
   onMenuChange, onReply, onForward, onEdit, onDelete, onReact, onRetry, onVote }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const bubble = useRef<HTMLDivElement>(null)
@@ -197,7 +196,7 @@ export function GoChatMessageBubble({ message: m, mine, group, canDeleteOthers, 
         {mine && !m.deletedAt &&
           <button role="menuitem" className={menuItemClass} onClick={() => { onEdit(); onMenuChange(null) }}><Pencil size={14}/>Edit</button>
         }
-        {(mine || canDeleteOthers) && !m.deletedAt &&
+        {mine && !m.deletedAt &&
           <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); setDeleteOpen(true) }}><Trash2 size={14}/>Delete</button>
         }
     </div>, document.body)}

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, Check, Folder, LoaderCircle, Search, Smile, Trash2, X } from 'lucide-react'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { MdGroupAdd } from 'react-icons/md'
+import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
 import type { CreatableClient, Person } from '@/components/messages/MessagesView'
 import { Avatar, CompanyAvatar } from '@/components/ui/primitives'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
@@ -39,14 +40,7 @@ type Props = {
 
 const fieldClass = 'form-field search-input-with-icon crm-toolbar-search gochat-search-field h-9 w-full !text-[13px] !leading-[19.5px]'
 
-const nameEmojis = [
-  '😀 😃 😄 😁 😆 😅 😂 🤣 😊 🙂 😉 😍 🥰 😘 😋 😛 😜 🤪 🤗 🤔 😎 🥳 😐 🙄 😔 😴 😢 😭 😱 😡 😬 🥺 🥹',
-  '👋 ✋ 👌 ✌️ 🤞 👍 👎 👏 🙌 🤝 🙏 💪 🫶',
-  '❤️ 🩷 🧡 💛 💚 💙 💜 🖤 🤍 💔 💕 💖 💯',
-  '🎉 🎊 🎈 🎁 🎂 🥂 ☕ 🍕 🍔 🍰 🍫 🍓',
-  '⭐ 🌟 ✨ 🔥 🌈 ☀️ 🌙 🌸 🌹 🌻 🌱 🐶 🐱 🦋',
-  '🏆 ⚽ 🏏 🎯 🎮 🎵 🎤 🚗 ✈️ 🚀 🏠 💻 📱 💡 📝 ✅ ❌ ❓ ❗'
-].flatMap(row => row.split(' '))
+const nameEmojis = GOCHAT_PICKER_EMOJIS
 
 export function NewChatPanel(props: Props) {
   const router = useRouter()

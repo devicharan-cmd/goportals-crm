@@ -5,12 +5,15 @@ import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Clock, Copy, FileText, Forward, Info, Pencil, Reply, SmilePlus, Trash2 } from 'lucide-react'
 import { showErrorToast } from '@/lib/ui-toast'
 import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
-import type { Message } from './MessagesView'
+import { Avatar } from '@/components/ui/primitives'
+import type { Message, Person } from './MessagesView'
 
 type Props = {
   message: Message
   mine: boolean
   group: boolean
+  sender?: Person
+  showSender?: boolean
   replyText: string | undefined
   fileUrl: string | undefined
   receipt: { recipients: number; delivered: number; read_count: number } | undefined
@@ -34,7 +37,7 @@ export function DoubleCheck({ read }: { read: boolean }) {
   </svg>
 }
 
-export function GoChatMessageBubble({ message: m, mine, group, replyText, fileUrl, receipt, menuOpen,
+export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, fileUrl, receipt, menuOpen,
   onMenuChange, onReply, onForward, onEdit, onDelete, onReact, onRetry, onVote }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const bubble = useRef<HTMLDivElement>(null)
@@ -151,6 +154,9 @@ export function GoChatMessageBubble({ message: m, mine, group, replyText, fileUr
     hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata',
   }).replace(/[\u00a0\u202f]/g, ' ')
   return <div className={`flex w-full min-w-0 ${mine ? 'justify-end' : 'justify-start'}`}>
+    {group && !mine && <div className="mr-2.5 w-7 shrink-0 pt-0.5">
+      {showSender && <Avatar name={sender?.name || m.senderName} src={sender?.avatar} size="sm" />}
+    </div>}
     <div ref={bubble} onMouseEnter={positionToolbar} onFocus={positionToolbar} className={`group/message relative w-max max-w-[80%] rounded-[8px] pl-[9px] pr-[7px] pt-[6px] pb-[8px] shadow-sm ${mine ? 'mr-2 rounded-tr-none bg-[#d9fdd3]' : 'rounded-tl-none bg-[#fdfdfa]'}`}>
       <span aria-hidden="true" className={`pointer-events-none absolute top-0 h-2.5 w-2 [clip-path:path('M0_0H8C4_2_2.5_5.5_0_10Z')] ${mine ? '-right-2 bg-[#d9fdd3]' : '-left-2 -scale-x-100 bg-[#fdfdfa]'}`} />
       <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 ${toolbarAbove ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-1/2 -translate-y-1/2 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-focus-within/message:pointer-events-auto'}`}>
@@ -162,7 +168,7 @@ export function GoChatMessageBubble({ message: m, mine, group, replyText, fileUr
           <button ref={trigger} type="button" aria-label="Message actions" aria-expanded={menuOpen} onClick={toggleMenu} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><ChevronDown size={16}/></button>
         </div>
       </div>
-      {group && !mine && <div className="text-xs font-semibold text-[#1d4b40]">{m.senderName}</div>}
+      {group && !mine && showSender && <div className="text-xs font-semibold text-[#1d4b40]">{m.senderName || sender?.name || 'Unknown sender'}</div>}
       {m.replyTo && <div className="mb-1 border-l-2 border-[#1d4b40] bg-[#fdfdfa]/50 px-2 text-xs">{replyText || 'Reply to a message'}</div>}
       {m.attachmentPath && fileUrl && (m.kind === 'image'
         ? <a href={fileUrl} target="_blank" rel="noopener noreferrer"><img src={fileUrl} alt={m.attachmentName || 'Attached image'} className="max-h-72 max-w-full rounded-lg object-contain"/></a>

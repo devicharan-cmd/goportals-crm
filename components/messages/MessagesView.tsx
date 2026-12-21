@@ -13,6 +13,7 @@ import { Avatar } from '@/components/ui/primitives'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import { showErrorToast, showGroupCreatedToast } from '@/lib/ui-toast'
 import { chatOutbox } from '@/lib/gochat/outbox'
+import { notifyGoChatReadState } from '@/lib/gochat/read-state'
 import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
 import { dateKeyInTimeZone } from '@/lib/utils'
 import type { AppRole } from '@/types/database'
@@ -23,6 +24,15 @@ type Chat = { id: string; kind: 'direct' | 'group'; audience: 'staff' | 'client'
 export type Message = { id: string; senderId: string | null; senderName: string | null; kind: string; body: string; replyTo: string | null; createdAt: string; deletedAt: string | null; editedAt?: string | null; attachmentPath?: string | null; attachmentName?: string | null; forwardedFrom?: string | null; delivery?: 'sending' | 'failed'; reactions?: { emoji: string; profileId: string }[]; pollOptions?: { id: string; label: string; votes: number; mine: boolean }[] }
 type Filter = 'all' | 'unread' | 'team' | 'clients'
 type Receipt = { recipients: number; delivered: number; read_count: number }
+
+function mergeChatReceipts(current: Record<string, Receipt>, rows: (Receipt & { message_id: string })[]) {
+  const next = { ...current }
+  for (const row of rows) {
+    const previous = next[row.message_id]
+    if (!previous || row.read_count >= previous.read_count && row.delivered >= previous.delivered) next[row.message_id] = row
+  }
+  return next
+}
 
 function reconcileReadChat(chat: Chat, readAt: string | undefined): Chat {
   if (!readAt) return chat
@@ -50,6 +60,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [companyImageUrls, setCompanyImageUrls] = useState<Record<string, string>>({})
   const [directoryCompanies, setDirectoryCompanies] = useState<Record<string, string>>({})
   const [messages, setMessages] = useState<Message[]>([])
+  const messagesRef = useRef(messages)
+  messagesRef.current = messages
   const [selected, setSelected] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
@@ -107,7 +119,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const sendingIds = useRef(new Set<string>())
   const [receipts, setReceipts] = useState<Record<string, Receipt>>({})
   const readThrough = useRef<Record<string, string>>({})
-  const [previewDetails, setPreviewDetails] = useState<Record<string, { createdAt: string; receipt?: Receipt; attachmentName?: string }>>({})
+  const pendingReads = useRef<Record<string, string>>({})
+  const chatsRef = useRef(chats)
+  chatsRef.current = chats
+  const [previewDetails, setPreviewDetails] = useState<Record<string, { createdAt: string; messageId: string; receipt?: Receipt; attachmentName?: string }>>({})
   const [receiptVersion, setReceiptVersion] = useState(0)
   const previewRequests = JSON.stringify(chats.flatMap(chat => {
     const last = chat.lastMessage
@@ -122,7 +137,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (!previews.length) return
     let live = true
     async function refreshPreviews() {
-      const next: Record<string, { createdAt: string; receipt?: Receipt; attachmentName?: string }> = {}
+      const next: Record<string, { createdAt: string; messageId: string; receipt?: Receipt; attachmentName?: string }> = {}
       // Resolve the inbox's latest messages without loading entire conversations.
       for (let offset = 0; offset < previews.length; offset += 50) {
         const batch = previews.slice(offset, offset + 50)
@@ -136,7 +151,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           const row = rows.find(message => message.conversation_id === item.chatId
             && message.sender_id === item.senderId && Date.parse(message.created_at) === Date.parse(item.createdAt))
           if (!row) return
-          const detail: { createdAt: string; receipt?: Receipt; attachmentName?: string } = { createdAt: item.createdAt }
+          const detail: { createdAt: string; messageId: string; receipt?: Receipt; attachmentName?: string } = { createdAt: item.createdAt, messageId: row.id }
           if (!row.deleted_at && row.attachment_name) detail.attachmentName = row.attachment_name
           next[item.chatId] = detail
           if (!item.outgoing) return
@@ -147,7 +162,12 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           if (!summary.error && receipt) detail.receipt = receipt
         }))
       }
-      if (live) setPreviewDetails(next)
+      if (live) setPreviewDetails(current => Object.fromEntries(Object.entries(next).map(([id, detail]) => {
+        const previous = current[id]
+        return [id, previous?.messageId === detail.messageId && previous.receipt && detail.receipt &&
+          previous.receipt.read_count >= detail.receipt.read_count && previous.receipt.delivered >= detail.receipt.delivered
+          ? { ...detail, receipt: previous.receipt } : detail]
+      })))
     }
     void refreshPreviews().catch(() => {})
     return () => { live = false }
@@ -249,15 +269,38 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     }
   }, [supabase, signFiles])
 
+  const applyReadLocally = useCallback((id: string, at: string) => {
+    if (document.visibilityState !== 'visible') return
+    const previous = readThrough.current[id]
+    if (!previous || Date.parse(at) > Date.parse(previous)) readThrough.current[id] = at
+    const chat = chatsRef.current.find(item => item.id === id)
+    if (chat?.unread && (!chat.lastMessage || Date.parse(chat.lastMessage.createdAt) <= Date.parse(at))) {
+      if (!pendingReads.current[id]) notifyGoChatReadState({ conversationId: id, phase: 'pending' })
+      pendingReads.current[id] = at
+    } else if (pendingReads.current[id] && Date.parse(at) > Date.parse(pendingReads.current[id])) {
+      pendingReads.current[id] = at
+    }
+    setChats(current => current.map(chat => chat.id === id ? reconcileReadChat(chat, readThrough.current[id]) : chat))
+  }, [])
+
+  const finishRead = useCallback((id: string, at: string, failed: boolean) => {
+    if (failed && readThrough.current[id] && Date.parse(readThrough.current[id]) <= Date.parse(at)) delete readThrough.current[id]
+    if (!pendingReads.current[id] || Date.parse(pendingReads.current[id]) > Date.parse(at)) return
+    delete pendingReads.current[id]
+    notifyGoChatReadState({ conversationId: id, phase: 'settled' })
+  }, [])
+
   const markReadThrough = useCallback(async (id: string, message: Message) => {
     if (document.visibilityState !== 'visible') return
-    const result = await supabase.rpc('chat_mark_read_through', { p_conversation_id: id, p_message_id: message.id })
-    if (result.error) return
-    const previous = readThrough.current[id]
-    if (!previous || Date.parse(message.createdAt) > Date.parse(previous)) readThrough.current[id] = message.createdAt
-    setChats(current => current.map(chat => chat.id === id ? reconcileReadChat(chat, readThrough.current[id]) : chat))
+    applyReadLocally(id, message.createdAt)
+    try {
+      const result = await supabase.rpc('chat_mark_read_through', { p_conversation_id: id, p_message_id: message.id })
+      finishRead(id, message.createdAt, !!result.error)
+    } catch {
+      finishRead(id, message.createdAt, true)
+    }
     void loadInbox(id)
-  }, [supabase, loadInbox])
+  }, [supabase, loadInbox, applyReadLocally, finishRead])
 
   const load = useCallback(async () => {
     const [, people, clients] = await Promise.all([loadInbox(), supabase.rpc('chat_directory'), supabase.rpc('chat_creatable_clients')])
@@ -292,18 +335,38 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (incoming.length) {
       void supabase.rpc('chat_ack_messages', {
         p_conversation_id: id, p_message_ids: incoming, p_read: document.visibilityState === 'visible',
+      }).then(({ error }) => {
+        if (error && selectedRef.current === id && document.visibilityState === 'visible') {
+          setError("Couldn't update message read status. Please try again.")
+        }
+      }, () => {
+        if (selectedRef.current === id && document.visibilityState === 'visible') {
+          setError("Couldn't update message read status. Please try again.")
+        }
       })
     }
     if (outgoing.length) {
       const result = await supabase.rpc('chat_receipt_summary', { p_conversation_id: id, p_message_ids: outgoing })
       if (selectedRef.current !== id || result.error) return
       const rows = (result.data ?? []) as { message_id: string; recipients: number; delivered: number; read_count: number }[]
-      setReceipts(current => ({ ...current, ...Object.fromEntries(rows.map(row => [row.message_id, row])) }))
+      setReceipts(current => mergeChatReceipts(current, rows))
     }
   }, [me.id, supabase])
 
   const fetchLatest = useCallback(async (id: string) => {
     const result = await supabase.rpc('chat_messages_page', { p_conversation_id: id })
+    const pendingAt = pendingReads.current[id]
+    if (pendingAt) {
+      const fetched = (result.data ?? []) as Message[]
+      const readMessage = selectedRef.current === id ? fetched.at(-1)
+        : fetched.filter(message => Date.parse(message.createdAt) <= Date.parse(pendingAt)).at(-1)
+      if (result.error || !readMessage || document.visibilityState !== 'visible') {
+        finishRead(id, pendingAt, true)
+        void loadInbox(id)
+      } else {
+        void markReadThrough(id, readMessage)
+      }
+    }
     if (selectedRef.current !== id) return
     if (result.error) { setError(result.error.message); return }
     const items = (result.data ?? []) as Message[]
@@ -324,10 +387,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (!hasOlder.current || items.length < 100) setOlderAvailable(false)
     else setOlderAvailable(true)
     void signFiles(items.flatMap(message => message.attachmentPath ? [message.attachmentPath] : []))
-    if (document.visibilityState === 'visible' && items.length) {
+    if (!pendingAt && document.visibilityState === 'visible' && items.length) {
       void markReadThrough(id, items[items.length - 1])
     }
-  }, [supabase, signFiles, syncReceipts, markReadThrough])
+  }, [supabase, signFiles, syncReceipts, markReadThrough, finishRead, loadInbox])
 
   async function fetchOne(conversationId: string, messageId: string) {
     const version = ++detailSequence.current
@@ -358,6 +421,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (selectedRef.current) drafts.current[selectedRef.current] = { text: draft, reply, editId }
     const saved = id ? drafts.current[id] : undefined
     selectedRef.current = id
+    const chat = id ? chatsRef.current.find(item => item.id === id) : undefined
+    if (id && chat?.unread && chat.lastMessage) applyReadLocally(id, chat.lastMessage.createdAt)
     setDraft(saved?.text ?? '')
     setReply(saved?.reply ?? null)
     setEditId(saved?.editId ?? null)
@@ -396,7 +461,25 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   useChatEvents(supabase, me.id, event => {
     const id = event.conversation_id
     if (!id) return
-    if (event.event_kind === 'receipts') setReceiptVersion(version => version + 1)
+    if (event.event_kind === 'receipts') {
+      const ids = new Set(selectedRef.current === id
+        ? messagesRef.current.filter(message => message.senderId === me.id).map(message => message.id) : [])
+      if (event.message_id) ids.add(event.message_id)
+      if (ids.size) void supabase.rpc('chat_receipt_summary', {
+        p_conversation_id: id, p_message_ids: [...ids],
+      }).then(({ data, error }) => {
+        if (error) return
+        const rows = (data ?? []) as (Receipt & { message_id: string })[]
+        if (selectedRef.current === id) setReceipts(current => mergeChatReceipts(current, rows))
+        setPreviewDetails(current => {
+          const preview = current[id]
+          const receipt = rows.find(row => row.message_id === preview?.messageId)
+          return preview && receipt && (!preview.receipt || receipt.read_count >= preview.receipt.read_count && receipt.delivered >= preview.receipt.delivered)
+            ? { ...current, [id]: { ...preview, receipt } } : current
+        })
+      })
+      return
+    }
     if (event.event_kind === 'typing') {
       if (!event.actor_id) return
       const actor = chats.find(chat => chat.id === id)?.members.find(person => person.id === event.actor_id)
@@ -810,7 +893,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         {Object.values(typingActors).some(actor => actor.conversationId === chat.id)
           ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
           : <>{outgoing && (delivered ? <DoubleCheck read={read}/> : <Check size={16} className="shrink-0" aria-label="Sent"/>)}
-            {groupMessage && <span className="max-w-[55%] shrink-0 truncate">{outgoing ? 'You' : groupSender}:</span>}
+            {groupMessage && <span className="shrink-0 whitespace-nowrap">{outgoing ? 'You' : groupSender}:</span>}
             {directFile && (last?.kind === 'image' ? <ImageIcon size={16} className="shrink-0" aria-label="Image"/> : <FileText size={16} className="shrink-0" aria-label="Document"/>)}
             {groupFile && (last?.kind === 'image' ? <ImageIcon size={16} className="shrink-0" aria-label="Image"/> : <FileText size={16} className="shrink-0" aria-label="Document"/>)}
             <span className="truncate">{outgoing && !groupMessage ? 'You: ' : ''}{groupFile ? (last?.kind === 'image' ? 'Photo' : attachmentName || 'Document') : directFile ? attachmentName || (last?.kind === 'image' ? 'Photo' : 'Document') : chatPreview(chat, me.id)}</span></>}
@@ -824,8 +907,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       </ChatPanelTransition>
     </aside>
     <section className={`gochat-scroll gochat-conversation-surface min-w-0 flex-1 ${active && !newPanel ? 'flex' : 'hidden md:flex'} flex-col`}>
-      {active ? <><header className="flex h-[66px] shrink-0 items-center gap-3 border-b border-[#e5e8e0] bg-[#fdfdfa] px-4"><button className="md:hidden" onClick={() => openConversation(null)} aria-label="Back"><ChevronLeft/></button><button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setInfo(!info)}><ChatAvatar group={active.kind === 'group'} person={{name:chatName(active,me.id),avatar:active.kind==='group' ? signedUrls[active.imagePath ?? ''] ?? null : active.members.find(p=>p.id!==me.id)?.avatar ?? null, role: active.kind === 'direct' ? active.members.find(p=>p.id!==me.id)?.role : undefined}}/><span className="min-w-0"><strong className="block truncate font-semibold text-[#15201c]">{chatName(active,me.id)}</strong><small className="text-[#66726c]">{typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? groupMemberNames(active, me.id) : 'Contact info'}</small></span></button><button onClick={() => setInfo(!info)} aria-label="Chat info"><Info size={19}/></button><div className="relative"><button onClick={() => setMenu(!menu)} aria-label="Chat menu" className="p-2 pr-[calc(97px/12)]"><MoreVertical size={19}/></button>{menu && <div className="absolute right-0 top-10 z-20 w-44 rounded-xl border bg-[#fdfdfa] p-1 shadow-lg">{[[active.pinnedAt?'unpin':'pin',Pin],[active.mutedUntil?'unmute':'mute',BellOff],['clear',X]].map(([action,Icon]) => <button key={action as string} onClick={() => void preference(action as string)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-[#f2f4ee]"><Icon size={15}/>{action as string}</button>)}</div>}</div></header>
+      {active ? <><header className="flex h-[66px] shrink-0 items-center gap-3 border-b border-[#e5e8e0] bg-[#fdfdfa] px-4"><button className="md:hidden" onClick={() => openConversation(null)} aria-label="Back"><ChevronLeft/></button><button className="grid min-w-0 flex-1 grid-cols-[40px_minmax(0,1fr)] items-center gap-3 text-left" onClick={() => setInfo(!info)}><ChatAvatar group={active.kind === 'group'} person={{name:chatName(active,me.id),avatar:active.kind==='group' ? signedUrls[active.imagePath ?? ''] ?? null : active.members.find(p=>p.id!==me.id)?.avatar ?? null, role: active.kind === 'direct' ? active.members.find(p=>p.id!==me.id)?.role : undefined}}/><span className="flex min-w-0 flex-col"><strong className="block truncate font-semibold leading-[21px] text-[#15201c]">{chatName(active,me.id)}</strong><small className="block leading-[20px] text-[#66726c]">{typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? groupMemberNames(active, me.id) : 'Contact info'}</small></span></button><button onClick={() => setInfo(!info)} aria-label="Chat info"><Info size={19}/></button><div className="relative"><button onClick={() => setMenu(!menu)} aria-label="Chat menu" className="p-2 pr-[calc(97px/12)]"><MoreVertical size={19}/></button>{menu && <div className="absolute right-0 top-10 z-20 w-44 rounded-xl border bg-[#fdfdfa] p-1 shadow-lg">{[[active.pinnedAt?'unpin':'pin',Pin],[active.mutedUntil?'unmute':'mute',BellOff],['clear',X]].map(([action,Icon]) => <button key={action as string} onClick={() => void preference(action as string)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-[#f2f4ee]"><Icon size={15}/>{action as string}</button>)}</div>}</div></header>
         <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="flex min-h-0 flex-1 flex-col space-y-1 overflow-y-auto overflow-x-auto touch-auto py-3 pl-3 pr-[calc(32px_-_var(--gochat-scrollbar-width,0px))] sm:pl-6">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="mt-auto space-y-1">{displayMessages.map((m, index) => <Fragment key={m.id}>{(index === 0 || new Date(m.createdAt).toDateString() !== new Date(displayMessages[index - 1].createdAt).toDateString()) && <div className="sticky top-0 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(m.createdAt)}</span></div>}<div key={m.id} className={`group flex ${m.kind === 'system' ? 'my-1.5 justify-center' + (displayMessages[index + 1] && displayMessages[index + 1].kind !== 'system' && new Date(displayMessages[index + 1].createdAt).toDateString() === new Date(m.createdAt).toDateString() ? ' mb-[12px]!' : '') : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>{m.kind === 'system' ? <div className="max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60">{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
+  sender={active.members.find(member => member.id === m.senderId)}
+  showSender={index === 0 || displayMessages[index - 1].kind === 'system' || displayMessages[index - 1].senderId !== m.senderId || new Date(displayMessages[index - 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString()}
   replyText={messages.find(item => item.id === m.replyTo)?.body}
   fileUrl={m.attachmentPath ? signedUrls[m.attachmentPath] : undefined} receipt={receipts[m.id]}
   menuOpen={messageMenu === m.id} onMenuChange={setMessageMenu}

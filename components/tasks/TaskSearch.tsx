@@ -1,6 +1,5 @@
 'use client'
 
-import dynamic from 'next/dynamic'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { searchTaskBoard, searchTasks, type TaskBoardCursors, type TaskBoardStatusCounts } from '@/app/actions/search'
@@ -12,18 +11,11 @@ import { Alert, Card } from '@/components/ui/primitives'
 import { TASK_STATUS_OPTIONS } from '@/lib/constants'
 import { cn, errorMessage } from '@/lib/utils'
 import { TaskResultsSkeleton } from '@/components/tasks/TaskPageSkeleton'
+import { TaskBoard } from '@/components/tasks/TaskBoard'
 import { EmptyTaskColumnHint } from '@/components/tasks/EmptyTaskColumnHint'
 import { TaskTable } from '@/components/tasks/TaskTable'
 import type { AssigneeOption, TaskAssignerInfo, TaskPageCursor } from '@/lib/queries'
 import type { AppRole, TaskStatus, TaskSummary } from '@/types/database'
-
-// Keep the board code-split, but let Next render its initial board markup on
-// the server. The route-level loading boundary already covers the request;
-// disabling SSR here caused the same Kanban skeleton to appear again after
-// that boundary finished.
-const TaskBoard = dynamic(() => import('@/components/tasks/TaskBoard').then(module => module.TaskBoard), {
-  loading: () => <TaskBoardLoadingFallback />,
-})
 
 type TaskSearchContextValue = {
   tasks: TaskSummary[]
@@ -872,10 +864,6 @@ export function TaskSearchResults() {
       )}
     </div>
   )
-}
-
-function TaskBoardLoadingFallback() {
-  return <TaskResultsSkeleton board />
 }
 
 export function useTaskSearch() {

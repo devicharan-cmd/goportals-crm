@@ -1,4 +1,4 @@
-import { Check, TriangleAlert, X } from 'lucide-react'
+import { Check, CheckCircle2, TriangleAlert, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 type ToastTone = 'success' | 'error'
@@ -31,6 +31,16 @@ function showToast(message: string, tone: ToastTone) {
 
 export function showSuccessToast(message: string) {
   return showToast(message, 'success')
+}
+
+export function showGroupCreatedToast() {
+  return toast.custom(t => (
+    <div role="status" className={`flex w-[min(27rem,calc(100vw-1.5rem))] items-start gap-3 rounded-xl border border-[#CFE39A] bg-[#F7FBEF] px-3.5 py-3 text-[#4D6519] shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)] transition-all duration-200 ${t.visible ? 'translate-y-0 opacity-100' : 'translate-y-1 opacity-0'}`}>
+      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EAF4D1] text-[#5F7D1A]"><CheckCircle2 aria-hidden="true" className="h-4 w-4" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold leading-5">Group created</span><span className="block text-xs leading-4 opacity-80">Your group is ready.</span></span>
+      <button type="button" onClick={() => toast.dismiss(t.id)} aria-label="Dismiss group confirmation" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6A812F] hover:bg-[#EAF4D1] hover:text-[#405612]"><X aria-hidden="true" className="h-4 w-4" /></button>
+    </div>
+  ), { duration: 5000, position: 'bottom-right' })
 }
 
 export function showErrorToast(message: string) {

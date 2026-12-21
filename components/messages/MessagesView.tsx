@@ -1,22 +1,25 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BellOff, Camera, ChevronLeft, FileText, Image as ImageIcon, Info, MessageSquare, MoreVertical, Paperclip, Pin, Search, Send, Smile, SquarePen, Users, X } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { BellOff, Camera, Check, CheckCheck, ChevronLeft, FileText, Image as ImageIcon, Info, MessageSquare, MoreVertical, Paperclip, Pin, Search, Send, Smile, SquarePen, Users, X } from 'lucide-react'
+import { MdPeople } from 'react-icons/md'
 import { createClient } from '@/lib/supabase/client'
 import { NewChatPanel } from '@/components/messages/NewChatPanel'
 import { GoChatInboxSkeleton } from '@/components/messages/GoChatSkeleton'
 import { ChatPanelTransition } from '@/components/messages/ChatPanelTransition'
+import { GoChatMessageBubble } from '@/components/messages/GoChatMessageBubble'
 import { useChatEvents } from '@/components/messages/useChatEvents'
 import { Avatar } from '@/components/ui/primitives'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
-import { showErrorToast } from '@/lib/ui-toast'
+import { showErrorToast, showGroupCreatedToast } from '@/lib/ui-toast'
 import { chatOutbox } from '@/lib/gochat/outbox'
+import { dateKeyInTimeZone } from '@/lib/utils'
 import type { AppRole } from '@/types/database'
 
 export type Person = { id: string; name: string; role: string; avatar: string | null; clientId?: string | null; companyName?: string | null; companyImageUrl?: string | null; admin?: boolean }
 export type CreatableClient = { id: string; name: string; imagePath: string | null }
-type Chat = { id: string; kind: 'direct' | 'group'; audience: 'staff' | 'client'; clientId: string | null; title: string; imagePath: string | null; creatorId: string; updatedAt: string; lastReadAt: string | null; pinnedAt: string | null; mutedUntil: string | null; members: Person[]; unread: number; lastMessage: { body: string; kind: string; createdAt: string } | null }
-type Message = { id: string; senderId: string | null; senderName: string | null; kind: string; body: string; replyTo: string | null; createdAt: string; deletedAt: string | null; editedAt?: string | null; attachmentPath?: string | null; attachmentName?: string | null; forwardedFrom?: string | null; delivery?: 'sending' | 'failed'; reactions?: { emoji: string; profileId: string }[]; pollOptions?: { id: string; label: string; votes: number; mine: boolean }[] }
+type Chat = { id: string; kind: 'direct' | 'group'; audience: 'staff' | 'client'; clientId: string | null; title: string; imagePath: string | null; creatorId: string; updatedAt: string; lastReadAt: string | null; pinnedAt: string | null; mutedUntil: string | null; members: Person[]; unread: number; lastMessage: { body: string; kind: string; senderId?: string | null; createdAt: string } | null }
+export type Message = { id: string; senderId: string | null; senderName: string | null; kind: string; body: string; replyTo: string | null; createdAt: string; deletedAt: string | null; editedAt?: string | null; attachmentPath?: string | null; attachmentName?: string | null; forwardedFrom?: string | null; delivery?: 'sending' | 'failed'; reactions?: { emoji: string; profileId: string }[]; pollOptions?: { id: string; label: string; votes: number; mine: boolean }[] }
 type Filter = 'all' | 'unread' | 'team' | 'clients'
 
 const filters: { key: Filter; label: string }[] = [
@@ -121,6 +124,18 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     })
     return () => { live = false }
   }, [addingMember, selected, supabase])
+
+  useLayoutEffect(() => {
+    const element = messageScroll.current
+    if (!element) return
+    const updateScrollbarWidth = () => {
+      element.style.setProperty('--gochat-scrollbar-width', `${element.offsetWidth - element.clientWidth}px`)
+    }
+    updateScrollbarWidth()
+    const observer = new ResizeObserver(updateScrollbarWidth)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [selected])
 
   useLayoutEffect(() => {
     const element = messageScroll.current
@@ -431,6 +446,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       }
     }
     await loadInbox(); openConversation(groupId); setNewPanel(null); setGroupTitle(''); setGroupMembers([]); setGroupPhoto(null)
+    showGroupCreatedToast()
     if (imageError) setError(`Group created, but its image was not saved: ${imageError}`)
     setBusy(false)
   }
@@ -642,7 +658,17 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     else await refreshMessages()
   }
 
-  return <div className="relative flex h-[calc(100dvh-64px)] min-h-0 w-full overflow-hidden bg-[#fdfdfa]">
+  // The initial member additions share the creation transaction's timestamp.
+  // Later membership changes remain visible as separate notices.
+  const creationNotice = active?.kind === 'group'
+    ? messages.find(message => message.kind === 'system' && message.body === 'created the group' && message.senderId === active.creatorId)
+    : undefined
+  const displayMessages = creationNotice
+    ? messages.filter(message => !(message.kind === 'system' && message.senderId === creationNotice.senderId
+      && message.createdAt === creationNotice.createdAt && message.body.startsWith('added ')))
+    : messages
+
+  return <div className="relative flex h-[calc(100dvh-64px)] min-h-0 w-full touch-auto overflow-hidden bg-[#fdfdfa]">
     <aside className={`gochat-scroll w-full shrink-0 border-r border-[#e5e8e0] md:w-[440px] ${active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
       <ChatPanelTransition panel={newPanel === 'group' && groupStep === 'details' ? 'details' : newPanel ?? 'inbox'}>
       {newPanel ? <NewChatPanel
@@ -678,13 +704,46 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         </div>
         <div className="mt-2 flex gap-1.5 overflow-x-auto">{filters.map(f => <button key={f.key} onClick={() => setFilter(f.key)} className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs ${filter === f.key ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-[#d6dad0] text-[#47534d]'}`}>{f.label}</button>)}</div>
       </div>
-      <div className="flex-1 overflow-y-auto motion-safe:animate-[spring-directory-enter_450ms_cubic-bezier(0.16,1,0.3,1)_both]">{visible.length ? visible.map(chat => <button key={chat.id} onClick={() => { openConversation(chat.id); setInfo(false) }} className={`flex w-full items-center gap-3 border-b border-[#e5e8e0] px-4 py-3 text-left hover:bg-[#f2f4ee] ${selected === chat.id ? 'bg-[#e3ece8]' : ''}`}><ChatAvatar person={{ name: chatName(chat,me.id), avatar: chat.kind==='group' ? signedUrls[chat.imagePath ?? ''] ?? null : chat.members.find(p=>p.id!==me.id)?.avatar ?? null, role: chat.kind === 'direct' ? chat.members.find(p=>p.id!==me.id)?.role : undefined }}/><span className="min-w-0 flex-1"><span className="block truncate font-medium text-[#15201c]">{chatName(chat,me.id)}</span><span className="block truncate text-sm text-[#66726c]">{Object.values(typingActors).some(actor => actor.conversationId === chat.id) ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span> : chat.lastMessage?.body || 'Start a conversation'}</span></span>{chat.unread > 0 && <span className="rounded-full bg-[#1d4b40] px-2 py-0.5 text-xs font-bold text-[#c9ec5e]">{chat.unread}</span>}</button>) : <p className="p-8 text-center text-sm text-[#66726c]">No conversations here. Start a chat with the button above.</p>}</div>
+      <div className="flex-1 space-y-1 overflow-y-auto px-2 py-1 motion-safe:animate-[spring-directory-enter_450ms_cubic-bezier(0.16,1,0.3,1)_both]">{visible.length ? visible.map(chat => {
+  const last = chat.lastMessage
+  const outgoing = !!last && last.kind !== 'system' && last.senderId === me.id
+  const currentMessage = selected === chat.id && last ? messages.find(message => message.createdAt === last.createdAt && message.senderId === last.senderId) : undefined
+  const receipt = currentMessage ? receipts[currentMessage.id] : undefined
+  const read = !!receipt && receipt.recipients > 0 && receipt.read_count === receipt.recipients
+  const delivered = !!receipt && receipt.delivered > 0
+  return <button key={chat.id} onClick={() => { openConversation(chat.id); setInfo(false) }}
+    className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-[#f2f4ee] ${selected === chat.id ? 'bg-[#f8f9f6] hover:bg-[#f8f9f6]' : ''}`}>
+    <ChatAvatar list group={chat.kind === 'group'} person={{ name: chatName(chat, me.id),
+      avatar: chat.kind === 'group' ? signedUrls[chat.imagePath ?? ''] ?? null : chat.members.find(p => p.id !== me.id)?.avatar ?? null,
+      role: chat.kind === 'direct' ? chat.members.find(p => p.id !== me.id)?.role : undefined }}/>
+    <span className="min-w-0 flex-1">
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="truncate font-medium text-[#15201c]">{chatName(chat, me.id)}</span>
+        {last && <time dateTime={last.createdAt} className="shrink-0 text-[11px] text-[#66726c]">{chatListTime(last.createdAt)}</time>}
+      </span>
+      <span className="flex min-w-0 items-center gap-1 text-sm text-[#66726c]">
+        {Object.values(typingActors).some(actor => actor.conversationId === chat.id)
+          ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
+          : <>{outgoing && (delivered ? <CheckCheck size={15} className={`shrink-0 ${read ? 'text-[#045e80]' : ''}`} aria-label={read ? 'Read' : 'Delivered'}/> : <Check size={15} className="shrink-0" aria-label="Sent"/>)}<span className="truncate">{outgoing ? 'You: ' : ''}{chatPreview(chat, me.id)}</span></>}
+      </span>
+    </span>
+    {chat.unread > 0 && <span className="rounded-full bg-[#1d4b40] px-2 py-0.5 text-xs font-bold text-[#c9ec5e]">{chat.unread}</span>}
+  </button>
+}) : <p className="p-8 text-center text-sm text-[#66726c]">No conversations here. Start a chat with the button above.</p>}</div>
       </>}
       </ChatPanelTransition>
     </aside>
     <section className={`gochat-scroll gochat-conversation-surface min-w-0 flex-1 ${active && !newPanel ? 'flex' : 'hidden md:flex'} flex-col`}>
-      {active ? <><header className="flex h-[66px] shrink-0 items-center gap-3 border-b border-[#e5e8e0] bg-[#fdfdfa] px-4"><button className="md:hidden" onClick={() => openConversation(null)} aria-label="Back"><ChevronLeft/></button><button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setInfo(!info)}><ChatAvatar person={{name:chatName(active,me.id),avatar:active.kind==='group' ? signedUrls[active.imagePath ?? ''] ?? null : active.members.find(p=>p.id!==me.id)?.avatar ?? null, role: active.kind === 'direct' ? active.members.find(p=>p.id!==me.id)?.role : undefined}}/><span className="min-w-0"><strong className="block truncate text-[#15201c]">{chatName(active,me.id)}</strong><small className="text-[#66726c]">{typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? String(active.members.length) + ' members' : 'Contact info'}</small></span></button><button onClick={() => setInfo(!info)} aria-label="Chat info"><Info size={19}/></button><div className="relative"><button onClick={() => setMenu(!menu)} aria-label="Chat menu" className="p-2"><MoreVertical size={19}/></button>{menu && <div className="absolute right-0 top-10 z-20 w-44 rounded-xl border bg-[#fdfdfa] p-1 shadow-lg">{[[active.pinnedAt?'unpin':'pin',Pin],[active.mutedUntil?'unmute':'mute',BellOff],['clear',X]].map(([action,Icon]) => <button key={action as string} onClick={() => void preference(action as string)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-[#f2f4ee]"><Icon size={15}/>{action as string}</button>)}</div>}</div></header>
-        <div ref={messageScroll} onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="flex-1 space-y-2 overflow-y-auto p-4">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{messages.length ? messages.map(m => <div key={m.id} className={`group flex ${m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>{m.kind === 'system' ? <div className="mx-auto rounded-full border bg-[#fdfdfa] px-3 py-1 text-xs text-[#66726c]">{m.senderName || 'Someone'} {m.body}</div> : <div className={`max-w-[80%] rounded-2xl px-3 py-2 shadow-sm ${m.senderId === me.id ? 'bg-[#f1f9d6]' : 'bg-[#fdfdfa]'}`}>{active.kind === 'group' && m.senderId !== me.id && <div className="text-xs font-semibold text-[#1d4b40]">{m.senderName}</div>}{m.replyTo && <div className="mb-1 border-l-2 border-[#1d4b40] bg-[#fdfdfa]/50 px-2 text-xs">{messages.find(item=>item.id===m.replyTo)?.body || 'Reply to a message'}</div>}<p className="whitespace-pre-wrap break-words text-sm text-[#15201c]">{m.body}</p>{m.delivery === "sending" && <small>Sending…</small>}{m.delivery === "failed" && <button type="button" className="text-xs text-red-700 underline" onClick={() => retryMessage(m)}>Retry</button>}{m.editedAt && <small>edited</small>}{m.forwardedFrom && <small className="ml-2">Forwarded</small>}{m.attachmentPath && signedUrls[m.attachmentPath] && (m.kind==='image' ? <a href={signedUrls[m.attachmentPath]} target="_blank" rel="noopener noreferrer"><img src={signedUrls[m.attachmentPath]} alt={m.attachmentName || "Attached image"} className="max-h-72 max-w-full rounded-lg object-contain" /></a> : <a href={signedUrls[m.attachmentPath]} download={m.attachmentName || true} className="flex items-center gap-2 text-sm text-[#1d4b40]"><FileText size={18}/>{m.attachmentName || "Document"}</a>)}{m.kind==='poll' && m.pollOptions?.map(o=><button key={o.id} onClick={()=>void vote(o.id)} className="mt-1 flex w-full justify-between rounded-lg border bg-[#fdfdfa] px-3 py-2 text-left text-sm"><span>{o.mine ? "Yes " : "No "}{o.label}</span><span>{o.votes}</span></button>)}{m.reactions?.length ? <div className="text-xs">{m.reactions.map(r=>r.emoji).join(" ")}</div> : null}<div className="mt-1 flex items-center justify-end gap-2 text-[11px] text-[#66726c]"><button className="opacity-0 group-hover:opacity-100" onClick={() => setReply(m)}>Reply</button><button aria-label="Message actions" onClick={()=>setMessageMenu(messageMenu===m.id?null:m.id)}><MoreVertical size={14}/></button>{messageMenu===m.id && <div className="absolute z-20 mt-24 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg"><button className="block p-1" onClick={()=>{setReply(m);setMessageMenu(null)}}>Reply</button><button className="block p-1" onClick={()=>{setForwardId(m.id);setMessageMenu(null)}}>Forward</button>{["👍","❤️","😂","😮","🙏"].map(e=><button key={e} onClick={()=>void messageAction(m.id,"react",e)} className="p-1">{e}</button>)}{m.senderId===me.id && !m.deletedAt && <><button className="block p-1" onClick={()=>{setEditId(m.id);setDraft(m.body);setMessageMenu(null)}}>Edit</button><button className="block p-1 text-red-600" onClick={()=>void messageAction(m.id,"delete")}>Delete for everyone</button></>}</div>}{m.senderId === me.id && !m.delivery && receipts[m.id] && <span title={`Delivered to ${receipts[m.id].delivered} of ${receipts[m.id].recipients}, read by ${receipts[m.id].read_count}`} className={receipts[m.id].read_count > 0 ? 'text-[#1d4b40]' : ''}>{receipts[m.id].read_count > 0 && receipts[m.id].read_count === receipts[m.id].recipients ? 'Read' : receipts[m.id].delivered > 0 ? 'Delivered' : 'Sent'}</span>}{new Date(m.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</div></div>}</div>) : <div className="pt-20 text-center text-sm text-[#66726c]">No messages yet. Say hello to start this conversation.</div>}</div>
+      {active ? <><header className="flex h-[66px] shrink-0 items-center gap-3 border-b border-[#e5e8e0] bg-[#fdfdfa] px-4"><button className="md:hidden" onClick={() => openConversation(null)} aria-label="Back"><ChevronLeft/></button><button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setInfo(!info)}><ChatAvatar group={active.kind === 'group'} person={{name:chatName(active,me.id),avatar:active.kind==='group' ? signedUrls[active.imagePath ?? ''] ?? null : active.members.find(p=>p.id!==me.id)?.avatar ?? null, role: active.kind === 'direct' ? active.members.find(p=>p.id!==me.id)?.role : undefined}}/><span className="min-w-0"><strong className="block truncate font-semibold text-[#15201c]">{chatName(active,me.id)}</strong><small className="text-[#66726c]">{typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? groupMemberNames(active, me.id) : 'Contact info'}</small></span></button><button onClick={() => setInfo(!info)} aria-label="Chat info"><Info size={19}/></button><div className="relative"><button onClick={() => setMenu(!menu)} aria-label="Chat menu" className="p-2 pr-[calc(97px/12)]"><MoreVertical size={19}/></button>{menu && <div className="absolute right-0 top-10 z-20 w-44 rounded-xl border bg-[#fdfdfa] p-1 shadow-lg">{[[active.pinnedAt?'unpin':'pin',Pin],[active.mutedUntil?'unmute':'mute',BellOff],['clear',X]].map(([action,Icon]) => <button key={action as string} onClick={() => void preference(action as string)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-[#f2f4ee]"><Icon size={15}/>{action as string}</button>)}</div>}</div></header>
+        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="flex min-h-0 flex-1 flex-col space-y-1 overflow-y-auto overflow-x-auto touch-auto py-3 pl-3 pr-[calc(32px_-_var(--gochat-scrollbar-width,0px))] sm:pl-6">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="mt-auto space-y-1">{displayMessages.map((m, index) => <Fragment key={m.id}>{(index === 0 || new Date(m.createdAt).toDateString() !== new Date(displayMessages[index - 1].createdAt).toDateString()) && <div className="sticky top-0 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(m.createdAt)}</span></div>}<div key={m.id} className={`group flex ${m.kind === 'system' ? 'my-1.5 justify-center' + (displayMessages[index + 1] && displayMessages[index + 1].kind !== 'system' && new Date(displayMessages[index + 1].createdAt).toDateString() === new Date(m.createdAt).toDateString() ? ' mb-[12px]!' : '') : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>{m.kind === 'system' ? <div className="max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60">{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
+  replyText={messages.find(item => item.id === m.replyTo)?.body}
+  fileUrl={m.attachmentPath ? signedUrls[m.attachmentPath] : undefined} receipt={receipts[m.id]}
+  menuOpen={messageMenu === m.id} onMenuChange={setMessageMenu}
+  onReply={() => setReply(m)} onForward={() => setForwardId(m.id)}
+  onEdit={() => { setEditId(m.id); setDraft(m.body) }}
+  onDelete={() => void messageAction(m.id, 'delete')}
+  onReact={emoji => void messageAction(m.id, 'react', emoji)}
+  onRetry={() => void retryMessage(m)} onVote={id => void vote(id)}/>}</div></Fragment>)}</div> : <div className="pt-20 text-center text-sm text-[#66726c]">No messages yet. Say hello to start this conversation.</div>}</div>
         {reply && <div className="flex items-center justify-between border-t bg-[#fdfdfa] px-4 py-2 text-xs">Replying to {reply.senderName}<button onClick={() => setReply(null)}><X size={15}/></button></div>}
         <div className="relative flex items-center gap-2 border-t border-[#e5e8e0] bg-[#fdfdfa] p-3">
           <button onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emoji"><Smile size={20}/></button>
@@ -697,20 +756,63 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
               {active.kind === 'group' && <button className="p-2" onClick={() => {setPollOpen(true);setAttachOpen(false)}}>Create poll</button>}
             </div>}
           </div>
-          <input value={draft} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}} onKeyDown={e => {if(e.key==='Enter' && !e.nativeEvent.isComposing) void send()}} placeholder="Type a message" aria-label="Message" className="h-10 min-w-0 flex-1 rounded-full border border-[#d6dad0] bg-[#f2f4ee] px-4 outline-none focus:border-[#1d4b40]"/>
+          <input value={draft} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}} onKeyDown={e => {if(e.key==='Enter' && !e.nativeEvent.isComposing) void send()}} placeholder="Type a message" aria-label="Message" className="h-10 min-w-0 flex-1 rounded-full border border-[#d6dad0] bg-[#f2f4ee] px-4 outline-none"/>
           {mentionOpen && <div className="absolute bottom-14 left-16 z-20 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg">{active.members.filter(p => p.id !== me.id).map(p => <button key={p.id} className="block p-1" onClick={() => {setDraft(draft.replace(/@[^\s]*$/, '@' + p.name + ' '));setMentionOpen(false)}}>{p.name}</button>)}</div>}
           <button disabled={busy || !draft.trim()} onClick={() => void send()} aria-label="Send" className="rounded-full bg-[#1d4b40] p-2.5 text-white disabled:opacity-40"><Send size={18}/></button>
         </div>
        </> : <div className="m-auto text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#e9ece7] text-[#66726c]"><MessageSquare aria-hidden="true" size={32} strokeWidth={1.8}/></div><h2 className="font-semibold">Select a conversation</h2><p className="mt-1 text-sm text-[#66726c]">Choose a chat or start a new one.</p></div>}
     </section>
-    {info && active && <aside className="absolute inset-y-0 right-0 z-10 w-full overflow-y-auto border-l border-[#e5e8e0] bg-[#fdfdfa] p-4 shadow-lg md:relative md:w-[300px] md:shadow-none"><div className="mb-6 flex items-center gap-3"><button onClick={() => setInfo(false)} aria-label="Close info"><X size={19}/></button><h2 className="font-semibold">{active.kind === 'group' ? 'Group info' : 'Contact info'}</h2></div><div className="text-center"><ChatAvatar person={{name:chatName(active,me.id),avatar:active.kind==='group'?signedUrls[active.imagePath ?? '']??null:active.members.find(p=>p.id!==me.id)?.avatar??null,role:active.kind==='direct'?active.members.find(p=>p.id!==me.id)?.role:undefined}} large/><h3 className="mt-3 text-lg font-semibold">{chatName(active,me.id)}</h3>{active.kind==='group' && active.members.find(p=>p.id===me.id)?.admin && <button className="text-sm text-[#1d4b40]" onClick={async()=>{const title=window.prompt('Group name',active.title);if(!title?.trim())return;const result=await supabase.rpc('chat_rename_group',{p_conversation_id:active.id,p_title:title});if(result.error)setError(result.error.message);else await loadInbox()}}>Edit group name</button>}{active.kind==='group' && active.members.find(p=>p.id===me.id)?.admin && <label className='ml-3 cursor-pointer text-sm text-[#1d4b40]'>Change group image<input hidden type='file' accept='image/jpeg,image/png,image/webp,image/gif' onChange={e=>{if(e.target.files?.[0]) void uploadGroupImage(e.target.files[0]);e.target.value=''}}/></label>}</div>{active.kind === 'group' && <div className="mt-8"><div className="mb-3 flex items-center justify-between"><h4 className="text-sm font-semibold">{active.members.length} members</h4>{active.members.find(p=>p.id===me.id)?.admin && <button onClick={()=>setAddingMember(!addingMember)} className="text-sm text-[#1d4b40]">Add</button>}</div>{addingMember && <div className="max-h-48 overflow-y-auto rounded-xl border p-2">{memberCandidates.map(p=><button key={p.id} onClick={()=>{void memberAction(p,'add');setAddingMember(false)}} className="block w-full p-2 text-left text-sm hover:bg-[#f2f4ee]">{p.name}</button>)}</div>}{active.members.map(p => <div key={p.id} className="flex items-center gap-2 border-b py-2"><ChatAvatar person={p}/><span className="flex-1 truncate text-sm">{p.name}{p.id===me.id?' (You)':''}</span>{p.admin && <span className="text-xs text-[#1d4b40]">Admin</span>}{active.creatorId===me.id && p.id!==me.id && <button className="text-xs underline" onClick={() => void memberAction(p,p.admin?'demote':'promote')}>{p.admin?'Demote':'Make admin'}</button>}{active.members.find(m=>m.id===me.id)?.admin && p.id!==active.creatorId && p.id!==me.id && <button className="text-xs text-red-600 underline" onClick={()=>void memberAction(p,'remove')}>Remove</button>}</div>)}{active.members.find(p=>p.id===me.id)?.admin && <button onClick={()=>void deleteGroup()} className="mt-6 text-sm font-medium text-red-600">Delete group</button>}{active.creatorId!==me.id && <button onClick={async()=>{const result=await supabase.rpc('chat_leave_group',{p_conversation_id:active.id});if(result.error)setError(result.error.message);else {setInfo(false);openConversation(null);await loadInbox()}}} className='mt-6 block text-sm font-medium text-red-600'>Leave group</button>}</div>}</aside>}
+    {info && active && <aside className="absolute inset-y-0 right-0 z-10 w-full overflow-y-auto border-l border-[#e5e8e0] bg-[#fdfdfa] p-4 shadow-lg md:relative md:w-[300px] md:shadow-none"><div className="mb-6 flex items-center gap-3"><button onClick={() => setInfo(false)} aria-label="Close info"><X size={19}/></button><h2 className="font-semibold">{active.kind === 'group' ? 'Group info' : 'Contact info'}</h2></div><div className="text-center"><ChatAvatar group={active.kind === 'group'} person={{name:chatName(active,me.id),avatar:active.kind==='group'?signedUrls[active.imagePath ?? '']??null:active.members.find(p=>p.id!==me.id)?.avatar??null,role:active.kind==='direct'?active.members.find(p=>p.id!==me.id)?.role:undefined}} large/><h3 className="mt-3 text-lg font-semibold">{chatName(active,me.id)}</h3>{active.kind==='group' && active.members.find(p=>p.id===me.id)?.admin && <button className="text-sm text-[#1d4b40]" onClick={async()=>{const title=window.prompt('Group name',active.title);if(!title?.trim())return;const result=await supabase.rpc('chat_rename_group',{p_conversation_id:active.id,p_title:title});if(result.error)setError(result.error.message);else await loadInbox()}}>Edit group name</button>}{active.kind==='group' && active.members.find(p=>p.id===me.id)?.admin && <label className='ml-3 cursor-pointer text-sm text-[#1d4b40]'>Change group image<input hidden type='file' accept='image/jpeg,image/png,image/webp,image/gif' onChange={e=>{if(e.target.files?.[0]) void uploadGroupImage(e.target.files[0]);e.target.value=''}}/></label>}</div>{active.kind === 'group' && <div className="mt-8"><div className="mb-3 flex items-center justify-between"><h4 className="text-sm font-semibold">{active.members.length} members</h4>{active.members.find(p=>p.id===me.id)?.admin && <button onClick={()=>setAddingMember(!addingMember)} className="text-sm text-[#1d4b40]">Add</button>}</div>{addingMember && <div className="max-h-48 overflow-y-auto rounded-xl border p-2">{memberCandidates.map(p=><button key={p.id} onClick={()=>{void memberAction(p,'add');setAddingMember(false)}} className="block w-full p-2 text-left text-sm hover:bg-[#f2f4ee]">{p.name}</button>)}</div>}{active.members.map(p => <div key={p.id} className="flex items-center gap-2 border-b py-2"><ChatAvatar person={p}/><span className="flex-1 truncate text-sm">{p.name}{p.id===me.id?' (You)':''}</span>{p.admin && <span className="text-xs text-[#1d4b40]">Admin</span>}{active.creatorId===me.id && p.id!==me.id && <button className="text-xs underline" onClick={() => void memberAction(p,p.admin?'demote':'promote')}>{p.admin?'Demote':'Make admin'}</button>}{active.members.find(m=>m.id===me.id)?.admin && p.id!==active.creatorId && p.id!==me.id && <button className="text-xs text-red-600 underline" onClick={()=>void memberAction(p,'remove')}>Remove</button>}</div>)}{active.members.find(p=>p.id===me.id)?.admin && <button onClick={()=>void deleteGroup()} className="mt-6 text-sm font-medium text-red-600">Delete group</button>}{active.creatorId!==me.id && <button onClick={async()=>{const result=await supabase.rpc('chat_leave_group',{p_conversation_id:active.id});if(result.error)setError(result.error.message);else {setInfo(false);openConversation(null);await loadInbox()}}} className='mt-6 block text-sm font-medium text-red-600'>Leave group</button>}</div>}</aside>}
     {cameraOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"><div className="w-full max-w-lg rounded-2xl bg-[#fdfdfa] p-4"><h2 className="mb-3 font-semibold">Camera</h2><video ref={cameraVideo} autoPlay playsInline muted className="w-full rounded-lg bg-black"/><div className="mt-3 flex justify-end gap-3"><button onClick={closeCamera}>Cancel</button><button onClick={() => void captureCamera()} className="rounded-lg bg-[#1d4b40] px-4 py-2 text-white">Take photo</button></div></div></div>}
     {pollOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-[#fdfdfa] p-5"><h2 className="mb-3 font-semibold">Create poll</h2><input className="mb-2 w-full rounded-lg border p-2" placeholder="Question" value={pollQuestion} onChange={e=>setPollQuestion(e.target.value)}/>{pollOptions.map((value,i)=><input key={i} className="mb-2 w-full rounded-lg border p-2" placeholder={'Option '+(i+1)} value={value} onChange={e=>setPollOptions(pollOptions.map((v,j)=>j===i?e.target.value:v))}/>)}<button onClick={()=>setPollOptions([...pollOptions,''])} className="mr-3 text-[#1d4b40]">Add option</button><button onClick={()=>setPollOpen(false)} className="mr-3">Cancel</button><button onClick={()=>void createPoll()} className="rounded-lg bg-[#1d4b40] px-3 py-2 text-white">Create</button></div></div>}
     {forwardId && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-[#fdfdfa] p-5"><button onClick={()=>setForwardId(null)} className="float-right">Close</button><h2 className="mb-3 font-semibold">Forward to</h2>{chats.filter(c=>c.id!==selected).map(c=><button key={c.id} className="block w-full border-b p-2 text-left" onClick={async()=>{const result=await supabase.rpc('chat_forward',{p_message_id:forwardId,p_to:c.id});if(result.error)setError(result.error.message);else setForwardId(null)}}>{chatName(c,me.id)}</button>)}</div></div>}
   </div>
 }
 
+function groupMemberNames(chat: Chat, viewerId: string) {
+  return [...chat.members].sort((a, b) => Number(b.id === viewerId) - Number(a.id === viewerId))
+    .map(member => member.id === viewerId ? 'You' : member.name).join(', ')
+}
+
+function groupNoticeText(body: string, senderId: string | null | undefined, senderName: string | null | undefined, chat: Chat, viewerId: string) {
+  const actor = senderId === viewerId ? 'You' : senderName || chat.members.find(member => member.id === senderId)?.name || 'Someone'
+  return body === 'created the group' ? `${actor} created the group "${chat.title}"` : `${actor} ${body}`
+}
+
+function chatPreview(chat: Chat, viewerId: string) {
+  const last = chat.lastMessage
+  if (!last) return 'Start a conversation'
+  if (chat.kind === 'group' && last.kind === 'system') {
+    if (last.senderId === chat.creatorId && last.createdAt === chat.updatedAt && last.body.startsWith('added ')) {
+      return groupNoticeText('created the group', chat.creatorId, null, chat, viewerId)
+    }
+    return groupNoticeText(last.body, last.senderId ?? (last.body === 'created the group' ? chat.creatorId : null), null, chat, viewerId)
+  }
+  return last.body
+}
+
+function chatListTime(date: string) {
+  const value = new Date(date)
+  return dateKeyInTimeZone(value) === dateKeyInTimeZone(new Date())
+    ? value.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).replace(/[\u00a0\u202f]/g, ' ')
+    : value.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' })
+}
+
+function chatDayLabel(date: string) {
+  const day = new Date(date)
+  const today = new Date()
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  if (day.toDateString() === today.toDateString()) return 'Today'
+  if (day.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return day.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 function chatName(chat: Chat, me: string) { return chat.kind==='group' ? chat.title : chat.members.find(p=>p.id!==me)?.name || 'Conversation' }
-function ChatAvatar({person,large=false}:{person:{name:string;avatar:string|null;role?:string};large?:boolean}) {
-  return <Avatar name={person.name} src={person.avatar} role={person.role as AppRole | undefined} size={large ? 'lg' : 'md'} className={large ? 'h-20 w-20 text-2xl' : 'h-10 w-10'} />
+function ChatAvatar({person,large=false,group=false,list=false}:{person:{name:string;avatar:string|null;role?:string};large?:boolean;group?:boolean;list?:boolean}) {
+  if (group && !person.avatar) {
+    return <span role="img" aria-label={`${person.name} group`} className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[#e3ece8] text-[var(--crm-review)] ${large ? 'h-20 w-20' : list ? 'h-12 w-12' : 'h-10 w-10'}`}>
+      <MdPeople aria-hidden="true" className={large ? 'h-10 w-10' : 'h-5 w-5'} />
+    </span>
+  }
+  return <Avatar name={person.name} src={person.avatar} role={person.role as AppRole | undefined} size={large ? 'lg' : 'md'} className={large ? 'h-20 w-20 text-2xl' : list ? 'h-12 w-12' : 'h-10 w-10'} />
 }

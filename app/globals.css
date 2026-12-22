@@ -1584,6 +1584,130 @@ button[aria-haspopup="listbox"]:focus {
   outline-offset: -2px;
 }
 
+.gochat-poll-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 40%);
+}
+.gochat-poll-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(364px, 100%);
+  height: min(700px, 90vh);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--crm-surface, #fdfdfa);
+  color: #182b25;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+}
+.gochat-poll-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.gochat-poll-header h2, .gochat-poll-content h3 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.gochat-poll-header button, .gochat-poll-field button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #34443e;
+  cursor: pointer;
+}
+.gochat-poll-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+}
+.gochat-poll-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  border-bottom: 1px solid #a8b2ac;
+}
+.gochat-poll-field:focus-within {
+  border-bottom: 2px solid #1d4b40;
+}
+.gochat-poll-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15px;
+}
+.gochat-poll-options-title { margin-top: 24px; }
+.gochat-poll-option { margin-top: 12px; }
+.gochat-poll-grip { color: #66726c; cursor: grab; }
+.gochat-poll-settings { margin-top: 24px; }
+.gochat-poll-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  font-size: 15px;
+  cursor: pointer;
+}
+.gochat-poll-switch {
+  display: flex;
+  width: 34px;
+  height: 18px;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: #d5d9d5;
+}
+.gochat-poll-switch span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+  transition: transform 150ms ease;
+}
+.gochat-poll-switch.is-on { background: #1d4b40; }
+.gochat-poll-switch.is-on span { transform: translateX(16px); }
+.gochat-poll-date { width: 100%; padding: 6px; border: 1px solid #a8b2ac; border-radius: 6px; }
+.gochat-poll-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 16px;
+  background: rgb(194 189 184 / 10%);
+}
+.gochat-poll-footer button {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #1d4b40;
+  color: white;
+  cursor: pointer;
+}
+.gochat-poll-footer button:disabled { opacity: .55; cursor: default; }
+.gochat-poll-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 8px 0;
+}
 .gochat-composer-tooltip {
   position: absolute;
   bottom: calc(100% + 2px);

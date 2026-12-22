@@ -215,7 +215,21 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         </span>
       </div>
       {!m.deletedAt && m.forwardedFrom && <small className="text-[#66726c]">Forwarded</small>}
-      {!m.deletedAt && m.kind === 'poll' && m.pollOptions?.map(option => <button key={option.id} onClick={() => onVote(option.id)} className="mt-1 flex w-full justify-between rounded-lg border bg-[#fdfdfa] px-3 py-2 text-left text-sm"><span>{option.mine ? 'Yes ' : 'No '}{option.label}</span><span>{option.votes}</span></button>)}
+      {!m.deletedAt && m.kind === 'poll' && m.pollOptions && <div className="mt-3 min-w-[180px]">
+        <div className="mb-2 text-xs text-black/60">Select one or more options</div>
+        {m.pollOptions.map(option => {
+          const total = m.pollOptions!.reduce((sum, item) => sum + item.votes, 0)
+          const percent = total ? Math.round(option.votes / total * 100) : 0
+          return <button key={option.id} type="button" aria-pressed={option.mine} onClick={() => onVote(option.id)} className="mb-2 block w-full rounded-lg px-1 py-1 text-left text-sm hover:bg-black/5">
+            <span className="flex items-center gap-2">
+              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${option.mine ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-black/40'}`}>{option.mine && <Check size={14}/>}</span>
+              <span className="min-w-0 flex-1 break-words">{option.label}</span>
+              <span className="text-xs text-black/60">{option.votes}</span>
+            </span>
+            <span className="mt-1 block h-1 overflow-hidden rounded-full bg-black/10"><span className="block h-full rounded-full bg-[#1d4b40]" style={{ width: percent + '%' }}/></span>
+          </button>
+        })}
+      </div>}
       {!m.deletedAt && !!m.reactions?.length && <div className="mt-1 text-xs">{m.reactions.map(r => r.emoji).join(' ')}</div>}
     </div>
     {menuOpen && createPortal(<div ref={menu} role="menu" className={`gochat-message-menu ${goChatReferenceFont.className}`} style={menuPosition ? {

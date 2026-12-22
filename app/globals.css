@@ -1481,6 +1481,9 @@ button[aria-haspopup="listbox"]:focus {
 }
 
 /* WhatsApp Web bubble surface declarations and resolved light-theme tokens. */
+.gochat-message-scroll {
+  padding-inline-start: 22px;
+}
 .gochat-message-bubble {
   --WDS-systems-bubble-surface-incoming: #FFFFFF;
   --WDS-systems-bubble-surface-outgoing: #D9FDD3;

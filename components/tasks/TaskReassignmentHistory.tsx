@@ -2,6 +2,7 @@ import { Card, CardHeader } from '@/components/ui/primitives'
 import { formatDateTime } from '@/lib/utils'
 import { ROLE_LABELS } from '@/lib/constants'
 import type { TaskActivity } from '@/types/database'
+import { ActivityItem, activitySymbol } from '@/components/tasks/ActivityMarker'
 
 type AssignmentEvent = {
   id: string
@@ -21,7 +22,15 @@ type CreatedEvent = {
   initialAssigneeId: string | null
 }
 
-type TimelineEntry = AssignmentEvent | CreatedEvent
+type RequestEvent = {
+  id: string
+  kind: 'request'
+  createdAt: string
+  actorId: string | null
+  previousAssigneeId: string | null
+}
+
+type TimelineEntry = AssignmentEvent | CreatedEvent | RequestEvent
 
 export function TaskReassignmentHistory({
   activity,
@@ -49,9 +58,12 @@ export function TaskReassignmentHistory({
   const changes = activity
     .filter((entry) => entry.action === 'assignee_changed')
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
-  const initialAssigneeId = changes.length > 0 ? changes[0].old_value : currentAssigneeId
   const createdActivity = activity.find((entry) => entry.action === 'created')
-  const entries: TimelineEntry[] = changes.map((entry) => ({
+  const initialAssignment = createdActivity && changes.find(entry =>
+    entry.old_value === null && entry.created_at === createdActivity.created_at
+    && entry.actor_id === createdActivity.actor_id && entry.new_value)
+  const initialAssigneeId = initialAssignment?.new_value ?? (changes.length > 0 ? changes[0].old_value : currentAssigneeId)
+  const entries: TimelineEntry[] = changes.filter(entry => entry.id !== initialAssignment?.id).map((entry) => ({
     id: entry.id,
     kind: 'assignment',
     createdAt: entry.created_at,
@@ -60,9 +72,16 @@ export function TaskReassignmentHistory({
     newAssigneeId: entry.new_value,
     note: notes[entry.id],
   }))
-  const changeRequests = (workflowActivity ?? activity)
-    .filter(entry => entry.action === 'internal_change_requested')
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  for (const entry of (workflowActivity ?? activity).filter(item => item.action === 'internal_change_requested')) {
+    let previousAssigneeId: string | null = null
+    try {
+      const metadata = entry.new_value ? JSON.parse(entry.new_value) as { previous_assignee_id?: string } : null
+      previousAssigneeId = metadata?.previous_assignee_id ?? null
+    } catch {
+      previousAssigneeId = null
+    }
+    entries.push({ id: entry.id, kind: 'request', createdAt: entry.created_at, actorId: entry.actor_id, previousAssigneeId })
+  }
 
   entries.push({
     id: createdActivity?.id ?? `${taskId}-created`,
@@ -83,10 +102,22 @@ export function TaskReassignmentHistory({
     <Card className="flex h-auto max-h-[26rem] flex-col">
       <CardHeader title="Task activity" description="Creation and assignment updates." />
       <div className="max-h-[20rem] overflow-y-auto p-5">
-      <ol className="ml-5 space-y-5 border-l border-slate-200 py-1 pl-6 pr-1">
+      <ol className="py-1">
         {entries.map(entry => {
           const actor = entry.actorId ? names[entry.actorId] ?? 'Former staff member' : null
           const actorRole = entry.actorId ? ROLE_LABELS[roles[entry.actorId] as keyof typeof ROLE_LABELS] : undefined
+          if (entry.kind === 'request') {
+            return (
+              <ActivityItem key={entry.id} symbol="returned">
+                <h3 className="pt-0.5 text-sm font-semibold text-slate-900">Changes requested</h3>
+                <p className="mt-1 text-xs text-slate-500">{formatDateTime(entry.createdAt)}</p>
+                <div className="mt-1 space-y-0.5 text-xs text-slate-600">
+                  <p>Requested by <span className="font-medium text-slate-800">{actor ?? 'System'}</span></p>
+                  <p>Sent to <span className="font-medium text-slate-800">{entry.previousAssigneeId ? names[entry.previousAssigneeId] ?? 'Previous assignee' : 'Previous assignee'}</span></p>
+                </div>
+              </ActivityItem>
+            )
+          }
           const title = entry.kind === 'created'
             ? 'Task created'
             : entry.newAssigneeId
@@ -96,9 +127,8 @@ export function TaskReassignmentHistory({
               : 'Unassigned'
 
           return (
-            <li key={entry.id} className="relative min-w-0">
-              <span aria-hidden="true" className="absolute -left-[31px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-teal-600 ring-1 ring-teal-200" />
-              <h3 className="min-w-0 break-words text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">{title}</h3>
+            <ActivityItem key={entry.id} symbol={entry.kind === 'created' ? 'created' : activitySymbol('assignee_changed', entry.newAssigneeId, entry.previousAssigneeId)}>
+              <h3 className="min-w-0 break-words pt-0.5 text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">{title}</h3>
               <p className="mt-1 break-words text-xs text-slate-500 [overflow-wrap:anywhere]">{formatDateTime(entry.createdAt)}</p>
               {entry.kind === 'created' ? (
                 <div className="mt-1 space-y-1">
@@ -153,27 +183,7 @@ export function TaskReassignmentHistory({
                   )}
                 </>
               )}
-            </li>
-          )
-        })}
-        {changeRequests.map(entry => {
-          let previousAssigneeId: string | null = null
-          try {
-            const metadata = entry.new_value ? JSON.parse(entry.new_value) as { previous_assignee_id?: string } : null
-            previousAssigneeId = metadata?.previous_assignee_id ?? null
-          } catch {
-            previousAssigneeId = null
-          }
-          return (
-            <li key={entry.id} className="relative min-w-0">
-              <span aria-hidden="true" className="absolute -left-[31px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-amber-500 ring-1 ring-amber-200" />
-              <h3 className="min-w-0 break-words text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">Changes requested</h3>
-              <p className="mt-1 break-words text-xs text-slate-500 [overflow-wrap:anywhere]">{formatDateTime(entry.created_at)}</p>
-              <div className="mt-1 space-y-0.5 text-xs text-slate-600">
-                <p>Requested by <span className="font-medium text-slate-800">{entry.actor_id ? names[entry.actor_id] ?? 'Team member' : 'System'}</span></p>
-                <p>Sent to <span className="font-medium text-slate-800">{previousAssigneeId ? names[previousAssigneeId] ?? 'Previous assignee' : 'Previous assignee'}</span></p>
-              </div>
-            </li>
+            </ActivityItem>
           )
         })}
       </ol>

@@ -121,7 +121,7 @@ export default async function TeamPage(props: { searchParams: Promise<{ show?: s
               <span className="min-w-0 truncate">{t.label}</span>
               <span className={cn(
                 'absolute right-1 top-1/2 inline-grid aspect-square min-w-5 -translate-y-1/2 place-items-center rounded-full p-0.5 text-center text-[9px] font-semibold leading-none tabular-nums sm:text-[10px]',
-                counts[t.key] > 0 ? 'bg-[#C9EC5E] text-white' : 'bg-slate-200 text-[#0F172A]',
+                counts[t.key] > 0 ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
               )}>
                 {counts[t.key] > 99 ? '99+' : counts[t.key]}
               </span>

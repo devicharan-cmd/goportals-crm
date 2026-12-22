@@ -1,0 +1,50 @@
+'use client'
+
+import { useState, type ReactNode } from 'react'
+import Image from 'next/image'
+import { Image as ImageIcon, Video } from 'lucide-react'
+import { GoChatFileIcon } from './GoChatFileIcon'
+import { formatGoChatFileSize } from '@/lib/gochat/files'
+import type { Message } from './MessagesView'
+
+function DownloadIcon() {
+  return <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M12 15.57a1.1 1.1 0 0 1-.38-.06.88.88 0 0 1-.32-.21l-3.6-3.6a.92.92 0 0 1-.29-.7 1.03 1.03 0 0 1 1-1.01c.28-.01.52.08.71.29L11 12.14V5c0-.28.1-.52.29-.71.19-.2.43-.29.71-.29.28 0 .52.1.71.29.2.19.29.43.29.71v7.15l1.88-1.88c.2-.2.43-.3.7-.28a1.02 1.02 0 0 1 1 1.01c.02.27-.08.5-.28.7l-3.6 3.6a.8.8 0 0 1-.32.21 1.1 1.1 0 0 1-.38.06ZM6 20c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41v-2c0-.28.1-.52.29-.71.19-.2.43-.29.71-.29.28 0 .52.1.71.29.2.19.29.43.29.71v2h12v-2c0-.28.1-.52.29-.71.19-.2.43-.29.71-.29.28 0 .52.1.71.29.2.19.29.43.29.71v2c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H6Z"/>
+  </svg>
+}
+
+function VideoMark() {
+  return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="white" className="absolute bottom-[5px] left-[6px] drop-shadow-sm">
+    <path d="M4 20c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41V6c0-.55.2-1.02.59-1.41C2.98 4.19 3.45 4 4 4h12c.55 0 1.02.2 1.41.59.4.39.59.86.59 1.41v4.5l3.15-3.15a.47.47 0 0 1 .54-.11c.2.07.31.23.31.46v8.6c0 .23-.1.39-.31.46a.47.47 0 0 1-.54-.11L18 13.5V18c0 .55-.2 1.02-.59 1.41-.4.39-.86.59-1.41.59H4Z"/>
+  </svg>
+}
+
+export function GoChatAttachment({ message, fileUrl, metadata }: { message: Message; fileUrl?: string; metadata?: (onMedia: boolean) => ReactNode }) {
+  const [imageFailed, setImageFailed] = useState(false)
+  const name = message.attachmentName || 'File'
+  const size = message.attachmentSize != null ? formatGoChatFileSize(message.attachmentSize) : ''
+  const extension = name.includes('.') ? name.split('.').pop()?.toUpperCase() : ''
+  const media = message.kind === 'image' || message.kind === 'video'
+  const browserImage = message.kind === 'image' && /^image\/(jpeg|png|webp|avif|bmp)$/i.test(message.attachmentType ?? '')
+  const visual = message.kind === 'video' ? message.attachmentThumbnail : browserImage ? fileUrl : null
+  const details = [extension, size].filter(Boolean).join(' • ')
+
+  return <><a href={`/api/gochat/files/${message.id}`} aria-label={`Download ${name}`}
+    className={`group/file relative flex w-[330px] max-w-full flex-col overflow-hidden rounded-[6px] bg-[rgba(194,189,184,.15)] text-[#0a0a0a] focus-visible:outline-2 focus-visible:outline-[#1d4b40]`}>
+    <span className={`flex w-full items-center ${media ? '' : 'gap-[20px] px-[19px] py-[13px]'}`}>
+    {media ? <span className="relative flex h-[85px] w-[85px] shrink-0 items-center justify-center overflow-hidden bg-black/10 text-[#54656f]">
+      {visual && !imageFailed ? <Image src={visual} alt="" width={85} height={85} unoptimized
+        onError={() => setImageFailed(true)} className="h-full w-full object-cover"/>
+        : message.kind === 'video' ? <Video size={24}/> : <ImageIcon size={24}/>}
+      {message.kind === 'video' && <VideoMark/>}
+    </span> : <GoChatFileIcon name={name}/>}
+    <span className={`min-w-0 flex-1 ${media ? 'ml-[10px] py-[13px]' : ''}`}>
+      <span className="block break-words text-[14.2px] leading-[19px] [overflow-wrap:anywhere]">{name}</span>
+      <span className="block py-[3px] text-[11px] leading-[15px] text-black/60">{details}</span>
+    </span>
+    <span aria-hidden="true" className={`shrink-0 text-[rgba(84,101,111,.5)] group-hover/file:text-[#54656f] group-focus-visible/file:text-[#54656f] ${media ? 'ml-[6px] mr-[19px]' : 'absolute right-[19px] opacity-0 group-hover/file:opacity-100 group-focus-visible/file:opacity-100'}`}>
+      <DownloadIcon/>
+    </span>
+    </span>
+  </a>{metadata && <div className="flex justify-end px-1.5 pb-1">{metadata(false)}</div>}</>
+}

@@ -15,6 +15,8 @@ import { useChatEvents } from '@/components/messages/useChatEvents'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import { showErrorToast, showGroupCreatedToast } from '@/lib/ui-toast'
 import { chatOutbox } from '@/lib/gochat/outbox'
+import { sendGoChatFile, type FileProgress } from '@/lib/gochat/upload'
+import type { GoChatUploadMode } from '@/lib/gochat/files'
 import { notifyGoChatReadState } from '@/lib/gochat/read-state'
 import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
 import { ROLE_STYLES } from '@/lib/constants'
@@ -24,7 +26,7 @@ import type { AppRole } from '@/types/database'
 export type Person = { id: string; name: string; role: string; avatar: string | null; clientId?: string | null; companyName?: string | null; companyImageUrl?: string | null; admin?: boolean }
 export type CreatableClient = { id: string; name: string; imagePath: string | null }
 type Chat = { id: string; kind: 'direct' | 'group'; audience: 'staff' | 'client'; clientId: string | null; title: string; imagePath: string | null; creatorId: string; updatedAt: string; lastReadAt: string | null; pinnedAt: string | null; mutedUntil: string | null; members: Person[]; unread: number; lastMessage: { body: string; kind: string; senderId?: string | null; createdAt: string; deletedAt?: string | null } | null }
-export type Message = { id: string; senderId: string | null; senderName: string | null; senderRole?: string; kind: string; body: string; replyTo: string | null; createdAt: string; deletedAt: string | null; editedAt?: string | null; attachmentPath?: string | null; attachmentName?: string | null; forwardedFrom?: string | null; delivery?: 'sending' | 'failed'; privateGroup?: string; reactions?: { emoji: string; profileId: string }[]; pollOptions?: { id: string; label: string; votes: number; mine: boolean }[] }
+export type Message = { id: string; senderId: string | null; senderName: string | null; senderRole?: string; kind: string; body: string; replyTo: string | null; createdAt: string; deletedAt: string | null; editedAt?: string | null; attachmentPath?: string | null; attachmentName?: string | null; attachmentType?: string | null; attachmentSize?: number | null; attachmentThumbnail?: string | null; forwardedFrom?: string | null; delivery?: 'sending' | 'failed'; privateGroup?: string; reactions?: { emoji: string; profileId: string }[]; pollOptions?: { id: string; label: string; votes: number; mine: boolean }[] }
 type ReplyContext = { messageId: string; label: string; text: string }
 type Filter = 'all' | 'unread' | 'team' | 'clients'
 type Receipt = { recipients: number; delivered: number; read_count: number }
@@ -106,6 +108,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [clientGroupCandidates, setClientGroupCandidates] = useState<Person[]>([])
   const [menu, setMenu] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [fileProgress, setFileProgress] = useState<FileProgress | null>(null)
+  const uploadController = useRef<AbortController | null>(null)
+  useEffect(() => () => uploadController.current?.abort(), [])
   const [error, setError] = useState('')
   useEffect(() => {
     if (!error) return
@@ -201,7 +206,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     const last = chat.lastMessage
     if (!last || last.kind === 'system') return []
     const outgoing = last.senderId === me.id
-    const filePreview = last.kind === 'document' || last.kind === 'image'
+    const filePreview = last.kind === 'document' || last.kind === 'image' || last.kind === 'video'
     return outgoing || filePreview ? [{ chatId: chat.id, createdAt: last.createdAt, senderId: last.senderId, outgoing }] : []
   }))
 
@@ -460,7 +465,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     })
     if (!hasOlder.current || items.length < 100) setOlderAvailable(false)
     else setOlderAvailable(true)
-    void signFiles(items.flatMap(message => message.attachmentPath ? [message.attachmentPath] : []))
+    void signFiles(items.flatMap(message => message.kind === 'image' && message.attachmentPath ? [message.attachmentPath] : []))
     if (!pendingAt && document.visibilityState === 'visible' && items.length) {
       void markReadThrough(id, items[items.length - 1])
     }
@@ -484,7 +489,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     })
     if (!message) return
     void syncReceipts(conversationId, [message])
-    if (message.attachmentPath) void signFiles([message.attachmentPath])
+    if (message.kind === 'image' && message.attachmentPath) void signFiles([message.attachmentPath])
     if (document.visibilityState === 'visible') {
       void markReadThrough(conversationId, message)
     }
@@ -530,7 +535,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       const ids = new Set(current.map(message => message.id))
       return [...items.filter(message => !ids.has(message.id)), ...current]
     })
-    void signFiles(items.flatMap(message => message.attachmentPath ? [message.attachmentPath] : []))
+    void signFiles(items.flatMap(message => message.kind === 'image' && message.attachmentPath ? [message.attachmentPath] : []))
   }
 
   useChatEvents(supabase, me.id, event => {
@@ -848,18 +853,24 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     else await refreshMessages()
     setMessageMenu(null)
   }
-  async function upload(file: File) {
-    if (!active) return
-    const allowed = ['image/jpeg','image/png','image/webp','image/gif','application/pdf','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document']
-    if (!allowed.includes(file.type) || file.size < 1 || file.size > 26214400) { setError('Choose an image or supported document up to 25 MB.'); return }
+  async function uploadFiles(files: File[], mode: GoChatUploadMode) {
+    if (!active || uploadController.current) return
+    if (files.length > 100) { setError('Select up to 100 files at a time.'); return }
+    const controller = new AbortController()
+    uploadController.current = controller
     setBusy(true)
-    const path = `${active.id}/${me.id}/${crypto.randomUUID()}`
-    const uploaded = await supabase.storage.from('chat-files').upload(path, file, { contentType: file.type, upsert: false })
-    if (uploaded.error) { setError(uploaded.error.message); setBusy(false); return }
-    const result = await supabase.rpc('chat_post_attachment', { p_conversation_id: active.id, p_path: path, p_name: file.name, p_type: file.type, p_size: file.size, p_body: '' })
-    if (result.error) { await supabase.storage.from('chat-files').remove([path]); setError(result.error.message) }
-    else await refreshMessages()
-    setBusy(false)
+    try {
+      for (const file of files) {
+        await sendGoChatFile(supabase, active.id, me.id, file, mode, controller.signal, setFileProgress)
+        await refreshMessages()
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Could not send the file.')
+    } finally {
+      uploadController.current = null
+      setFileProgress(null)
+      setBusy(false)
+    }
   }
   async function uploadGroupImage(file: File) {
     if (!active || active.kind !== 'group') return
@@ -894,7 +905,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
     if (!blob) { setError('Photo capture failed.'); return }
     closeCamera()
-    await upload(new File([blob], 'camera.png', { type: 'image/png' }))
+    await uploadFiles([new File([blob], 'camera.png', { type: 'image/png' })], 'media')
   }
   async function createPoll(settings: { multiple: boolean; hideNames: boolean; endsAt: string | null }) {
     if (!active) return
@@ -971,10 +982,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const currentMessage = selected === chat.id && last ? messages.find(message => message.createdAt === last.createdAt && message.senderId === last.senderId) : undefined
   const preview = previewDetails[chat.id]
   const deleted = !!last && (last.deletedAt != null || (last.deletedAt === undefined && last.body === 'This message was deleted'))
-  const directFile = chat.kind === 'direct' && !!last && (last.kind === 'document' || last.kind === 'image')
+  const directFile = chat.kind === 'direct' && !!last && (last.kind === 'document' || last.kind === 'image' || last.kind === 'video')
     && !deleted
   const groupMessage = chat.kind === 'group' && !!last && last.kind !== 'system'
-  const groupFile = groupMessage && !deleted && (last?.kind === 'document' || last?.kind === 'image')
+  const groupFile = groupMessage && !deleted && (last?.kind === 'document' || last?.kind === 'image' || last?.kind === 'video')
   const groupSender = groupMessage && !outgoing
     ? chat.members.find(member => member.id === last?.senderId)?.name
       || directory.find(person => person.id === last?.senderId)?.name || 'Someone'
@@ -1055,6 +1066,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           position: 'relative', margin: '0 12px 12px', borderRadius: reply ? '14px 14px 26px 26px' : 26,
           backgroundColor: '#fff', boxShadow: '0 5px 9px -4px rgb(0 0 0 / 12%)',
         }}>
+        {fileProgress && <div role="status" className="flex items-center gap-3 px-4 pt-3 text-sm text-[#34443e]">
+          <span className="min-w-0 flex-1 truncate">{fileProgress.name} · {fileProgress.phase === 'hashing' ? 'Checking' : fileProgress.phase === 'uploading' ? 'Uploading' : 'Verifying'} {fileProgress.phase !== 'verifying' && `${fileProgress.percent}%`}</span>
+          {fileProgress.phase !== 'verifying' && <button type="button" onClick={() => uploadController.current?.abort()} className="text-[#1d4b40] underline">Cancel</button>}
+        </div>}
         {reply && <div className="rounded-t-[8px] px-2 pt-2">
           <div className="flex items-center overflow-hidden rounded-[8px] bg-[rgba(194,189,184,0.15)]">
             <span aria-hidden="true" className="w-1 shrink-0 self-stretch rounded-l-[7.5px] bg-[#1b8755]"/>
@@ -1073,16 +1088,16 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           <div ref={attachmentMenuRef} className="gochat-composer-tool relative shrink-0"><button ref={attachmentButtonRef} type="button" onClick={() => setAttachOpen(open => !open)} aria-label="Attach" aria-describedby={attachOpen ? undefined : "gochat-attach-tooltip"} aria-expanded={attachOpen} style={{ cursor: 'pointer' }} className="flex h-10 w-10 items-center justify-center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M18 15.75c0 1.73-.6 3.2-1.82 4.43A6.03 6.03 0 0 1 11.75 22a6 6 0 0 1-4.42-1.82 6.03 6.03 0 0 1-1.83-4.43V6.5c0-1.25.44-2.31 1.31-3.19A4.34 4.34 0 0 1 10 2c1.25 0 2.31.44 3.19 1.31A4.34 4.34 0 0 1 14.5 6.5v8.75c0 .77-.27 1.42-.8 1.95s-1.18.8-1.95.8-1.42-.27-1.95-.8a2.65 2.65 0 0 1-.8-1.95V7a1 1 0 0 1 2 0v8.25a.73.73 0 0 0 .75.75.73.73 0 0 0 .75-.75V6.5c-.02-.7-.26-1.3-.74-1.78A2.37 2.37 0 0 0 10 4c-.7 0-1.3.24-1.78.72A2.41 2.41 0 0 0 7.5 6.5v9.25a4 4 0 0 0 1.22 3.01A4.14 4.14 0 0 0 11.75 20c1.17 0 2.16-.41 2.97-1.24A4.3 4.3 0 0 0 16 15.75V7a1 1 0 1 1 2 0v8.75Z"/></svg></button>
             {!attachOpen && <span id="gochat-attach-tooltip" role="tooltip" className="gochat-composer-tooltip">Attach</span>}
             {attachOpen && <div className="gochat-attachment-menu">
-              <label className="gochat-attachment-item"><AttachmentMenuIcon name="document"/>Document<input className="sr-only" type="file" accept=".pdf,.txt,.doc,.docx" onChange={e => { if(e.target.files?.[0]) void upload(e.target.files[0]); e.target.value=''; setAttachOpen(false) }}/></label>
-              <label className="gochat-attachment-item"><AttachmentMenuIcon name="photos"/>Photos<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => { if(e.target.files?.[0]) void upload(e.target.files[0]); e.target.value=''; setAttachOpen(false) }}/></label>
+              <label className="gochat-attachment-item"><AttachmentMenuIcon name="document"/>Document<input className="sr-only" type="file" onChange={e => { if(e.target.files?.[0]) void uploadFiles([e.target.files[0]], 'document'); e.target.value=''; setAttachOpen(false) }}/></label>
+              <label className="gochat-attachment-item"><AttachmentMenuIcon name="photos"/>Photos & videos<input className="sr-only" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.avif,.bmp,.heic,.heif,.tif,.tiff,.mp4,.mov,.webm,.mkv,.avi,.m4v,.mpg,.mpeg,.3gp" onChange={e => { const files = Array.from(e.target.files ?? []); if(files.length) void uploadFiles(files, 'media'); e.target.value=''; setAttachOpen(false) }}/></label>
               <button className="gochat-attachment-item" onClick={() => void openCamera()}><AttachmentMenuIcon name="camera"/>Camera</button>
               {active.kind === 'group' && <button type="button" className="gochat-attachment-item" onClick={() => {setPollOpen(true);setAttachOpen(false)}}><AttachmentMenuIcon name="poll"/>Poll</button>}
             </div>}
           </div>
-          <div className="gochat-composer-tool relative shrink-0"><button type="button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emojis, GIFs, Stickers" aria-describedby={emojiOpen ? undefined : "gochat-emoji-tooltip"} aria-expanded={emojiOpen} style={{
+          <div className="gochat-composer-tool relative shrink-0"><button type="button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emojis" aria-describedby={emojiOpen ? undefined : "gochat-emoji-tooltip"} aria-expanded={emojiOpen} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, flexShrink: 0,
           }}><Smile size={24} aria-hidden="true"/></button>
-            {!emojiOpen && <span id="gochat-emoji-tooltip" role="tooltip" className="gochat-composer-tooltip">Emojis, GIFs, Stickers</span>}
+            {!emojiOpen && <span id="gochat-emoji-tooltip" role="tooltip" className="gochat-composer-tooltip">Emojis</span>}
           </div>
           {emojiOpen && <div aria-label="Choose an emoji" className="gochat-emoji-picker absolute bottom-[calc(100%+12px)] left-3 z-20 w-[320px] max-w-[calc(100%-24px)] overflow-hidden rounded-xl border border-[#d6dad0] bg-[#fdfdfa] shadow-lg">
             <div className="gochat-emoji-scroll grid max-h-56 grid-cols-8 gap-1 overflow-y-auto p-2">

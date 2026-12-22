@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import Image from 'next/image'
 import { Roboto } from 'next/font/google'
 import { Ban, Check, ChevronDown, Clock, FileText, Reply, SmilePlus } from 'lucide-react'
 import { HiOutlinePencil } from 'react-icons/hi'
@@ -171,7 +172,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata',
   }).replace(/[\u00a0\u202f]/g, ' ')
   return <div className={`flex w-full min-w-0 ${mine ? 'justify-end' : 'justify-start'}`}>
-    {group && !mine && <div className="mr-3 w-7 shrink-0">
+    {group && !mine && <div className="mr-3 w-7 shrink-0 self-start">
       {showSender && <Avatar name={sender?.name || m.senderName} src={sender?.avatar} role={sender?.role as AppRole | undefined} size="sm" />}
     </div>}
     <div ref={bubble} onMouseEnter={positionToolbar} onFocus={positionToolbar} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max max-w-[80%] rounded-[7.5px] pl-[9px] pr-[7px] pt-[6px] pb-[8px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : 'gochat-message-bubble-incoming'} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
@@ -200,7 +201,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         </div>
         : <div className="mb-1 border-l-2 border-[#1d4b40] bg-[#fdfdfa]/50 px-2 text-xs">{replyText || 'Reply to a message'}</div>)}
       {!m.deletedAt && m.attachmentPath && fileUrl && (m.kind === 'image'
-        ? <a href={fileUrl} target="_blank" rel="noopener noreferrer"><img src={fileUrl} alt={m.attachmentName || 'Attached image'} className="max-h-72 max-w-full rounded-lg object-contain"/></a>
+        ? <a href={fileUrl} target="_blank" rel="noopener noreferrer"><Image src={fileUrl} alt={m.attachmentName || 'Attached image'} width={720} height={720} sizes="(max-width: 640px) 75vw, 480px" className="h-auto w-auto max-h-72 max-w-full rounded-lg object-contain"/></a>
         : <a href={fileUrl} download={m.attachmentName || true} className="flex items-center gap-2 text-sm text-[#1d4b40]"><FileText size={18}/>{m.attachmentName || 'Document'}</a>)}
       <div className={`${mine ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
         {m.deletedAt ? <span className={`${mine ? 'flex' : 'inline-flex align-bottom'} items-center text-[14.2px] italic leading-[19px] text-black/60`}>

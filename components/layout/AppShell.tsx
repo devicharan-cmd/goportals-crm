@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -148,12 +148,12 @@ export function AppShell({
   const unreadRequest = useRef(0)
   const chatClient = useMemo(() => createClient(), [])
   const reconcileChat = useGoChatTransport(chatClient, user.id)
-  const refreshUnreadChats = () => {
+  const refreshUnreadChats = useCallback(() => {
     const request = ++unreadRequest.current
     void chatClient.rpc('chat_unread_count').then(({ data, error }) => {
       if (!error && request === unreadRequest.current && !pendingChatReads.current.size) setUnreadChats(Number(data ?? 0))
     })
-  }
+  }, [chatClient])
   useEffect(() => {
     refreshUnreadChats()
     const onRead = (event: Event) => {
@@ -170,7 +170,7 @@ export function AppShell({
     }
     window.addEventListener('gochat-read-state', onRead)
     return () => window.removeEventListener('gochat-read-state', onRead)
-  }, [chatClient])
+  }, [refreshUnreadChats])
   useChatEvents(chatClient, user.id, event => {
     if (event.event_kind === 'message') void reconcileChat()
     if (event.event_kind !== 'typing' && event.event_kind !== 'receipts') refreshUnreadChats()

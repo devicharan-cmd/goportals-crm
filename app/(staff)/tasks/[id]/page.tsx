@@ -12,6 +12,7 @@ import { TaskProperties } from '@/components/tasks/TaskProperties'
 import { CONVERSATION_CONTENT_CLASS, CONVERSATION_PANEL_CLASS } from '@/lib/conversation-layout'
 import { CommentThread } from '@/components/tasks/CommentThread'
 import { ActivityPanel } from '@/components/tasks/ActivityPanel'
+import { taskCreationDetails } from '@/components/tasks/ActivityTimeline'
 import { MarketplacePlatformLabel } from '@/components/shared/Marketplace'
 import { TimeLogPanel } from '@/components/tasks/TimeLogPanel'
 import { TaskReassignmentHistory } from '@/components/tasks/TaskReassignmentHistory'
@@ -44,7 +45,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   const [
     { data },
     { data: comments },
-    { data: activity },
+    { data: activity, error: activityError },
     { data: logs },
     { data: checklist, error: checklistError },
     taskPageLookups,
@@ -71,6 +72,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     mePromise,
   ])
   if (checklistError) throw new Error(checklistError.message)
+  if (activityError) throw new Error(activityError.message)
   if (attachmentsError) throw new Error(attachmentsError.message)
   if (reassignmentNotesError) throw new Error(reassignmentNotesError.message)
   if (platformsError) throw new Error(platformsError.message)
@@ -117,19 +119,6 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   if (workflowActivityError) throw new Error(workflowActivityError.message)
   const activityForWorkflow = (workflowActivity ?? activity) as TaskActivity[]
   const currentTaskActivity = (activity ?? []) as TaskActivity[]
-  const activityForPanel = currentTaskActivity.filter(entry => {
-    if (task.task_group_id && entry.action === 'status_changed' && entry.old_value === 'waiting' && entry.new_value === 'todo') return false
-    if (task.task_group_id && entry.action === 'status_changed' && entry.new_value === 'todo'
-      && currentTaskActivity.some(handoff => handoff.action === 'workflow_activated' && handoff.created_at === entry.created_at)) return false
-    if (task.task_group_id && (task.assignee_sequence ?? 1) > 1 && entry.action === 'status_changed' && entry.old_value === null && entry.new_value === 'todo') return false
-    if (entry.action === 'status_changed' && entry.new_value === 'changes_requested') {
-      return !currentTaskActivity.some(request =>
-        request.action === 'internal_change_requested'
-        && request.actor_id === entry.actor_id
-        && request.created_at === entry.created_at)
-    }
-    return true
-  })
   const { data: taskSchedule, error: scheduleError } = scheduleResult
   if (scheduleError) throw new Error(scheduleError.message)
   // Activity is already loaded for this page; derive assignment history from
@@ -454,8 +443,9 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
 
           {/* Each grouped assignee copy keeps its own status timeline. */}
           <ActivityPanel
-            activity={activityForPanel.filter(entry => entry.action !== 'created' && entry.action !== 'assignee_changed')}
+            activity={currentTaskActivity}
             names={taskActivityNames}
+            taskCreation={taskCreationDetails(task, currentTaskActivity, workflowAssigneeIds)}
           />
         </div>
 

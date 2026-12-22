@@ -12,6 +12,7 @@ import { CONVERSATION_CONTENT_CLASS, CONVERSATION_PANEL_CLASS } from '@/lib/conv
 import { ClientTaskActions } from '@/components/portal/ClientTaskActions'
 import { TaskPreviousAssignees } from '@/components/tasks/TaskPreviousAssignees'
 import { ActivityPanel } from '@/components/tasks/ActivityPanel'
+import { taskCreationDetails } from '@/components/tasks/ActivityTimeline'
 import { TaskCode } from '@/components/tasks/TaskCode'
 import { MarketplacePlatformLabel } from '@/components/shared/Marketplace'
 import { TASK_STATUS_DOT, TASK_STATUS_LABELS, TASK_STATUS_STYLES } from '@/lib/constants'
@@ -149,7 +150,8 @@ export default async function PortalTaskDetailPage(props: { params: Promise<{ id
             </div>
           </Card>
 
-          <ActivityPanel activity={(activity ?? []) as TaskActivity[]} names={commentNames} audience="client" />
+          <ActivityPanel activity={(activity ?? []) as TaskActivity[]} names={commentNames} audience="client"
+            taskCreation={taskCreationDetails(task, (activity ?? []) as TaskActivity[])} />
         </div>
 
         <div className="space-y-6">

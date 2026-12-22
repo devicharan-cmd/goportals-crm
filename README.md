@@ -26,7 +26,7 @@ Available validation commands include `npm run lint`, `npm run test`, `npm run t
 3. Apply the production migrations from `supabase/migrations/` in order, after checking the target database’s existing migration state. Skip development/seed migrations. Do not blindly replay the full folder on an existing database. Deploying the app does not apply SQL migrations.
 4. Self-signup is disabled. Bootstrap the first Super Admin through the project’s Supabase administration process; after that, invite staff and clients through the app’s Users & invites flow. Roles come from `profiles`, not user metadata.
 
-The migration files in this checkout extend through 297. Check the target database's migration history before applying pending files.
+The migration files in this checkout extend through 303. Check the target database's migration history before applying pending files.
 
 Set these values in `.env.local` (copy `.env.local.example` first):
 
@@ -45,6 +45,14 @@ Apply pending GoChat migrations in order
 2. `295_messages_features.sql`
 3. `296_gochat_live_delivery.sql`
 4. `297_gochat_receipts.sql`
+5. `298_gochat_own_message_deletion.sql`
+6. `299_gochat_deleted_unread.sql`
+7. `300_gochat_private_replies.sql`
+8. `301_gochat_poll_settings.sql`
+9. `302_gochat_verified_files.sql`
+10. `303_gochat_pdf_cards.sql`
+
+Before applying migration 302, set the Supabase global Storage file size limit to at least 2 GiB on a plan that supports it. The GoChat file verifier requires `SUPABASE_SERVICE_ROLE_KEY` on the server and streams uploads from Storage for SHA-256 verification.
 
 Confirm `public.chat_events` is enabled in the Supabase Realtime publication. The daily maintenance cron uses `CRON_SECRET` and the service-role key to clean up stale typing records and orphaned chat files.
 

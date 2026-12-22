@@ -19,6 +19,8 @@ export async function GET(request: Request) {
   const admin = createAdminClient()
   const pruning = await admin.rpc('chat_prune_typing')
   if (pruning.error) return NextResponse.json({ error: 'Typing cleanup failed' }, { status: 500 })
+  const assets = await admin.rpc('chat_prune_file_assets')
+  if (assets.error) return NextResponse.json({ error: 'File reference cleanup failed' }, { status: 500 })
   let removed = 0
   for (let batch = 0; batch < 5; batch++) {
     const candidates = await admin.rpc('chat_orphan_files', { p_limit: 100 })

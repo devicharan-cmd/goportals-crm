@@ -1513,15 +1513,80 @@ button[aria-haspopup="listbox"]:focus {
   cursor: default;
 }
 .gochat-composer-tool > button {
+  position: relative;
   cursor: pointer;
   border: 0;
   border-radius: 9999px;
   background: transparent;
   padding: 0;
+  transition: transform 150ms cubic-bezier(0.31, 0.94, 0.34, 1);
 }
+.gochat-composer-tool > button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: transparent;
+  pointer-events: none;
+  transition: background-color 150ms cubic-bezier(0.31, 0.94, 0.34, 1);
+}
+.gochat-composer-tool > button:hover::after {
+  background: rgba(194, 189, 184, 0.1);
+}
+.gochat-composer-tool > button:hover {
+  color: rgb(10, 10, 10);
+}
+.gochat-composer-tool > button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.gochat-attachment-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 150px;
+  max-width: 260px;
+  padding: 4px;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 16px -4px rgb(10 10 10 / 10%);
+}
+.gochat-attachment-item {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #0a0a0a;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gochat-attachment-item > svg {
+  flex: none;
+  margin: 0 11px;
+}
+.gochat-attachment-item:hover {
+  background: rgba(194, 189, 184, 0.1);
+}
+.gochat-attachment-item:focus-visible,
+.gochat-attachment-item:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
 .gochat-composer-tooltip {
   position: absolute;
-  bottom: calc(100% + 4px);
+  bottom: calc(100% + 2px);
   left: 50%;
   z-index: 30;
   transform: translateX(-50%);
@@ -1529,21 +1594,21 @@ button[aria-haspopup="listbox"]:focus {
   visibility: hidden;
   opacity: 0;
   white-space: nowrap;
-  border-radius: 6px;
-  background: #3b4a54;
+  border-radius: 4px;
+  background: rgb(36, 38, 38);
   color: #fff;
-  padding: 6px 10px;
+  padding: 4px 8px;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
-  box-shadow: 0 2px 5px rgb(0 0 0 / 16%);
-  transition: opacity 120ms ease, visibility 0s linear 120ms;
+  font-weight: 400;
+  box-shadow: 0 0 20px rgb(0 0 0 / 20%), 0 1px 0 rgb(0 0 0 / 4%);
+  transition: opacity 100ms linear, visibility 0s linear 100ms;
 }
 .gochat-composer-tool > button:hover + .gochat-composer-tooltip,
 .gochat-composer-tool > button:focus-visible + .gochat-composer-tooltip {
   visibility: visible;
   opacity: 1;
-  transition-delay: 500ms;
+  transition-delay: 0s;
 }
 .gochat-emoji-trigger {
   position: relative;

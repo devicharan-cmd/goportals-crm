@@ -1,12 +1,13 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Ban, BellOff, Camera, Check, ChevronLeft, FileText, Image as ImageIcon, Info, MessageSquare, MoreVertical, Pin, Search, Send, Smile, SquarePen, Users, X } from 'lucide-react'
+import { Ban, BellOff, Check, ChevronLeft, FileText, Image as ImageIcon, Info, MessageSquare, MoreVertical, Pin, Search, Send, Smile, SquarePen, Users, X } from 'lucide-react'
 import { MdPeople } from 'react-icons/md'
 import { createClient } from '@/lib/supabase/client'
 import { NewChatPanel } from '@/components/messages/NewChatPanel'
 import { GoChatInboxSkeleton } from '@/components/messages/GoChatSkeleton'
 import { ChatPanelTransition } from '@/components/messages/ChatPanelTransition'
+import { AttachmentMenuIcon } from '@/components/messages/AttachmentMenuIcon'
 import { DoubleCheck, GoChatMessageBubble } from '@/components/messages/GoChatMessageBubble'
 import { useChatEvents } from '@/components/messages/useChatEvents'
 import { Avatar } from '@/components/ui/primitives'
@@ -1027,19 +1028,19 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         <div className="gochat-composer-row" style={{
           position: 'relative', display: 'flex', alignItems: 'center', minHeight: 52, padding: 5,
         }}>
-          <div className="gochat-composer-tool relative shrink-0"><button type="button" onClick={() => setAttachOpen(!attachOpen)} aria-label="Attach" style={{ cursor: 'pointer' }} className="flex h-10 w-10 items-center justify-center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M18 15.75c0 1.73-.6 3.2-1.82 4.43A6.03 6.03 0 0 1 11.75 22a6 6 0 0 1-4.42-1.82 6.03 6.03 0 0 1-1.83-4.43V6.5c0-1.25.44-2.31 1.31-3.19A4.34 4.34 0 0 1 10 2c1.25 0 2.31.44 3.19 1.31A4.34 4.34 0 0 1 14.5 6.5v8.75c0 .77-.27 1.42-.8 1.95s-1.18.8-1.95.8-1.42-.27-1.95-.8a2.65 2.65 0 0 1-.8-1.95V7a1 1 0 0 1 2 0v8.25a.73.73 0 0 0 .75.75.73.73 0 0 0 .75-.75V6.5c-.02-.7-.26-1.3-.74-1.78A2.37 2.37 0 0 0 10 4c-.7 0-1.3.24-1.78.72A2.41 2.41 0 0 0 7.5 6.5v9.25a4 4 0 0 0 1.22 3.01A4.14 4.14 0 0 0 11.75 20c1.17 0 2.16-.41 2.97-1.24A4.3 4.3 0 0 0 16 15.75V7a1 1 0 1 1 2 0v8.75Z"/></svg></button>
-            {!attachOpen && <span role="tooltip" className="gochat-composer-tooltip">Attach</span>}
-            {attachOpen && <div className="absolute bottom-10 left-0 z-20 w-44 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg">
-              <label className="flex cursor-pointer gap-2 p-2"><ImageIcon size={17}/>Photos<input hidden type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => { if(e.target.files?.[0]) void upload(e.target.files[0]); e.target.value=''; setAttachOpen(false) }}/></label>
-              <label className="flex cursor-pointer gap-2 p-2"><FileText size={17}/>Document<input hidden type="file" accept=".pdf,.txt,.doc,.docx" onChange={e => { if(e.target.files?.[0]) void upload(e.target.files[0]); e.target.value=''; setAttachOpen(false) }}/></label>
-              <button className="flex gap-2 p-2" onClick={() => void openCamera()}><Camera size={17}/>Camera</button>
-              {active.kind === 'group' && <button className="p-2" onClick={() => {setPollOpen(true);setAttachOpen(false)}}>Create poll</button>}
+          <div className="gochat-composer-tool relative shrink-0"><button type="button" onClick={() => setAttachOpen(!attachOpen)} aria-label="Attach" aria-describedby={attachOpen ? undefined : "gochat-attach-tooltip"} aria-expanded={attachOpen} style={{ cursor: 'pointer' }} className="flex h-10 w-10 items-center justify-center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M18 15.75c0 1.73-.6 3.2-1.82 4.43A6.03 6.03 0 0 1 11.75 22a6 6 0 0 1-4.42-1.82 6.03 6.03 0 0 1-1.83-4.43V6.5c0-1.25.44-2.31 1.31-3.19A4.34 4.34 0 0 1 10 2c1.25 0 2.31.44 3.19 1.31A4.34 4.34 0 0 1 14.5 6.5v8.75c0 .77-.27 1.42-.8 1.95s-1.18.8-1.95.8-1.42-.27-1.95-.8a2.65 2.65 0 0 1-.8-1.95V7a1 1 0 0 1 2 0v8.25a.73.73 0 0 0 .75.75.73.73 0 0 0 .75-.75V6.5c-.02-.7-.26-1.3-.74-1.78A2.37 2.37 0 0 0 10 4c-.7 0-1.3.24-1.78.72A2.41 2.41 0 0 0 7.5 6.5v9.25a4 4 0 0 0 1.22 3.01A4.14 4.14 0 0 0 11.75 20c1.17 0 2.16-.41 2.97-1.24A4.3 4.3 0 0 0 16 15.75V7a1 1 0 1 1 2 0v8.75Z"/></svg></button>
+            {!attachOpen && <span id="gochat-attach-tooltip" role="tooltip" className="gochat-composer-tooltip">Attach</span>}
+            {attachOpen && <div className="gochat-attachment-menu">
+              <label className="gochat-attachment-item"><AttachmentMenuIcon name="document"/>Document<input className="sr-only" type="file" accept=".pdf,.txt,.doc,.docx" onChange={e => { if(e.target.files?.[0]) void upload(e.target.files[0]); e.target.value=''; setAttachOpen(false) }}/></label>
+              <label className="gochat-attachment-item"><AttachmentMenuIcon name="photos"/>Photos<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => { if(e.target.files?.[0]) void upload(e.target.files[0]); e.target.value=''; setAttachOpen(false) }}/></label>
+              <button className="gochat-attachment-item" onClick={() => void openCamera()}><AttachmentMenuIcon name="camera"/>Camera</button>
+              {active.kind === 'group' && <button type="button" className="gochat-attachment-item" onClick={() => {setPollOpen(true);setAttachOpen(false)}}><AttachmentMenuIcon name="poll"/>Poll</button>}
             </div>}
           </div>
-          <div className="gochat-composer-tool relative shrink-0"><button type="button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emojis, GIFs, Stickers" style={{
+          <div className="gochat-composer-tool relative shrink-0"><button type="button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emojis, GIFs, Stickers" aria-describedby={emojiOpen ? undefined : "gochat-emoji-tooltip"} aria-expanded={emojiOpen} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, flexShrink: 0,
-          }}><Smile size={20}/></button>
-            {!emojiOpen && <span role="tooltip" className="gochat-composer-tooltip">Emojis, GIFs, Stickers</span>}
+          }}><Smile size={24} aria-hidden="true"/></button>
+            {!emojiOpen && <span id="gochat-emoji-tooltip" role="tooltip" className="gochat-composer-tooltip">Emojis, GIFs, Stickers</span>}
           </div>
           {emojiOpen && <div aria-label="Choose an emoji" className="gochat-emoji-picker absolute bottom-[calc(100%+12px)] left-3 z-20 w-[320px] max-w-[calc(100%-24px)] overflow-hidden rounded-xl border border-[#d6dad0] bg-[#fdfdfa] shadow-lg">
             <div className="gochat-emoji-scroll grid max-h-56 grid-cols-8 gap-1 overflow-y-auto p-2">
@@ -1047,7 +1048,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
             </div>
           </div>}
           <input ref={composerInput} value={draft} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}} onKeyDown={e => {if(e.key==='Enter' && !e.nativeEvent.isComposing) void send()}} placeholder="Type a message" aria-label="Message" className="gochat-composer-input" style={{
-            flex: '1 1 0%', width: 0, minWidth: 0, height: 40, marginInlineEnd: 11,
+            flex: '1 1 0%', width: 0, minWidth: 0, height: 40, marginInlineStart: 3, marginInlineEnd: 11,
             padding: '0 16px', border: '1px solid var(--crm-border, #d6dad0)',
             borderRadius: 9999, backgroundColor: 'var(--crm-surface, #fdfdfa)',
             fontSize: 15, lineHeight: '22.05px', outline: 'none',

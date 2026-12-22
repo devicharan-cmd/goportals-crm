@@ -20,7 +20,7 @@ export function ChatPanelTransition({ panel, children }: { panel: Panel; childre
       timer.current = setTimeout(() => setTransition(null), 320)
     }
     previous.current = { panel, content: children }
-  })
+  }, [panel, children])
 
   useLayoutEffect(() => () => {
     if (timer.current) clearTimeout(timer.current)

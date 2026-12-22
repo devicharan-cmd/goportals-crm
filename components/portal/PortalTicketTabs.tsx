@@ -57,7 +57,7 @@ export function PortalTicketTabs({ activeStatus }: { activeStatus: PortalTicketS
           <span className="shrink-0">{item.label}</span>
           <span className={cn(
             'ml-1 inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full p-0.5 text-[9px] font-semibold leading-none tabular-nums',
-            counts?.[item.key] ? 'bg-[#C9EC5E] text-white' : 'bg-slate-200 text-[#0F172A]',
+            counts?.[item.key] ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
           )}>
             {counts ? (counts[item.key] > 99 ? '99+' : counts[item.key]) : '·'}
           </span>

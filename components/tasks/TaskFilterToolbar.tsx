@@ -321,7 +321,7 @@ export function TaskFilterToolbar({
                 scopeTabStyle === 'portal'
                   ? 'absolute right-1 top-1/2 inline-grid aspect-square min-w-5 -translate-y-1/2 place-items-center rounded-full p-0.5 text-center text-[10px] font-semibold leading-none tabular-nums'
                   : 'ml-1 inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full p-0.5 text-[9px] font-semibold leading-none tabular-nums',
-                (scopeCounts[option.value] ?? 0) > 0 ? 'bg-[#C9EC5E] text-white' : 'bg-slate-200 text-[#0F172A]',
+                (scopeCounts[option.value] ?? 0) > 0 ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
               )}>
                 {scopeCounts[option.value] ?? '…'}
               </span>

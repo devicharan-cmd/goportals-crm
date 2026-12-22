@@ -22,7 +22,8 @@ export async function POST(request: Request) {
     if (body.length > 70000) return failure('Invalid attachment.', 400)
     input = JSON.parse(body) as Record<string, unknown>
   } catch { return failure('Invalid attachment.', 400) }
-  const { conversationId, messageId, path, name, type, size, sha256, thumbnail, mode, pageCount } = input
+  const { conversationId, messageId, path, name, type, size, sha256, thumbnail, mode, pageCount, caption = '' } = input
+  if (typeof caption !== 'string' || caption.length > 10000) return failure('Invalid caption.', 400)
   if (typeof conversationId !== 'string' || !uuid.test(conversationId) ||
     typeof messageId !== 'string' || !uuid.test(messageId) || typeof path !== 'string' ||
     typeof name !== 'string' || typeof type !== 'string' || typeof size !== 'number' ||
@@ -82,10 +83,11 @@ export async function POST(request: Request) {
       return failure('The file extension does not match its contents.', 400)
     if (file.kind !== 'document' && (!detected || !detected.mime.startsWith(file.kind + '/')))
       return failure('The file contents do not match the selected media type.', 400)
-    const result = await admin.rpc('chat_register_file_with_card', {
+    const result = await admin.rpc('chat_register_file_with_caption', {
       p_sender: user.id, p_conversation: conversationId, p_message: messageId, p_path: path,
       p_name: name, p_type: file.type, p_size: size, p_kind: file.kind, p_sha256: digest,
       p_thumbnail: thumbnail ?? null, p_page_count: pageCount ?? null,
+      p_caption: caption,
     })
     if (result.error) return failure('Could not send the attachment.', 409)
     if (result.data?.reused) {

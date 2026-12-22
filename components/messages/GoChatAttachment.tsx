@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Image from 'next/image'
-import { Image as ImageIcon, Video } from 'lucide-react'
+import { Clock, Image as ImageIcon, Video } from 'lucide-react'
 import { GoChatFileIcon } from './GoChatFileIcon'
 import { formatGoChatFileSize } from '@/lib/gochat/files'
 import type { Message } from './MessagesView'
@@ -19,25 +19,49 @@ function VideoMark() {
   </svg>
 }
 
+function FileSpinner() {
+  return <span role="status" aria-label="Uploading" className="block h-10 w-10 shrink-0 animate-[gochat-file-spin_2s_linear_infinite] text-[rgba(84,101,111,0.5)] motion-reduce:animate-none">
+    <svg width="40" height="40" viewBox="0 0 43 43" aria-hidden="true">
+      <circle cx="21.5" cy="21.5" r="20" fill="none" stroke="#9db99e" strokeWidth="3" strokeDasharray="90 150" />
+    </svg>
+  </span>
+}
+
 export function GoChatAttachment({ message, fileUrl, metadata }: { message: Message; fileUrl?: string; metadata?: (onMedia: boolean) => ReactNode }) {
   const [imageFailed, setImageFailed] = useState(false)
+  const [localUrl, setLocalUrl] = useState('')
+  const [localPdfThumbnail, setLocalPdfThumbnail] = useState<string | null>(null)
+  useEffect(() => {
+    if (!message.localFile || (message.kind !== 'image' && message.kind !== 'video')) return
+    const url = URL.createObjectURL(message.localFile); setLocalUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [message.localFile, message.kind])
+  useEffect(() => {
+    const file = message.localFile
+    if (!file || message.attachmentType !== 'application/pdf') return
+    const controller = new AbortController()
+    void import('@/lib/gochat/pdf-card').then(({ createPdfCard }) => createPdfCard(file, controller.signal))
+      .then(card => { if (!controller.signal.aborted) setLocalPdfThumbnail(card.thumbnail) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [message.localFile, message.attachmentType])
   const name = message.attachmentName || 'File'
   const size = message.attachmentSize != null ? formatGoChatFileSize(message.attachmentSize) : ''
   const extension = name.includes('.') ? name.split('.').pop()?.toUpperCase() : ''
   const media = message.kind === 'image' || message.kind === 'video'
   const browserImage = message.kind === 'image' && /^image\/(jpeg|png|webp|avif|bmp)$/i.test(message.attachmentType ?? '')
-  const visual = message.kind === 'video' ? message.attachmentThumbnail : browserImage ? fileUrl : null
-  const pdfThumbnail = extension === 'PDF' && message.attachmentThumbnail
+  const visual = message.kind === 'video' ? message.attachmentThumbnail : browserImage ? (localUrl || fileUrl) : null
+  const pdfThumbnail = extension === 'PDF' && (message.attachmentThumbnail || localPdfThumbnail)
   const details = [extension, size].filter(Boolean).join(' • ')
   const pageCount = extension === 'PDF' ? message.attachmentPageCount : null
 
-  return <><a href={`/api/gochat/files/${message.id}`} aria-label={`Download ${name}`}
+  return <><a href={message.localFile ? undefined : `/api/gochat/files/${message.id}`} aria-label={message.localFile ? name : `Download ${name}`}
     className={`group/file relative flex w-[330px] max-w-full flex-col overflow-hidden rounded-[6px] bg-[rgba(194,189,184,.15)] text-[#0a0a0a] focus-visible:outline-2 focus-visible:outline-[#1d4b40]`}>
     {pdfThumbnail && !imageFailed && <Image src={pdfThumbnail} alt="" width={660} height={200} unoptimized
       onError={() => setImageFailed(true)} className="h-[100px] w-full bg-white object-cover object-top"/>}
     <span className={`flex w-full items-center ${media ? '' : 'gap-[20px] px-[19px] py-[13px]'}`}>
     {media ? <span className="relative flex h-[85px] w-[85px] shrink-0 items-center justify-center overflow-hidden bg-black/10 text-[#54656f]">
-      {visual && !imageFailed ? <Image src={visual} alt="" width={85} height={85} unoptimized
+      {message.localFile && message.kind === 'video' && localUrl ? <video src={localUrl} muted preload="metadata" className="h-full w-full object-cover"/> : visual && !imageFailed ? <Image src={visual} alt="" width={85} height={85} unoptimized
         onError={() => setImageFailed(true)} className="h-full w-full object-cover"/>
         : message.kind === 'video' ? <Video size={24}/> : <ImageIcon size={24}/>}
       {message.kind === 'video' && <VideoMark/>}
@@ -46,8 +70,11 @@ export function GoChatAttachment({ message, fileUrl, metadata }: { message: Mess
       <span className="block break-words text-[14.2px] leading-[19px] [overflow-wrap:anywhere]">{name}</span>
       <span className="block py-[3px] text-[11px] leading-[15px] text-black/60">{pageCount ? `${pageCount} ${pageCount === 1 ? 'page' : 'pages'} • ${details}` : details}</span>
     </span>
-    <span aria-hidden="true" className={`shrink-0 text-[rgba(84,101,111,.5)] group-hover/file:text-[#54656f] group-focus-visible/file:text-[#54656f] ${media ? 'ml-[6px] mr-[19px]' : 'absolute right-[19px] opacity-0 group-hover/file:opacity-100 group-focus-visible/file:opacity-100'}`}>
-      <DownloadIcon/>
+    <span className={`shrink-0 text-[rgba(84,101,111,.5)] group-hover/file:text-[#54656f] group-focus-visible/file:text-[#54656f] ${message.localFile ? 'ml-[6px] mr-[12px]' : media ? 'ml-[6px] mr-[19px]' : 'absolute right-[19px] opacity-0 group-hover/file:opacity-100 group-focus-visible/file:opacity-100'}`}>
+      {message.localFile
+        ? message.filePhase === 'waiting' ? <Clock size={24} aria-label="Waiting for connection or upload"/>
+          : message.filePhase === 'failed' ? null : <FileSpinner/>
+        : <DownloadIcon/>}
     </span>
     </span>
   </a>{metadata && <div className="flex justify-end px-1.5 pb-1">{metadata(false)}</div>}</>

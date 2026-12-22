@@ -6,6 +6,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { describeGoChatSelection, GOCHAT_FILE_LIMITS, type GoChatUploadMode } from './files'
 
 export type FileProgress = { name: string; phase: 'hashing' | 'uploading' | 'verifying'; percent: number }
+const UPLOAD_IDLE_TIMEOUT = 120_000
+const VERIFY_TIMEOUT = 330_000 // The verification route allows up to 300 seconds.
 
 async function fingerprint(file: File, signal: AbortSignal, progress: (value: number) => void) {
   const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
@@ -62,7 +64,9 @@ async function videoThumbnail(file: File): Promise<string | null> {
 }
 
 export async function sendGoChatFile(client: SupabaseClient, conversationId: string, profileId: string,
-  file: File, mode: GoChatUploadMode, signal: AbortSignal, onProgress: (progress: FileProgress) => void) {
+  file: File, mode: GoChatUploadMode, signal: AbortSignal, onProgress: (progress: FileProgress) => void,
+  messageId = crypto.randomUUID(), caption = '', uploadedPath?: string,
+  onUploaded?: (path: string) => Promise<void>) {
   const info = describeGoChatSelection(file.name, file.type, mode)
   if (!info) throw new Error(mode === 'document' ? 'Choose photos and videos from Photos & videos.' : 'Choose a supported photo or video.')
   if (!info || file.size < 1 || file.size > GOCHAT_FILE_LIMITS[info.kind])
@@ -81,51 +85,81 @@ export async function sendGoChatFile(client: SupabaseClient, conversationId: str
     projectUrl.hostname = projectUrl.hostname.replace('.supabase.co', '.storage.supabase.co')
   const endpoint = new URL('/storage/v1/upload/resumable', projectUrl).toString()
   const prefix = `${conversationId}/${profileId}/`
-  let path = prefix + crypto.randomUUID()
-  const messageId = crypto.randomUUID()
+  let path = uploadedPath ?? prefix + crypto.randomUUID()
+  if (uploadedPath && (!uploadedPath.startsWith(prefix) || !/^[0-9a-f-]{36}$/i.test(uploadedPath.slice(prefix.length))))
+    throw new Error('Invalid saved upload path.')
+  if (!uploadedPath) {
   report('uploading', 0)
   let complete: () => void = () => {}
   let fail: (error: Error) => void = () => {}
+  let lastSent = 0
+  let onBytes: () => void = () => {}
   const upload = new Upload(file, {
     endpoint, chunkSize: 6 * 1024 * 1024, retryDelays: [0, 1000, 3000, 5000, 10000, 20000],
     removeFingerprintOnSuccess: true,
-    fingerprint: async () => `gochat:${profileId}:${conversationId}:${digest}:${file.name}`,
+    fingerprint: async () => `gochat:${profileId}:${conversationId}:${messageId}:${digest}`,
     metadata: { bucketName: 'chat-files', objectName: path, contentType: info.type, cacheControl: '3600' },
     onBeforeRequest: async request => {
       const { data, error } = await client.auth.getSession()
       if (error || !data.session) throw new Error('Sign in again to upload files.')
       request.setHeader('authorization', `Bearer ${data.session.access_token}`)
     },
-    onProgress: (sent, total) => report('uploading', total ? Math.round(sent / total * 100) : 0),
+    onProgress: (sent, total) => {
+      if (sent > lastSent) { lastSent = sent; onBytes() }
+      report('uploading', total ? Math.round(sent / total * 100) : 0)
+    },
     onSuccess: () => complete(),
     onError: error => fail(error),
   })
-  const previous = (await upload.findPreviousUploads()).find(item =>
+  // Some browsers disable localStorage even when the current file can still be sent.
+  const previous = (await upload.findPreviousUploads().catch(() => [])).find(item =>
     item.metadata.objectName?.startsWith(prefix) &&
     /^[0-9a-f-]{36}$/i.test(item.metadata.objectName.slice(prefix.length)) && item.size === file.size)
   if (previous) { path = previous.metadata.objectName; upload.resumeFromPreviousUpload(previous) }
   signal.throwIfAborted()
   await new Promise<void>((resolve, reject) => {
-    const cancel = () => { void upload.abort(); reject(new DOMException('Cancelled', 'AbortError')) }
+    let timer: ReturnType<typeof setTimeout>
+    const clear = () => { clearTimeout(timer); signal.removeEventListener('abort', cancel) }
+    const cancel = () => { clear(); void upload.abort(); reject(new DOMException('Cancelled', 'AbortError')) }
+    const arm = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        clear(); void upload.abort()
+        reject(new Error('Upload stalled. Please retry this file.'))
+      }, UPLOAD_IDLE_TIMEOUT)
+    }
+    onBytes = arm
+    arm()
     signal.addEventListener('abort', cancel, { once: true })
-    complete = () => { signal.removeEventListener('abort', cancel); resolve() }
-    fail = error => { signal.removeEventListener('abort', cancel); reject(error) }
+    complete = () => { clear(); resolve() }
+    fail = error => { clear(); reject(error) }
     upload.start()
   })
   signal.throwIfAborted()
+  await onUploaded?.(path)
+  }
+  signal.throwIfAborted()
   report('verifying', 100)
   const payload = JSON.stringify({ conversationId, messageId, path, name: file.name, type: info.type, mode,
-    size: file.size, sha256: digest, thumbnail: card.thumbnail, pageCount: card.pageCount })
+    size: file.size, sha256: digest, thumbnail: card.thumbnail, pageCount: card.pageCount, caption })
   // The same message ID makes a retry safe if the response was lost.
   for (let attempt = 0; ; attempt++) {
     let response: Response
+    const verification = new AbortController()
+    const cancelVerification = () => verification.abort()
+    const timeout = setTimeout(cancelVerification, VERIFY_TIMEOUT)
+    signal.addEventListener('abort', cancelVerification, { once: true })
+    if (signal.aborted) verification.abort()
     try {
       response = await fetch('/api/gochat/files/finalize', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, signal,
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, signal: verification.signal,
       })
     } catch (error) {
       if (attempt === 0 && !signal.aborted) continue
       throw error
+    } finally {
+      clearTimeout(timeout)
+      signal.removeEventListener('abort', cancelVerification)
     }
     const result = await response.json().catch(() => ({})) as { error?: string }
     if (response.ok) return

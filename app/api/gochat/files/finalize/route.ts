@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     if (body.length > 70000) return failure('Invalid attachment.', 400)
     input = JSON.parse(body) as Record<string, unknown>
   } catch { return failure('Invalid attachment.', 400) }
-  const { conversationId, messageId, path, name, type, size, sha256, thumbnail, mode } = input
+  const { conversationId, messageId, path, name, type, size, sha256, thumbnail, mode, pageCount } = input
   if (typeof conversationId !== 'string' || !uuid.test(conversationId) ||
     typeof messageId !== 'string' || !uuid.test(messageId) || typeof path !== 'string' ||
     typeof name !== 'string' || typeof type !== 'string' || typeof size !== 'number' ||
@@ -32,7 +32,9 @@ export async function POST(request: Request) {
   if (mode !== 'media' && mode !== 'document') return failure('Invalid upload selection.', 400)
   const file = describeGoChatSelection(name, type, mode)
   if (!file || size < 1 || size > GOCHAT_FILE_LIMITS[file.kind] ||
-    (thumbnail != null && file.kind !== 'video') ||
+    (pageCount != null && (file.type !== 'application/pdf' || typeof pageCount !== 'number' ||
+      !Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 1000000)) ||
+    (thumbnail != null && file.kind !== 'video' && file.type !== 'application/pdf') ||
     (thumbnail != null && (typeof thumbnail !== 'string' || thumbnail.length > 65536 ||
       !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(thumbnail)))) return failure('Unsupported file or size.', 400)
   const access = await client.rpc('chat_can_read', { p_conversation_id: conversationId })
@@ -80,10 +82,10 @@ export async function POST(request: Request) {
       return failure('The file extension does not match its contents.', 400)
     if (file.kind !== 'document' && (!detected || !detected.mime.startsWith(file.kind + '/')))
       return failure('The file contents do not match the selected media type.', 400)
-    const result = await admin.rpc('chat_register_verified_file', {
+    const result = await admin.rpc('chat_register_file_with_card', {
       p_sender: user.id, p_conversation: conversationId, p_message: messageId, p_path: path,
       p_name: name, p_type: file.type, p_size: size, p_kind: file.kind, p_sha256: digest,
-      p_thumbnail: thumbnail ?? null,
+      p_thumbnail: thumbnail ?? null, p_page_count: pageCount ?? null,
     })
     if (result.error) return failure('Could not send the attachment.', 409)
     if (result.data?.reused) {

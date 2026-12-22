@@ -69,9 +69,11 @@ export async function sendGoChatFile(client: SupabaseClient, conversationId: str
     throw new Error('Unsupported file or size. Images up to 25 MB, videos up to 100 MB, documents up to 2 GB.')
   const report = (phase: FileProgress['phase'], percent: number) => onProgress({ name: file.name, phase, percent })
   report('hashing', 0)
-  const [digest, thumbnail] = await Promise.all([
+  const [digest, card] = await Promise.all([
     fingerprint(file, signal, percent => report('hashing', percent)),
-    info.kind === 'video' ? videoThumbnail(file) : Promise.resolve(null),
+    info.kind === 'video' ? videoThumbnail(file).then(thumbnail => ({ thumbnail, pageCount: null }))
+      : info.type === 'application/pdf' ? import('./pdf-card').then(({ createPdfCard }) => createPdfCard(file, signal))
+      : Promise.resolve({ thumbnail: null, pageCount: null }),
   ])
   signal.throwIfAborted()
   const projectUrl = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!)
@@ -113,7 +115,7 @@ export async function sendGoChatFile(client: SupabaseClient, conversationId: str
   signal.throwIfAborted()
   report('verifying', 100)
   const payload = JSON.stringify({ conversationId, messageId, path, name: file.name, type: info.type, mode,
-    size: file.size, sha256: digest, thumbnail })
+    size: file.size, sha256: digest, thumbnail: card.thumbnail, pageCount: card.pageCount })
   // The same message ID makes a retry safe if the response was lost.
   for (let attempt = 0; ; attempt++) {
     let response: Response

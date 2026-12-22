@@ -27,10 +27,14 @@ export function GoChatAttachment({ message, fileUrl, metadata }: { message: Mess
   const media = message.kind === 'image' || message.kind === 'video'
   const browserImage = message.kind === 'image' && /^image\/(jpeg|png|webp|avif|bmp)$/i.test(message.attachmentType ?? '')
   const visual = message.kind === 'video' ? message.attachmentThumbnail : browserImage ? fileUrl : null
+  const pdfThumbnail = extension === 'PDF' && message.attachmentThumbnail
   const details = [extension, size].filter(Boolean).join(' • ')
+  const pageCount = extension === 'PDF' ? message.attachmentPageCount : null
 
   return <><a href={`/api/gochat/files/${message.id}`} aria-label={`Download ${name}`}
     className={`group/file relative flex w-[330px] max-w-full flex-col overflow-hidden rounded-[6px] bg-[rgba(194,189,184,.15)] text-[#0a0a0a] focus-visible:outline-2 focus-visible:outline-[#1d4b40]`}>
+    {pdfThumbnail && !imageFailed && <Image src={pdfThumbnail} alt="" width={660} height={200} unoptimized
+      onError={() => setImageFailed(true)} className="h-[100px] w-full bg-white object-cover object-top"/>}
     <span className={`flex w-full items-center ${media ? '' : 'gap-[20px] px-[19px] py-[13px]'}`}>
     {media ? <span className="relative flex h-[85px] w-[85px] shrink-0 items-center justify-center overflow-hidden bg-black/10 text-[#54656f]">
       {visual && !imageFailed ? <Image src={visual} alt="" width={85} height={85} unoptimized
@@ -40,7 +44,7 @@ export function GoChatAttachment({ message, fileUrl, metadata }: { message: Mess
     </span> : <GoChatFileIcon name={name}/>}
     <span className={`min-w-0 flex-1 ${media ? 'ml-[10px] py-[13px]' : ''}`}>
       <span className="block break-words text-[14.2px] leading-[19px] [overflow-wrap:anywhere]">{name}</span>
-      <span className="block py-[3px] text-[11px] leading-[15px] text-black/60">{details}</span>
+      <span className="block py-[3px] text-[11px] leading-[15px] text-black/60">{pageCount ? `${pageCount} ${pageCount === 1 ? 'page' : 'pages'} • ${details}` : details}</span>
     </span>
     <span aria-hidden="true" className={`shrink-0 text-[rgba(84,101,111,.5)] group-hover/file:text-[#54656f] group-focus-visible/file:text-[#54656f] ${media ? 'ml-[6px] mr-[19px]' : 'absolute right-[19px] opacity-0 group-hover/file:opacity-100 group-focus-visible/file:opacity-100'}`}>
       <DownloadIcon/>

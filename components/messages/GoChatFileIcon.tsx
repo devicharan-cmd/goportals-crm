@@ -1,18 +1,30 @@
-const sheet = 'M1 5.8c0-1.68 0-2.52.33-3.16a3 3 0 0 1 1.3-1.31C3.29 1 4.13 1 5.8 1h5.55c.98 0 1.47 0 1.93.11.4.1.8.26 1.15.48.4.25.75.6 1.44 1.28L17 4l2.13 2.13a8.36 8.36 0 0 1 1.28 1.44 4 4 0 0 1 .48 1.15c.11.46.11.95.11 1.93v9.55c0 1.68 0 2.52-.33 3.16a3 3 0 0 1-1.3 1.31c-.65.33-1.49.33-3.17.33H5.8c-1.68 0-2.52 0-3.16-.33a3 3 0 0 1-1.31-1.3C1 22.71 1 21.87 1 20.2V5.8Z'
-const fold = 'm20.71 8.1-5.97-.03a1 1 0 0 1-1-1l.03-5.82c.21.09.43.2.63.32.4.24.74.58 1.43 1.26L17 4l2.14 2.13c.7.7 1.06 1.04 1.3 1.45a4 4 0 0 1 .27.51Z'
+'use client'
 
-export function GoChatFileIcon({ name }: { name: string }) {
+import { useId } from 'react'
+import { goChatReferenceFont } from './gochat-reference-font'
+
+// Paths and filter definitions from the signed-in WhatsApp Web document icons.
+function DocumentGlyph({ office }: { office: boolean }) {
+  const filterId = useId().replace(/:/g, '')
+  return <svg aria-hidden="true" width="26" height="31" viewBox="0 0 22 26" preserveAspectRatio="xMidYMid meet" fill="none">
+    {office ? <><path fill="currentColor" d="M1 5.8c0-1.68 0-2.52.33-3.16a3 3 0 0 1 1.3-1.31C3.29 1 4.13 1 5.8 1h5.55c.98 0 1.47 0 1.93.11.4.1.8.26 1.15.48.4.25.75.6 1.44 1.28L17 4l2.13 2.13a8.36 8.36 0 0 1 1.28 1.44 4 4 0 0 1 .48 1.15c.11.46.11.95.11 1.93v9.55c0 1.68 0 2.52-.33 3.16a3 3 0 0 1-1.3 1.31c-.65.33-1.49.33-3.17.33H5.8c-1.68 0-2.52 0-3.16-.33a3 3 0 0 1-1.31-1.3C1 22.71 1 21.87 1 20.2z"></path><path stroke="#fff" strokeOpacity="0.15" strokeWidth="0.5" d="M11.35.75H12c.57 0 .96.03 1.33.12l.33.09q.47.15.9.42l.17.1c.37.26.72.62 1.32 1.22l1.13 1.12 2.12 2.13.46.46c.4.41.66.7.86 1.03l.17.29q.23.45.34.93l.04.2c.08.44.08.95.08 1.8v9.54c0 .84 0 1.48-.04 2-.04.44-.1.81-.25 1.14l-.07.14a3.25 3.25 0 0 1-1.19 1.29l-.22.13c-.37.18-.77.27-1.29.3-.51.05-1.15.05-1.99.05H5.8c-.84 0-1.48 0-1.99-.04a3.6 3.6 0 0 1-1.15-.25l-.14-.07a3.25 3.25 0 0 1-1.29-1.19l-.13-.22a3.37 3.37 0 0 1-.3-1.29c-.05-.51-.05-1.15-.05-1.99V5.8c0-.84 0-1.48.04-1.99.04-.52.13-.92.31-1.29l.13-.22a3.25 3.25 0 0 1 1.3-1.2l.13-.06C3 .9 3.36.83 3.81.79 4.32.75 4.96.75 5.8.75z"></path><g filter={`url(#${filterId})`}><path fill="#fff" fillOpacity="0.4" fillRule="evenodd" d="m20.71 8.1-5.97-.03a1 1 0 0 1-1-1l.03-5.82a4 4 0 0 1 .63.32c.4.24.74.58 1.43 1.26L17 4l2.14 2.13c.7.7 1.06 1.04 1.3 1.45q.16.25.27.51" clipRule="evenodd" shapeRendering="crispEdges"></path></g><rect width="9.6" height="1.2" x="6.2" y="13.1" fill="#fff" rx="0.6"></rect><rect width="9.6" height="1.2" x="6.2" y="15.9" fill="#fff" rx="0.6"></rect><rect width="7.2" height="1.2" x="6.2" y="18.7" fill="#fff" rx="0.6"></rect><defs><filter id={filterId} width="7.97" height="7.84" x="13.24" y="1.25" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feFlood floodOpacity="0" result="BackgroundImageFix"></feFlood><feColorMatrix in="SourceAlpha" result="hardAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0"></feColorMatrix><feOffset dy="0.5"></feOffset><feGaussianBlur stdDeviation="0.25"></feGaussianBlur><feComposite in2="hardAlpha" operator="out"></feComposite><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.25 0"></feColorMatrix><feBlend in2="BackgroundImageFix" result="effect1_dropShadow_256_25420"></feBlend><feBlend in="SourceGraphic" in2="effect1_dropShadow_256_25420" result="shape"></feBlend></filter></defs></> : <><path fill="currentColor" d="M1 5.8c0-1.68 0-2.52.33-3.16a3 3 0 0 1 1.3-1.31C3.29 1 4.13 1 5.8 1h5.55c.98 0 1.47 0 1.93.11.4.1.8.26 1.15.48.4.25.75.6 1.44 1.28L17 4l2.13 2.13a8.36 8.36 0 0 1 1.28 1.44 4 4 0 0 1 .48 1.15c.11.46.11.95.11 1.93v9.55c0 1.68 0 2.52-.33 3.16a3 3 0 0 1-1.3 1.31c-.65.33-1.49.33-3.17.33H5.8c-1.68 0-2.52 0-3.16-.33a3 3 0 0 1-1.31-1.3C1 22.71 1 21.87 1 20.2V5.8Z"></path><path stroke="#fff" strokeOpacity="0.15" strokeWidth="0.5" d="m21.13 8.66-.24.06.24-.06a4.25 4.25 0 0 0-.5-1.22c-.27-.43-.64-.8-1.3-1.46l-.03-.03-2.12-2.13-1.13-1.12-.03-.03a8.16 8.16 0 0 0-1.46-1.3 4.25 4.25 0 0 0-1.23-.5c-.48-.12-1-.12-1.94-.12h-5.6c-.83 0-1.47 0-1.98.04-.52.04-.92.13-1.28.31A3.25 3.25 0 0 0 1.1 2.52C.92 2.9.83 3.3.79 3.81.75 4.32.75 4.96.75 5.79v14.42c0 .83 0 1.47.04 1.98.04.52.13.92.31 1.29a3.25 3.25 0 0 0 1.42 1.42c.37.18.77.27 1.29.3.5.05 1.15.05 1.98.05H16.2c.83 0 1.47 0 1.98-.04.52-.04.92-.13 1.29-.31a3.25 3.25 0 0 0 1.42-1.42c.18-.37.27-.77.3-1.29.05-.5.05-1.15.05-1.98v-9.6c0-.94 0-1.45-.12-1.94Z"></path><g filter={`url(#${filterId})`}><path fill="#fff" fillOpacity="0.4" fillRule="evenodd" d="m20.71 8.1-5.97-.03a1 1 0 0 1-1-1l.03-5.82c.21.09.43.2.63.32.4.24.74.58 1.43 1.26L17 4l2.14 2.13c.7.7 1.06 1.04 1.3 1.45a4 4 0 0 1 .27.51Z" clipRule="evenodd" shapeRendering="crispEdges"></path></g><defs><filter id={filterId} width="7.97" height="7.84" x="13.24" y="1.25" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse"><feFlood floodOpacity="0" result="BackgroundImageFix"></feFlood><feColorMatrix in="SourceAlpha" result="hardAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0"></feColorMatrix><feOffset dy="0.5"></feOffset><feGaussianBlur stdDeviation="0.25"></feGaussianBlur><feComposite in2="hardAlpha" operator="out"></feComposite><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.25 0"></feColorMatrix><feBlend in2="BackgroundImageFix" result="effect1_dropShadow_491_191"></feBlend><feBlend in="SourceGraphic" in2="effect1_dropShadow_491_191" result="shape"></feBlend></filter></defs></>}
+  </svg>
+}
+
+export function GoChatFileIcon({ name, selection = false }: { name: string; selection?: boolean }) {
   const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : ''
-  const [color, label] = ['xls', 'xlsx'].includes(ext) ? ['#218d51', 'X']
+  const selectionMedia = selection && ['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'heic', 'heif', 'tif', 'tiff',
+    'mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v', 'mpg', 'mpeg', '3gp'].includes(ext)
+  const [color, label] = selectionMedia ? ['#757778', ext.toUpperCase().slice(0, 3)]
+    : ['xls', 'xlsx'].includes(ext) ? ['#218d51', 'X']
     : ['doc', 'docx'].includes(ext) ? ['#027eb5', 'W']
     : ['ppt', 'pptx'].includes(ext) ? ['#d24726', 'P']
     : ext === 'pdf' ? ['#d10335', 'PDF']
     : ['zip', 'rar', '7z'].includes(ext) ? ['#757778', ext.toUpperCase()]
     : ['#027eb5', '']
-  return <svg aria-hidden="true" width="26" height="31" viewBox="0 0 22 26" className="shrink-0" style={{ color }}>
-    <path fill="currentColor" d={sheet}/>
-    <path fill="#fff" fillOpacity=".4" d={fold}/>
-    {label ? <text x="11" y="20" textAnchor="middle" fill="#fff" fontSize={label.length > 1 ? 7 : 11} fontWeight="700" fontFamily="Arial, sans-serif">{label}</text>
-      : <path d="M6 13h10M6 16h10M6 19h6" stroke="#fff" strokeWidth="1.4" strokeLinecap="round"/>}
-  </svg>
+  return <span aria-hidden="true" className={`relative inline-flex h-[31px] w-[26px] shrink-0 ${goChatReferenceFont.className}`} style={{ color }}>
+    <DocumentGlyph office={!label}/>
+    {label && <span className="pointer-events-none absolute inset-x-0 text-center font-semibold leading-none text-white"
+      style={{ bottom: label.length === 1 ? '6.14px' : '6.14px', fontSize: label.length === 1 ? 12 : label === 'PDF' ? 8 : 7 }}>{label}</span>}
+  </span>
 }

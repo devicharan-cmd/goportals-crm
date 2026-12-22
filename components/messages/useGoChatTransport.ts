@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { chatOutbox } from '@/lib/gochat/outbox'
+import { fileOutbox, flushFileOutbox, listenForFileOutboxChanges, pauseFileUploads } from '@/lib/gochat/file-outbox'
 
 // Mounted in the application shell so delivery continues outside the chat page.
 export function useGoChatTransport(client: SupabaseClient, profileId?: string) {
@@ -47,11 +48,45 @@ export function useGoChatTransport(client: SupabaseClient, profileId?: string) {
   }, [client, profileId])
 
   useEffect(() => {
+    const stopListening = listenForFileOutboxChanges()
+    let pending = false
+    let live = true
+    let revision = 0
+    const updatePending = () => {
+      if (!profileId) return
+      const current = ++revision
+      void fileOutbox.list(profileId).then(entries => {
+        if (live && current === revision) pending = entries.some(entry => !entry.failed)
+      }).catch(() => {})
+    }
+    const warn = (event: BeforeUnloadEvent) => {
+      if (pending) { event.preventDefault(); event.returnValue = '' }
+    }
     const run = () => { void reconcile() }
+    const runFiles = () => { if (profileId) void flushFileOutbox(client, profileId).catch(() => {}) }
+    updatePending()
+    window.addEventListener('gochat-file-outbox-changed', updatePending)
+    window.addEventListener('beforeunload', warn)
     run()
+    runFiles()
     window.addEventListener('online', run)
-    const timer = window.setInterval(run, 15000)
-    return () => { window.removeEventListener('online', run); window.clearInterval(timer) }
-  }, [reconcile])
+    window.addEventListener('online', runFiles)
+    window.addEventListener('offline', pauseFileUploads)
+    window.addEventListener('offline', runFiles)
+    window.addEventListener('gochat-file-outbox-start', runFiles)
+    const timer = window.setInterval(() => { run(); runFiles() }, 15000)
+    return () => {
+      live = false
+      stopListening()
+      window.removeEventListener('gochat-file-outbox-changed', updatePending)
+      window.removeEventListener('beforeunload', warn)
+      window.removeEventListener('online', run)
+      window.removeEventListener('online', runFiles)
+      window.removeEventListener('offline', pauseFileUploads)
+      window.removeEventListener('offline', runFiles)
+      window.removeEventListener('gochat-file-outbox-start', runFiles)
+      window.clearInterval(timer); pauseFileUploads()
+    }
+  }, [reconcile, client, profileId])
   return reconcile
 }

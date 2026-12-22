@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@keyframes gochat-discard-enter {
+  0% { opacity: 0; transform: scale(0.95); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
 /* Local Plus Jakarta Sans files keep CRM typography available in every environment. */
 @font-face {
   font-family: "Plus Jakarta Sans";
@@ -1484,6 +1489,10 @@ button[aria-haspopup="listbox"]:focus {
 .gochat-message-scroll {
   padding-inline-start: 22px;
 }
+@keyframes gochat-file-spin {
+  to { transform: rotate(360deg); }
+}
+
 .gochat-message-bubble {
   --WDS-systems-bubble-surface-incoming: #FFFFFF;
   --WDS-systems-bubble-surface-outgoing: #D9FDD3;

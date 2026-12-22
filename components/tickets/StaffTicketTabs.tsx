@@ -168,7 +168,7 @@ export function StaffTicketTabs({ activeStatus, initialCounts, clientId = '', po
           <span className="min-w-0 truncate">{tab.label}</span>
           <span className={cn(
             'ml-1 inline-flex aspect-square min-w-5 shrink-0 items-center justify-center rounded-full p-0.5 text-[9px] font-semibold leading-none tabular-nums',
-            counts?.[tab.key] ? 'bg-[#95C12C] text-white' : 'bg-slate-200 text-[#0F172A]',
+            counts?.[tab.key] ? 'bg-[#C9EC5E] text-white' : 'bg-slate-200 text-[#0F172A]',
           )}>
             {counts ? (counts[tab.key] > 99 ? '99+' : counts[tab.key]) : '·'}
           </span>

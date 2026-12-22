@@ -1432,23 +1432,35 @@ button[aria-haspopup="listbox"]:focus {
 ::-webkit-scrollbar-thumb:hover { background-color: #034C68; }
 
 .gochat-conversation-surface {
-  background-color: var(--crm-surface);
+  background-color: var(--crm-app-bg);
   background-image: url('/gochat-doodle.svg');
   background-repeat: repeat;
   background-size: 240px 240px;
 }
 
+/* WhatsApp Web bubble surface declarations and resolved light-theme tokens. */
+.gochat-message-bubble {
+  --WDS-systems-bubble-surface-incoming: #FFFFFF;
+  --WDS-systems-bubble-surface-outgoing: #D9FDD3;
+}
+.gochat-message-bubble-incoming {
+  background-color: var(--WDS-systems-bubble-surface-incoming);
+}
+.gochat-message-bubble-outgoing {
+  background-color: var(--WDS-systems-bubble-surface-outgoing);
+}
+
 .gochat-message-menu {
   position: fixed;
   z-index: 60;
-  width: 200px;
+  width: max-content;
   max-width: calc(100vw - 16px);
   overflow-y: auto;
-  padding: 5px;
-  border: 1px solid var(--crm-border);
+  padding: 4px;
+  border: 1px solid rgb(0 0 0 / 10%);
   border-radius: 16px;
-  background: var(--crm-surface);
-  box-shadow: 0 16px 34px -16px rgb(21 32 28 / 38%);
+  background: #fff;
+  box-shadow: 0 12px 16px -4px rgb(10 10 10 / 10%);
   animation: gochat-message-menu-motion 350ms cubic-bezier(.34, 1.56, .64, 1) both,
     gochat-message-menu-fade 200ms ease both;
 }
@@ -1499,6 +1511,228 @@ button[aria-haspopup="listbox"]:focus {
 }
 .gochat-scroll button:disabled {
   cursor: default;
+}
+.gochat-composer-tool > button {
+  position: relative;
+  cursor: pointer;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  padding: 0;
+  transition: transform 150ms cubic-bezier(0.31, 0.94, 0.34, 1);
+}
+.gochat-composer-tool > button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: transparent;
+  pointer-events: none;
+  transition: background-color 150ms cubic-bezier(0.31, 0.94, 0.34, 1);
+}
+.gochat-composer-tool > button:hover::after {
+  background: rgba(194, 189, 184, 0.1);
+}
+.gochat-composer-tool > button:hover {
+  color: rgb(10, 10, 10);
+}
+.gochat-composer-tool > button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.gochat-attachment-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 150px;
+  max-width: 260px;
+  padding: 4px;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 16px -4px rgb(10 10 10 / 10%);
+}
+.gochat-attachment-item {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #0a0a0a;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gochat-attachment-item > svg {
+  flex: none;
+  margin: 0 11px;
+}
+.gochat-attachment-item:hover {
+  background: rgba(194, 189, 184, 0.1);
+}
+.gochat-attachment-item:focus-visible,
+.gochat-attachment-item:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.gochat-poll-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 40%);
+}
+.gochat-poll-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(364px, 100%);
+  height: min(700px, 90vh);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--crm-surface, #fdfdfa);
+  color: #182b25;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+}
+.gochat-poll-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.gochat-poll-header h2, .gochat-poll-content h3 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.gochat-poll-header button, .gochat-poll-field button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #34443e;
+  cursor: pointer;
+}
+.gochat-poll-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+}
+.gochat-poll-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  border-bottom: 1px solid #a8b2ac;
+}
+.gochat-poll-field:focus-within {
+  border-bottom: 2px solid #1d4b40;
+}
+.gochat-poll-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15px;
+}
+.gochat-poll-options-title { margin-top: 24px; }
+.gochat-poll-option { margin-top: 12px; }
+.gochat-poll-grip { color: #66726c; cursor: grab; }
+.gochat-poll-settings { margin-top: 24px; }
+.gochat-poll-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  font-size: 15px;
+  cursor: pointer;
+}
+.gochat-poll-switch {
+  display: flex;
+  width: 34px;
+  height: 18px;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: #d5d9d5;
+}
+.gochat-poll-switch span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+  transition: transform 150ms ease;
+}
+.gochat-poll-switch.is-on { background: #1d4b40; }
+.gochat-poll-switch.is-on span { transform: translateX(16px); }
+.gochat-poll-date { width: 100%; padding: 6px; border: 1px solid #a8b2ac; border-radius: 6px; }
+.gochat-poll-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 16px;
+  background: rgb(194 189 184 / 10%);
+}
+.gochat-poll-footer button {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #1d4b40;
+  color: white;
+  cursor: pointer;
+}
+.gochat-poll-footer button:disabled { opacity: .55; cursor: default; }
+.gochat-poll-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+.gochat-composer-tooltip {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  z-index: 30;
+  transform: translateX(-50%);
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  border-radius: 4px;
+  background: rgb(36, 38, 38);
+  color: #fff;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  box-shadow: 0 0 20px rgb(0 0 0 / 20%), 0 1px 0 rgb(0 0 0 / 4%);
+  transition: opacity 100ms linear, visibility 0s linear 100ms;
+}
+.gochat-composer-tool > button:hover + .gochat-composer-tooltip,
+.gochat-composer-tool > button:focus-visible + .gochat-composer-tooltip {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
 }
 .gochat-emoji-trigger {
   position: relative;

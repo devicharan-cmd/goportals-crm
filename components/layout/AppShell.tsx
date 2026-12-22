@@ -832,11 +832,11 @@ export function AppShell({
                       />
                       {!compact && <span className="sidebar-nav-label flex-1 text-sm leading-6">{item.label}</span>}
                       {!!count && (compact
-                        ? <span className={cn('absolute right-1 top-1 h-2 w-2 rounded-full', item.badge === 'urgent' ? 'bg-gradient-to-r from-red-600 to-rose-500' : 'bg-[#95C12C]')} />
+                        ? <span className={cn('absolute right-1 top-1 h-2 w-2 rounded-full', item.badge === 'urgent' ? 'bg-gradient-to-r from-red-600 to-rose-500' : 'bg-[#C9EC5E]')} />
                         : <span className={cn('inline-flex aspect-square min-w-5 items-center justify-center rounded-full p-0.5 text-[11px] font-bold leading-none',
                             item.badge === 'urgent'
                               ? 'shrink-0 bg-gradient-to-r from-red-600 to-rose-500 text-white'
-                              : 'bg-[#95C12C] text-[#011B26]')}>{count}</span>)}
+                              : 'bg-[#C9EC5E] text-[#011B26]')}>{count}</span>)}
                     </Link>
                   </li>
                 )
@@ -963,7 +963,7 @@ export function AppShell({
             >
         <SprigNotificationIcon className="h-5 w-5" />
               {liveCounts.notifications > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 inline-grid aspect-square min-w-5 translate-x-1/4 -translate-y-1/4 place-items-center rounded-full bg-[#95C12C] p-0.5 text-center text-[9px] font-semibold leading-none tabular-nums text-white ring-2 ring-white">
+                <span className="absolute -right-0.5 -top-0.5 inline-grid aspect-square min-w-5 translate-x-1/4 -translate-y-1/4 place-items-center rounded-full bg-[#C9EC5E] p-0.5 text-center text-[9px] font-semibold leading-none tabular-nums text-white ring-2 ring-white">
                   {liveCounts.notifications > 9 ? '9+' : liveCounts.notifications}
                 </span>
               )}

@@ -13,6 +13,7 @@ import { ChatPanelTransition } from '@/components/messages/ChatPanelTransition'
 import { AttachmentMenuIcon } from '@/components/messages/AttachmentMenuIcon'
 import { GoChatPollComposer } from '@/components/messages/GoChatPollComposer'
 import { DoubleCheck, GoChatMessageBubble } from '@/components/messages/GoChatMessageBubble'
+import { GoChatMessageInfo } from './GoChatMessageInfo'
 import { GoChatPinBanner, GoChatPinDialog, type MessagePin, type PinDuration } from './GoChatPins'
 import { GoChatGroupPermissions } from './GoChatGroupPermissions'
 import { GoChatGroupNameDialog } from './GoChatGroupNameDialog'
@@ -45,7 +46,8 @@ function mergeChatReceipts(current: Record<string, Receipt>, rows: (Receipt & { 
   const next = { ...current }
   for (const row of rows) {
     const previous = next[row.message_id]
-    if (!previous || row.read_count >= previous.read_count && row.delivered >= previous.delivered) next[row.message_id] = row
+    if (!previous || row.recipients !== previous.recipients ||
+      row.read_count >= previous.read_count && row.delivered >= previous.delivered) next[row.message_id] = row
   }
   return next
 }
@@ -116,6 +118,13 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     return () => { live = false }
   }, [selected, privateReplyRequests, supabase])
   const [info, setInfo] = useState(false)
+  const [messageInfoId, setMessageInfoId] = useState<string | null>(null)
+  const closeMessageInfo = useCallback(() => {
+    setMessageInfoId(null)
+    if (messageInfoId) requestAnimationFrame(() => {
+      document.querySelector<HTMLButtonElement>(`[data-gochat-message-id="${CSS.escape(messageInfoId)}"] button[aria-label="Message actions"]`)?.focus({ preventScroll: true })
+    })
+  }, [messageInfoId])
   const [newPanel, setNewPanel] = useState<'chat' | 'group' | null>(null)
   const [groupStep, setGroupStep] = useState<'members' | 'details'>('members')
   const [groupAudience, setGroupAudience] = useState<'staff' | 'client'>('staff')
@@ -616,6 +625,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     setAddingMember(false)
     setSelected(id)
     setInfo(false)
+    setMessageInfoId(null)
   }
 
   async function loadOlder() {
@@ -732,6 +742,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       })
     }
     if (event.event_kind === 'receipts') {
+      setReceiptVersion(version => version + 1)
       const ids = new Set(selectedRef.current === id
         ? messagesRef.current.filter(message => message.senderId === me.id).map(message => message.id) : [])
       if (event.message_id) ids.add(event.message_id)
@@ -1163,6 +1174,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     const valid = files.filter(file => validateFileSelection(file, mode))
     if (valid.length) {
       setInfo(false)
+      setMessageInfoId(null)
       setMenu(false)
       setEmojiOpen(false)
       setSelection({ files: valid.slice(0, 100), mode, conversationId: active.id })
@@ -1427,7 +1439,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         videoAction={<ChatVideoComingSoon disabled={!!selection}/>}
         disabled={!!selection}
         menuOpen={menu} pinned={!!active.pinnedAt} muted={!!active.mutedUntil}
-        onBack={() => openConversation(null)} onInfo={() => setInfo(true)}
+        onBack={() => openConversation(null)} onInfo={() => { setMessageInfoId(null); setInfo(true) }}
         onMenu={() => setMenu(!menu)} onPreference={action => void preference(action)}
       />
         {!selection && <GoChatPinBanner pins={pins} viewerId={me.id} fileUrls={signedUrls} onJump={messageId => void jumpToPinned(messageId)} onUnpin={canPinMessages ? messageId => void setMessagePin(messageId, 'unpin') : undefined}/>}
@@ -1438,6 +1450,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   replyLabel={privateReplies[m.id]?.label}
   fileUrl={m.attachmentPath ? signedUrls[m.attachmentPath] : undefined} onRequestPdfUrl={signFiles} receipt={receipts[m.id]}
   menuOpen={messageMenu === m.id} onMenuChange={setMessageMenu}
+  onMessageInfo={() => { setInfo(false); setMessageInfoId(m.id) }}
   onReply={() => setReply(m)} onForward={() => { setFileForwardError(null); setForwardId(m.id) }}
   onReplyPrivately={active.kind === 'group' && m.senderId !== me.id && !m.deletedAt && active.members.some(member => member.id === m.senderId)
     ? () => { const person = active.members.find(member => member.id === m.senderId); if (person) void startDirect(person, { ...m, privateGroup: active.title }) }
@@ -1515,6 +1528,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         }} onDiscardCancel={() => { pendingFileNavigation.current = null }}
         onSend={queueFiles}/>}
     </section>
+    {messageInfoId && active && !selection && !newPanel && (() => {
+      const message = messages.find(item => item.id === messageInfoId && item.senderId === me.id && !item.deletedAt && !item.delivery)
+      return message ? <GoChatMessageInfo key={message.id} message={message} members={active.members.filter(member => member.id !== me.id)}
+        fileUrl={message.attachmentPath ? signedUrls[message.attachmentPath] : undefined}
+        onRequestPdfUrl={signFiles} pinned={pins.some(pin => pin.message.id === message.id)}
+        revision={receiptVersion} suspended={!!forwardId} onClose={closeMessageInfo}
+        onForward={() => { setFileForwardError(null); setForwardId(message.id) }}/> : null
+    })()}
     {info && active && !selection && !pinPermissionsOpen && <aside className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar absolute inset-y-0 right-0 z-10 overflow-y-auto md:relative`}>
       <header className="mb-6 flex items-center gap-3">
         <button type="button" onClick={() => setInfo(false)} aria-label="Close info" className="gochat-info-close"><X size={19}/></button>
@@ -1638,12 +1659,6 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       onCreate={createPoll}/>}
     {forwardId && forwardingFile && <GoChatFileForwardPicker recipients={fileForwardRecipients}
       caption={forwardingFile.body} busy={forwardBusy} error={fileForwardError}
-      onNewGroup={canCreateGroup ? () => {
-        setForwardId(null)
-        setGroupStep('members')
-        setGroupAudience(canCreateStaffGroup ? 'staff' : 'client')
-        setNewPanel('group')
-      } : undefined}
       onClose={() => { if (!forwardBusy) setForwardId(null) }}
       onForward={(recipients, caption) => void forwardFile(recipients, caption)}/>}
     {forwardId && !forwardingFile && <GoChatForwardPicker recipients={forwardRecipients} busy={forwardBusy}

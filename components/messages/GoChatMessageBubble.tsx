@@ -29,6 +29,7 @@ type Props = {
   receipt: { recipients: number; delivered: number; read_count: number } | undefined
   menuOpen: boolean
   onMenuChange: (id: string | null) => void
+  onMessageInfo: () => void
   onReply: () => void
   onReplyPrivately?: () => void
   onForward: () => void
@@ -62,7 +63,7 @@ export function DoubleCheck({ read }: { read: boolean }) {
 }
 
 export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, replyLabel, fileUrl, onRequestPdfUrl, receipt, menuOpen,
-  onMenuChange, onReply, onReplyPrivately, onForward, onEdit, onDelete, pinned, onPin, onReact, onRetry, onCancelFile, onVote, onMessageSender, onHideDeleted }: Props) {
+  onMenuChange, onMessageInfo, onReply, onReplyPrivately, onForward, onEdit, onDelete, pinned, onPin, onReact, onRetry, onCancelFile, onVote, onMessageSender, onHideDeleted }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const bubble = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -71,7 +72,6 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
   const [position, setPosition] = useState({ top: 0, left: 0, maxHeight: 224 })
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number; maxHeight: number; origin: string } | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [infoOpen, setInfoOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [fileErrorOpen, setFileErrorOpen] = useState(false)
   const [toolbarAbove, setToolbarAbove] = useState(false)
@@ -302,7 +302,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       '--menu-enter-y': menuPosition.origin.startsWith('bottom') ? '8px' : '-8px',
     } as React.CSSProperties : { visibility: 'hidden' }}>
         {m.deletedAt && onMessageSender && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onMessageSender() }}><GoChatMenuIcon name="message"/>Message {m.senderName || sender?.name}</button>}
-        {mine && !m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); setInfoOpen(true) }}><GoChatMenuIcon name="info"/>Message info</button>}
+        {mine && !m.deletedAt && !m.delivery && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onMessageInfo() }}><GoChatMenuIcon name="info"/>Message info</button>}
         {!m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onReply(); onMenuChange(null) }}><GoChatMenuIcon name="reply"/>Reply</button>}
         {onReplyPrivately && !m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onReplyPrivately(); onMenuChange(null) }}><GoChatMenuIcon name="private"/>Reply privately</button>}
         {!m.deletedAt && onMessageSender && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onMessageSender() }}><GoChatMenuIcon name="message"/>Message {m.senderName || sender?.name}</button>}
@@ -331,14 +331,6 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     {pickerOpen && createPortal(<div ref={menu} style={{ top: position.top, left: position.left }} className="gochat-emoji-picker fixed z-[70] w-[min(320px,calc(100vw-16px))] overflow-hidden rounded-xl border border-[#d6dad0] bg-[#fdfdfa] shadow-lg">
       <div className="gochat-emoji-scroll grid grid-cols-8 gap-1 overflow-y-auto p-2" style={{ maxHeight: position.maxHeight - 2 }}>
         {GOCHAT_PICKER_EMOJIS.map(emoji => <button key={emoji} type="button" aria-label={emoji} onClick={() => { onReact(emoji); setPickerOpen(false) }} className="rounded p-1 text-lg hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee]">{emoji}</button>)}
-      </div>
-    </div>, document.body)}
-    {infoOpen && createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={() => setInfoOpen(false)}>
-      <div role="dialog" aria-modal="true" aria-label="Message info" className="w-72 rounded-xl bg-[#fdfdfa] p-4 text-sm shadow-lg" onClick={event => event.stopPropagation()}>
-        <h2 className="mb-3 font-semibold">Message info</h2>
-        <p>Read: {receipt ? `${receipt.read_count} of ${receipt.recipients}` : 'Unavailable'}</p>
-        <p>Delivered: {receipt ? `${receipt.delivered} of ${receipt.recipients}` : 'Unavailable'}</p>
-        <button className="mt-4 text-[#1d4b40]" onClick={() => setInfoOpen(false)}>Close</button>
       </div>
     </div>, document.body)}
   </div>

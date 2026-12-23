@@ -172,7 +172,7 @@ export function AppShell({
     return () => window.removeEventListener('gochat-read-state', onRead)
   }, [refreshUnreadChats])
   useChatEvents(chatClient, user.id, event => {
-    if (event.event_kind === 'message') void reconcileChat()
+    if (event.event_kind === 'message' || event.event_kind === 'membership') void reconcileChat()
     if (event.event_kind !== 'typing' && event.event_kind !== 'receipts') refreshUnreadChats()
   }, () => { refreshUnreadChats(); void reconcileChat() })
   const [isOffline, setIsOffline] = useState(false)

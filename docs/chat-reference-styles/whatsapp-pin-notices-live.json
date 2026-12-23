@@ -1,0 +1,21 @@
+{
+  "source": "Signed-in WhatsApp Web, testing group, DevTools getComputedStyle",
+  "observed": {
+    "noticeTextColor": "rgba(0, 0, 0, 0.6)",
+    "noticeFontSize": "12.5px",
+    "noticeFontWeight": "400",
+    "noticeTextLineHeight": "21px",
+    "noticeBackground": "rgba(255, 255, 255, 0.9)",
+    "noticePadding": "5px 12px 6px",
+    "noticeBorderRadius": "7.5px",
+    "noticeBoxShadow": "rgba(11, 20, 26, 0.13) 0px 1px 0.5px 0px",
+    "noticeHeight": 32,
+    "rowPadding": "0px 0px 12px"
+  },
+  "flow": [
+    "Pinning produces a centered system notice identifying the actor.",
+    "The sender sees You pinned a message. Other members see the actor's name.",
+    "The chat list previews the latest pin notice and moves the conversation by activity time."
+  ],
+  "notes": "Notice surface measured on the visible chat message. The fifth-pin replacement policy is based on published rollout reports."
+}

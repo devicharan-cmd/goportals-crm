@@ -1,0 +1,98 @@
+{
+  "sources": {
+    "runtime": "Earlier signed-in capture in whatsapp-unlinked.json: verifiedRuntimeStyles. signedInDeletedIncoming contains later live DevTools measurements.",
+    "stylesheet": "whatsapp-unlinked.json: applicationStylesheets (public WhatsApp Web CSS)",
+    "visual": "User-provided signed-in WhatsApp deleted-message screenshots",
+    "publicMessageFormatting": "https://static.whatsapp.net/rsrc.php/v4i_FY4/yx/l/en_GB-j/Extwn1Pkh1g.js"
+  },
+  "publicMessageFormatting": {
+    "module": "WAWebFormatRevokedMsg",
+    "sentByMe": "You deleted this message",
+    "received": "This message was deleted",
+    "scope": "Public JavaScript formatting logic. This module does not establish rendered CSS or hover behavior."
+  },
+  "runtime": {
+    "signedInDeletedIncoming": {
+      "source": "WhatsApp Web, live DevTools getComputedStyle on an incoming deleted group message",
+      "bubble": {
+        "padding": "6px 7px 8px 9px",
+        "borderRadius": "7.5px",
+        "boxShadow": "rgba(11, 20, 26, 0.13) 0px 1px 0.5px"
+      },
+      "sender": {
+        "fontSize": "12.8px",
+        "fontWeight": "500",
+        "lineHeight": "22px",
+        "observedColor": "rgb(27, 135, 85)"
+      },
+      "deletedText": {
+        "fontSize": "14.2px",
+        "fontWeight": "400",
+        "fontStyle": "italic",
+        "lineHeight": "19px",
+        "color": "rgba(0, 0, 0, 0.6)"
+      },
+      "deletedIcon": { "width": "22px", "height": "22px", "margin": "0px 7px 0px -2px" },
+      "timestamp": {
+        "fontSize": "12px",
+        "fontWeight": "400",
+        "lineHeight": "16px",
+        "wrapperFontSize": "11px",
+        "wrapperLineHeight": "15px",
+        "wrapperMargin": "-10px 0px -5px 4px"
+      },
+      "normalText": { "fontSize": "14px", "lineHeight": "20px" },
+      "observedBubbleGap": "2px",
+      "observedHeightWithSender": { "normal": "56px", "deleted": "59px" },
+      "hoverControl": {
+        "width": "32px",
+        "height": "32px",
+        "borderRadius": "9999px",
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "observedLabel": "Open message options",
+        "observedMenuItems": ["Message sender", "Delete"]
+      }
+    },
+    "messageText": {
+      "fontFamily": "\"Roboto Variable\", Roboto, \"Helvetica Neue\", Helvetica, sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "20px"
+    },
+    "timestamp": {
+      "fontSize": "11px",
+      "fontWeight": "400",
+      "lineHeight": "15px"
+    }
+  },
+  "publicStylesheet": {
+    "liveMatchedBubbleRules": {
+      "source": "https://static.whatsapp.net/rsrc.php/v5/yt/l/0,cross/dAzACVAi1OyqrrLmBICI1AiRn-T_9qLUy.css",
+      "incoming": "background-color: var(--WDS-systems-bubble-surface-incoming);",
+      "outgoing": "background-color: var(--WDS-systems-bubble-surface-outgoing);",
+      "incomingToken": "#FFFFFF",
+      "outgoingToken": "#D9FDD3",
+      "matchedRules": [
+        { "selector": ".x1ew7x2d", "declaration": "background-color: var(--WDS-systems-bubble-surface-incoming);" },
+        { "selector": ".x1g5lz36", "declaration": "background-color: var(--WDS-systems-bubble-surface-outgoing);" },
+        { "selector": ".x1uxn25p.x1uxn25p", "declaration": "background-color: color-mix(in srgb,var(--WDS-systems-bubble-surface-incoming),rgb(var(--WDS-systems-bubble-surface-overlay-RGB)) calc(15% * var(--WAWeb-msg-hover-tint,0)));" },
+        { "selector": ".x3rrg40.x3rrg40", "declaration": "background-color: color-mix(in srgb,var(--WDS-systems-bubble-surface-outgoing),rgb(var(--WDS-accent-RGB)) calc(12% * var(--WAWeb-msg-hover-tint,0)));" }
+      ],
+      "observedTokens": {
+        "--WDS-systems-bubble-surface-incoming": "#FFFFFF",
+        "--WDS-systems-bubble-surface-outgoing": "#D9FDD3",
+        "--WDS-systems-bubble-surface-overlay-RGB": "194, 189, 184",
+        "--WAWeb-msg-hover-tint": "0"
+      },
+      "verification": "Matched CSSOM rules and computed custom properties in signed-in WhatsApp Web DevTools. Hover tint rules also match and are currently zero."
+    },
+    "incomingSurfaceRgb": "255, 255, 255",
+    "outgoingGreenSurface": "#D9FDD3",
+    "deemphasizedBubbleContent": "rgba(17, 27, 33, .7)",
+    "messageBubbleShadowFallback": "0 1px .5px rgba(0,0,0,.13)",
+    "messageBubbleShadowRule": ".x1khkcf { box-shadow: var(--WAWeb-minimal-msg-bubble-shadow,0 1px .5px rgba(0,0,0,.13)); }",
+    "horizontalPaddingTokenFallback": "12px",
+    "verticalPaddingTokenFallback": "8px"
+  },
+  "scope": "The later signed-in capture covers one incoming deleted group message and its hover control, plus incoming and outgoing surface rules. Outgoing deleted-message internals and menu geometry were not exhaustively measured."
+}

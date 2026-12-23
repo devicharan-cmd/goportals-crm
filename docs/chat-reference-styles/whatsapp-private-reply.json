@@ -1,0 +1,124 @@
+{
+  "source": {
+    "site": "https://web.whatsapp.com/",
+    "method": "Computed styles, bounding rectangles and SVG markup inspected in the signed-in WhatsApp Web session",
+    "scope": "Incoming group message menu and the direct-chat composer after selecting Reply privately"
+  },
+  "menuItem": {
+    "label": "Reply privately",
+    "height": "36px",
+    "borderRadius": "12px",
+    "buttonColor": "rgb(10, 10, 10)",
+    "buttonBackground": "rgba(0, 0, 0, 0)",
+    "textInlineFontSize": "14px",
+    "icon": {
+      "title": "ic-person-reply",
+      "width": 18,
+      "height": 18,
+      "viewBox": "0 0 24 24",
+      "fill": "currentColor",
+      "fillRule": "evenodd",
+      "pathLocation": "components/messages/GoChatMenuIcon.tsx"
+    }
+  },
+  "quoteComposer": {
+    "fontFamily": "\"Roboto Variable\", Roboto, \"Helvetica Neue\", Helvetica, sans-serif",
+    "panelBackground": "rgba(194, 189, 184, 0.15)",
+    "panelPadding": "7px 12px 10px 11px",
+    "accentWidth": "4px",
+    "accentColor": "rgb(27, 135, 85)",
+    "accentRadius": "7.5px 0px 0px 7.5px",
+    "title": {
+      "fontSize": "12.8px",
+      "fontWeight": "500",
+      "lineHeight": "22px",
+      "color": "rgb(27, 135, 85)"
+    },
+    "text": {
+      "fontSize": "13.2px",
+      "fontWeight": "400",
+      "lineHeight": "20px",
+      "color": "rgba(0, 0, 0, 0.6)"
+    }
+  },
+  "composerContainer": {
+    "scope": "Signed-in WhatsApp Web, reply composer and editor",
+    "replyWrapper": {
+      "background": "rgb(255, 255, 255)",
+      "borderRadius": "14px 14px 0px 0px",
+      "inset": "8px 8px 0px",
+      "observedQuoteHeight": "59px",
+      "closeSlotWidth": "64px",
+      "closeButtonSize": "40px",
+      "closeIconSize": "24px"
+    },
+    "controlSlots": {
+      "attachment": "40px 40px",
+      "emoji": "40px 40px",
+      "icon": "24px 24px",
+      "gapAfterEmoji": "6px",
+      "trailingControlMargin": "5px"
+    },
+    "editor": {
+      "fontSize": "15px",
+      "fontWeight": "400",
+      "lineHeight": "22.05px",
+      "padding": "0px",
+      "margin": "0px",
+      "minHeight": "1.47em",
+      "maxHeight": "11.76em",
+      "whiteSpace": "pre-wrap",
+      "wordBreak": "break-word"
+    },
+    "row": {
+      "padding": "5px",
+      "margin": "0px 12px 12px",
+      "minHeight": "52px",
+      "alignItems": "center",
+      "borderRadius": "0 0 26px 26px",
+      "boxShadow": "rgba(0, 0, 0, 0.12) 0px 5px 9px -4px"
+    },
+    "crmExceptions": "Retain CRM font, role-based sender colors, emoji icon, send button and input border."
+  },
+  "emptyChatNotice": {
+    "source": "Computed styles and bounding rectangles in signed-in WhatsApp Web, empty direct chat encryption notice",
+    "notice": {
+      "backgroundColor": "rgb(255, 240, 212)",
+      "color": "rgba(0, 0, 0, 0.6)",
+      "fontSize": "12.5px",
+      "lineHeight": "21px",
+      "padding": "5px 12px 6px",
+      "borderRadius": "7.5px",
+      "boxShadow": "rgba(11, 20, 26, 0.13) 0px 1px 0.5px 0px"
+    },
+    "date": {
+      "backgroundColor": "rgba(255, 255, 255, 0.9)",
+      "color": "rgba(0, 0, 0, 0.6)",
+      "fontSize": "12px",
+      "fontWeight": 600,
+      "lineHeight": "16px",
+      "padding": "4px 12px",
+      "borderRadius": "6px",
+      "boxShadow": "rgba(0, 0, 0, 0.06) 0px 0px 1px 1px, rgba(0, 0, 0, 0.05) 0px 1px 0px"
+    },
+    "observedDateToNoticeGap": "12px",
+    "lock": {
+      "title": "ic-lock-filled",
+      "width": "12px",
+      "height": "12px",
+      "viewBox": "0 0 24 24",
+      "fill": "currentColor"
+    },
+    "crmLayout": "Size to content with a CRM maximum of 480px. Omit the link and use a participant-visibility notice because end-to-end encryption is not implemented."
+  },
+  "headerVideoIcon": {
+    "source": "Signed-in WhatsApp Web header, Video call button SVG",
+    "title": "ic-videocam",
+    "width": "24px",
+    "height": "24px",
+    "viewBox": "0 0 24 24",
+    "fill": "currentColor",
+    "crmLocation": "components/messages/MessagesView.tsx, ChatVideoComingSoon"
+  },
+  "behavior": "Selecting Reply privately opens the sender's direct chat and places the group message in the quote composer."
+}

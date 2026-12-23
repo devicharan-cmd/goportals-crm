@@ -1,0 +1,19 @@
+{
+  "source": "Signed-in WhatsApp Web, computed styles and bounding rectangles of the open Add member discard dialog",
+  "dialog": {
+    "width": 280,
+    "height": 236,
+    "padding": "24px 16px 16px",
+    "borderRadius": "28px",
+    "backgroundColor": "rgb(255, 255, 255)",
+    "boxShadow": "inset 0 0 0 1px rgba(0, 0, 0, 0.2)",
+    "fontFamily": "Roboto Variable, Roboto, Helvetica Neue, Helvetica, sans-serif",
+    "animationDuration": "0.2s",
+    "animationTimingFunction": "ease-out"
+  },
+  "title": { "top": 24, "height": 28, "fontSize": 22, "fontWeight": 400, "lineHeight": 28, "color": "#0a0a0a" },
+  "description": { "left": 24, "top": 68.1875, "width": 232, "height": 40, "fontSize": 14, "fontWeight": 400, "lineHeight": 20, "letterSpacing": 0.16, "color": "rgba(0, 0, 0, 0.6)" },
+  "discard": { "left": 16, "top": 132.1875, "width": 248, "height": 40, "padding": "0 24px", "borderRadius": "9999px", "border": "1px solid rgba(0, 0, 0, 0.2)", "color": "#b80531", "textFontSize": 14, "textFontWeight": 600, "textLineHeight": 20, "textLetterSpacing": 0.16 },
+  "cancel": { "left": 16, "top": 180.1875, "width": 248, "height": 40, "padding": "0 16px", "border": "none", "color": "#1b8755", "textFontSize": 14, "textFontWeight": 600, "textLineHeight": 20, "textLetterSpacing": 0.16 },
+  "overlay": { "backgroundColor": "rgba(0, 0, 0, 0.32)" }
+}

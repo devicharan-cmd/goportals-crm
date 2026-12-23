@@ -1,0 +1,72 @@
+{
+  "source": "Signed-in WhatsApp Web Add member dialog, inspected with Chrome computed styles",
+  "search": {
+    "containerWidthPx": 396,
+    "heightPx": 40,
+    "background": "rgba(194, 189, 184, 0.15)",
+    "borderRadiusPx": 1000,
+    "inputFontSizePx": 14,
+    "placeholder": { "fontSizePx": 14, "fontWeight": 400, "lineHeight": "normal", "letterSpacingPx": 0.16, "color": "rgba(0, 0, 0, 0.6)", "opacity": 1 },
+    "icon": { "widthPx": 20, "heightPx": 20, "viewBox": "0 0 24 24", "fill": "currentColor", "source": "Live ic-search SVG" },
+    "verticalWrapperPaddingPx": 2,
+    "inputLineHeightPx": 20,
+    "inputOffsetFromDialogPx": 68,
+    "inputMarginRightPx": 8,
+    "iconOffsetFromDialogPx": 36,
+    "iconSizePx": 20,
+    "iconMargin": "0 12px 0 16px",
+    "fontFamily": "\"Roboto Variable\", Roboto, \"Helvetica Neue\", Helvetica, sans-serif"
+  },
+  "dialog": {
+    "widthPx": 436,
+    "heightWithSelectionsPx": 645,
+    "headerWidthPx": 436,
+    "headerHeightPx": 60,
+    "searchHorizontalPaddingPx": 20,
+    "background": "rgb(255, 255, 255)",
+    "borderRadiusPx": 18,
+    "boxShadow": "0 0 2px rgba(11, 20, 26, .25)",
+    "outerShadow": "0 2px 18px rgba(0, 0, 0, .26), 0 8px 10px rgba(0, 0, 0, .1)",
+    "backdrop": "rgba(0, 0, 0, .32)"
+  },
+  "selectedChip": { "widthPx": 188, "heightPx": 34, "borderRadiusPx": 16, "avatarPx": 26 },
+  "contactHeading": {
+    "fontSizePx": 14,
+    "color": "rgba(0, 0, 0, 0.6)",
+    "padding": "30px 0 15px 26px"
+  },
+  "contactRow": { "heightPx": 72, "outerWidthPx": 426, "innerWidthPx": 406, "innerRadiusPx": 12, "checkboxInputPx": 24, "checkboxOffsetPx": 26, "avatarOffsetPx": 78, "avatarSizePx": 49, "labelOffsetPx": 142, "nameFontSizePx": 16 },
+  "footer": { "padding": "16px 24px 24px", "historyRowHeightPx": 56, "historyRowBottomPaddingPx": 16 },
+  "historyLink": {
+    "fontSizePx": 14,
+    "fontWeight": 800,
+    "color": "rgb(27, 135, 85)"
+  },
+  "addButtonLabel": { "fontSizePx": 14, "fontWeight": 600, "color": "rgb(255, 255, 255)" },
+  "historyChooser": {
+    "source": "Signed-in WhatsApp Web, computed styles and interaction",
+    "widthPx": 500,
+    "headerHeightPx": 64,
+    "headerFontSizePx": 16,
+    "optionHeightPx": 64,
+    "optionFontSizePx": 16,
+    "optionTextLeftPaddingPx": 16,
+    "optionsPadding": "0 16px",
+    "noteHeightPx": 40,
+    "notePadding": "8px 16px 12px",
+    "noteFontSizePx": 14,
+    "noteColor": "rgba(0, 0, 0, 0.6)",
+    "buttonFontSizePx": 14,
+    "buttonFontWeight": 600,
+    "options": ["Last 40 (all)", "Last 25"],
+    "note": "All available pinned messages will be included.",
+    "interaction": [
+      "Cancel and back discard the unconfirmed choice.",
+      "Done enables the history switch and retains the chosen count when reopened."
+    ]
+  },
+  "adaptations": [
+    "GoChat uses its existing eligible group-member directory and admin rules.",
+    "Invite links and sharing controls are outside the current group features."
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "source": "Signed-in WhatsApp Web DevTools, visible attachment icon markup (truncated to 650 characters per SVG)",
+  "icons": {
+    "pdf": [
+      {
+        "tag": "svg",
+        "w": 26,
+        "h": 31,
+        "color": "rgb(209, 3, 53)",
+        "html": "<svg viewBox=\"0 0 22 26\" width=\"26\" preserveAspectRatio=\"xMidYMid meet\" class=\"\" fill=\"none\"><title>document-PDF-icon</title><path fill=\"currentColor\" d=\"M1 5.8c0-1.68 0-2.52.33-3.16a3 3 0 0 1 1.3-1.31C3.29 1 4.13 1 5.8 1h5.55c.98 0 1.47 0 1.93.11.4.1.8.26 1.15.48.4.25.75.6 1.44 1.28L17 4l2.13 2.13a8.36 8.36 0 0 1 1.28 1.44 4 4 0 0 1 .48 1.15c.11.46.11.95.11 1.93v9.55c0 1.68 0 2.52-.33 3.16a3 3 0 0 1-1.3 1.31c-.65.33-1.49.33-3.17.33H5.8c-1.68 0-2.52 0-3.16-.33a3 3 0 0 1-1.31-1.3C1 22.71 1 21.87 1 20.2V5.8Z\"></path><path stroke=\"#fff\" stroke-opacity=\"0.15\" stroke-width=\"0.5\" d=\"m21.13 8.66-.24.06.24-.06a4.25 4.25 0 0 0-.5-1.22c-.27-.43-.64-.8-"
+      }
+    ],
+    "jpeg": [],
+    "mp4": [
+      {
+        "tag": "svg",
+        "w": 14,
+        "h": 14,
+        "color": "rgb(255, 255, 255)",
+        "html": "<svg viewBox=\"0 0 24 24\" height=\"14\" width=\"14\" preserveAspectRatio=\"xMidYMid meet\" class=\"\" fill=\"currentColor\"><title>ic-videocam-filled</title><path fill=\"currentColor\" d=\"M4 20c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41V6c0-.55.2-1.02.59-1.41C2.98 4.19 3.45 4 4 4h12c.55 0 1.02.2 1.41.59.4.39.59.86.59 1.41v4.5l3.15-3.15a.47.47 0 0 1 .54-.11c.2.07.31.23.31.46v8.6c0 .23-.1.39-.31.46a.47.47 0 0 1-.54-.11L18 13.5V18c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H4Z\"></path></svg>"
+      }
+    ],
+    "txt": [
+      {
+        "tag": "svg",
+        "w": 26,
+        "h": 31,
+        "color": "rgb(2, 126, 181)",
+        "html": "<svg viewBox=\"0 0 22 26\" width=\"26\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\"><title>ms-office-doc</title><path fill=\"currentColor\" d=\"M1 5.8c0-1.68 0-2.52.33-3.16a3 3 0 0 1 1.3-1.31C3.29 1 4.13 1 5.8 1h5.55c.98 0 1.47 0 1.93.11.4.1.8.26 1.15.48.4.25.75.6 1.44 1.28L17 4l2.13 2.13a8.36 8.36 0 0 1 1.28 1.44 4 4 0 0 1 .48 1.15c.11.46.11.95.11 1.93v9.55c0 1.68 0 2.52-.33 3.16a3 3 0 0 1-1.3 1.31c-.65.33-1.49.33-3.17.33H5.8c-1.68 0-2.52 0-3.16-.33a3 3 0 0 1-1.31-1.3C1 22.71 1 21.87 1 20.2z\"></path><path stroke=\"#fff\" stroke-opacity=\"0.15\" stroke-width=\"0.5\" d=\"M11.35.75H12c.57 0 .96.03 1.33.12l.33.09q.47.15.9.42l.17.1c.37.26.72.62 1.32 1.22l1"
+      }
+    ],
+    "zip": [
+      {
+        "tag": "svg",
+        "w": 26,
+        "h": 31,
+        "color": "rgb(117, 119, 120)",
+        "html": "<svg viewBox=\"0 0 22 26\" width=\"26\" preserveAspectRatio=\"xMidYMid meet\" class=\"\" fill=\"none\"><title>document-ZIP-icon</title><path fill=\"currentColor\" d=\"M1 5.8c0-1.68 0-2.52.33-3.16a3 3 0 0 1 1.3-1.31C3.29 1 4.13 1 5.8 1h5.55c.98 0 1.47 0 1.93.11.4.1.8.26 1.15.48.4.25.75.6 1.44 1.28L17 4l2.13 2.13a8.36 8.36 0 0 1 1.28 1.44 4 4 0 0 1 .48 1.15c.11.46.11.95.11 1.93v9.55c0 1.68 0 2.52-.33 3.16a3 3 0 0 1-1.3 1.31c-.65.33-1.49.33-3.17.33H5.8c-1.68 0-2.52 0-3.16-.33a3 3 0 0 1-1.31-1.3C1 22.71 1 21.87 1 20.2V5.8Z\"></path><path stroke=\"#fff\" stroke-opacity=\"0.15\" stroke-width=\"0.5\" d=\"m21.13 8.66-.24.06.24-.06a4.25 4.25 0 0 0-.5-1.22c-.27-.43-.64-.8-"
+      }
+    ],
+    "xlsx": [
+      {
+        "tag": "svg",
+        "w": 26,
+        "h": 31,
+        "color": "rgb(33, 141, 81)",
+        "html": "<svg viewBox=\"0 0 22 26\" width=\"26\" preserveAspectRatio=\"xMidYMid meet\" class=\"\" fill=\"none\"><title>document-X-icon</title><path fill=\"currentColor\" d=\"M1 5.8c0-1.68 0-2.52.33-3.16a3 3 0 0 1 1.3-1.31C3.29 1 4.13 1 5.8 1h5.55c.98 0 1.47 0 1.93.11.4.1.8.26 1.15.48.4.25.75.6 1.44 1.28L17 4l2.13 2.13a8.36 8.36 0 0 1 1.28 1.44 4 4 0 0 1 .48 1.15c.11.46.11.95.11 1.93v9.55c0 1.68 0 2.52-.33 3.16a3 3 0 0 1-1.3 1.31c-.65.33-1.49.33-3.17.33H5.8c-1.68 0-2.52 0-3.16-.33a3 3 0 0 1-1.31-1.3C1 22.71 1 21.87 1 20.2V5.8Z\"></path><path stroke=\"#fff\" stroke-opacity=\"0.15\" stroke-width=\"0.5\" d=\"m21.13 8.66-.24.06.24-.06a4.25 4.25 0 0 0-.5-1.22c-.27-.43-.64-.8-1."
+      },
+      {
+        "tag": "svg",
+        "w": 43,
+        "h": 43,
+        "color": "rgba(84, 101, 111, 0.5)",
+        "html": "<svg width=\"32\" height=\"32\" viewBox=\"0 0 43 43\" role=\"status\"><circle class=\"x1owpc8m x9p2g63 x1b0o3cz x14t83b7\" cx=\"21.5\" cy=\"21.5\" r=\"20\" fill=\"none\" stroke-width=\"3\"></circle></svg>"
+      }
+    ]
+  }
+}

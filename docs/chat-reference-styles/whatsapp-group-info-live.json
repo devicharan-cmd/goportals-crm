@@ -1,0 +1,18 @@
+{
+  "source": "Signed-in WhatsApp Web group info, Chrome DevTools computed styles and bounding rectangles",
+  "viewport": { "width": 1536, "height": 695 },
+  "panel": {
+    "width": 461,
+    "height": 695,
+    "background": "rgb(255, 255, 255)",
+    "color": "rgb(10, 10, 10)",
+    "font": "Roboto Variable, Roboto, Helvetica Neue, Helvetica, sans-serif"
+  },
+  "header": { "height": 64, "padding": "10px 16px", "titleSize": 16, "titleLineHeight": 24, "closeSize": 40 },
+  "profile": { "pictureSize": 120, "titleSize": 24, "titleLineHeight": 32, "editButtonSize": 40, "subtitleSize": 14 },
+  "rows": { "textSize": 16, "textLineHeight": 24, "iconSize": 48, "iconBackground": "rgb(29, 170, 97)" },
+  "scrollbar": { "width": 6, "thumb": "rgba(0, 0, 0, 0.2)", "track": "transparent" },
+  "interactiveCursor": "pointer",
+  "layout": "The panel measured approximately 30% of the viewport at this size. GoChat limits its width to the available workspace.",
+  "scope": "Existing GoChat group controls only. Media galleries, invitations, and other unsupported features are excluded."
+}

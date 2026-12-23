@@ -35,7 +35,7 @@ type Props = {
   onEdit: () => void
   onDelete: () => void
   pinned: boolean
-  onPin: () => void
+  onPin?: () => void
   onReact: (emoji: string) => void
   onRetry: () => void
   onCancelFile?: () => void
@@ -241,7 +241,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         <path fill="#00000020" d="M1.533,3.568L8,12.193V1H2.812 C1.042,1,0.474,2.156,1.533,3.568z" />
         <path fill="var(--WDS-systems-bubble-surface-incoming)" d="M1.533,2.568L8,11.193V0L2.812,0C1.042,0,0.474,1.156,1.533,2.568z" />
       </svg>}
-      {hasAttachment && <button type="button" aria-label="Forward file" onClick={onForward}
+        {hasAttachment && !m.delivery && <button type="button" aria-label="Forward file" onClick={onForward}
         className={`group/forward absolute top-1/2 z-[3] flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white text-[#0a0a0a] hover:bg-[#f0f2f5] focus-visible:outline-2 focus-visible:outline-[#1d4b40] ${mine ? 'right-full mr-2' : 'left-full ml-2'}`}>
         <GoChatForwardIcon/>
         <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded bg-[#202c33] px-2 py-1 text-[12px] font-normal text-white opacity-0 transition-opacity delay-500 group-hover/forward:opacity-100 group-focus-visible/forward:opacity-100 motion-reduce:transition-none">Forward</span>
@@ -310,8 +310,8 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         {hasAttachment && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); void downloadGoChatFile(m.id) }}>
           <span aria-hidden="true" className="flex w-10 shrink-0 justify-center"><Download size={18}/></span>Download
         </button>}
-        {!m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onForward(); onMenuChange(null) }}><GoChatMenuIcon name="forward"/>Forward</button>}
-        {!m.deletedAt && !m.delivery && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onPin() }}>
+        {!m.deletedAt && !m.delivery && <button role="menuitem" className={menuItemClass} onClick={() => { onForward(); onMenuChange(null) }}><GoChatMenuIcon name="forward"/>Forward</button>}
+        {!m.deletedAt && !m.delivery && onPin && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onPin() }}>
           <span aria-hidden="true" className="flex w-10 shrink-0 justify-center">{pinned ? <PinOff size={18}/> : <Pin size={18}/>}</span>{pinned ? 'Unpin' : 'Pin'}
         </button>}
         {mine && !m.deletedAt && !hasAttachment &&

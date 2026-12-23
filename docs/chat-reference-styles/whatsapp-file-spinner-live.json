@@ -1,0 +1,75 @@
+{
+  "source": "Signed-in WhatsApp Web DevTools, computed spinner CSS",
+  "columns": [
+    "tag",
+    "width",
+    "height",
+    "color",
+    "stroke",
+    "strokeWidth",
+    "strokeDasharray",
+    "animationName",
+    "duration",
+    "timing",
+    "iteration",
+    "opacity"
+  ],
+  "elements": [
+    [
+      "svg",
+      40,
+      40,
+      "rgba(84, 101, 111, 0.5)",
+      "none",
+      "1px",
+      "none",
+      "none",
+      "0s",
+      "ease",
+      "1",
+      "1"
+    ],
+    [
+      "circle",
+      37,
+      37,
+      "rgba(84, 101, 111, 0.5)",
+      "rgb(157, 185, 158)",
+      "3px",
+      "90px, 150px",
+      "none",
+      "0s",
+      "ease",
+      "1",
+      "1"
+    ],
+    [
+      "SPAN",
+      40,
+      40,
+      "rgba(84, 101, 111, 0.5)",
+      "none",
+      "1px",
+      "none",
+      "xnrop4s-B",
+      "2s",
+      "linear",
+      "infinite",
+      "1"
+    ],
+    [
+      "DIV",
+      32,
+      37,
+      "rgba(84, 101, 111, 0.5)",
+      "none",
+      "1px",
+      "none",
+      "none",
+      "0s",
+      "ease",
+      "1",
+      "1"
+    ]
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "source": "Signed-in WhatsApp Web group permissions, DevTools getComputedStyle",
+  "observed": {
+    "switchWidth": 40,
+    "switchHeight": 24,
+    "switchRadius": "16px",
+    "enabledBackground": "rgb(29, 170, 97)",
+    "thumbWidth": 16,
+    "thumbHeight": 16,
+    "thumbTop": 4,
+    "enabledThumbLeft": 20,
+    "thumbBackground": "rgb(255, 255, 255)"
+  },
+  "flow": "Group info > Group permissions > Edit group settings. The WhatsApp description includes group settings and pinning or keeping messages.",
+  "gochat": "The group permissions panel exposes one group settings switch for name, image, and pin changes. Only group admins can change it. Existing membership and admin rules remain unchanged."
+}

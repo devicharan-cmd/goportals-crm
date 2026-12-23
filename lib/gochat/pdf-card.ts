@@ -1,24 +1,26 @@
 'use client'
 
 // Only the card thumbnail is rendered. The uploaded PDF remains unchanged.
-export async function createPdfCard(file: File, signal: AbortSignal): Promise<{ thumbnail: string | null; pageCount: number | null }> {
-  const empty = { thumbnail: null, pageCount: null }
-  if (file.size > 20 * 1024 * 1024) return empty
+export async function createPdfCard(file: File | string, signal: AbortSignal): Promise<{ thumbnail: string | null; pageCount: number | null }> {
+  const empty: { thumbnail: string | null; pageCount: number | null } = { thumbnail: null, pageCount: null }
   let destroy: (() => Promise<void>) | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
+  let pageCount: number | null = null
+  const url = typeof file === 'string' ? file : URL.createObjectURL(file)
+  const abort = () => { stopped = true; if (destroy) void destroy().catch(() => {}) }
+  signal.addEventListener('abort', abort, { once: true })
   try {
     const result = await Promise.race([
       (async () => {
         const pdf = await import('pdfjs-dist')
         pdf.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
-        const data = new Uint8Array(await file.arrayBuffer())
         signal.throwIfAborted()
         if (stopped) return empty
-        const task = pdf.getDocument({ data })
+        const task = pdf.getDocument({ url, ...(typeof file === 'string' ? { disableAutoFetch: true, disableStream: true } : {}) })
         destroy = () => task.destroy()
         const document = await task.promise
-        const pageCount = document.numPages
+        pageCount = document.numPages
         const page = await document.getPage(1)
         const base = page.getViewport({ scale: 1 })
         const viewport = page.getViewport({ scale: Math.min(660 / base.width, 1200 / base.height) })
@@ -30,9 +32,15 @@ export async function createPdfCard(file: File, signal: AbortSignal): Promise<{ 
         if (thumbnail.length > 65536) thumbnail = canvas.toDataURL('image/jpeg', 0.4)
         return { thumbnail: thumbnail.length <= 65536 ? thumbnail : null, pageCount }
       })(),
-      new Promise<typeof empty>(resolve => { timer = setTimeout(() => resolve(empty), 10000) }),
+      new Promise<typeof empty>(resolve => { timer = setTimeout(() => resolve({ thumbnail: null, pageCount }), 10000) }),
     ])
     return result
-  } catch { return empty }
-  finally { stopped = true; if (timer) clearTimeout(timer); if (destroy) void destroy().catch(() => {}) }
+  } catch { return { thumbnail: null, pageCount } }
+  finally {
+    stopped = true
+    signal.removeEventListener('abort', abort)
+    if (timer) clearTimeout(timer)
+    if (destroy) void destroy().catch(() => {})
+    if (typeof file !== 'string') URL.revokeObjectURL(url)
+  }
 }

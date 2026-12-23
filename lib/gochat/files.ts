@@ -17,6 +17,22 @@ const documents: Record<string, string> = {
   xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   zip: 'application/zip', rar: 'application/vnd.rar', '7z': 'application/x-7z-compressed',
+  rtf: 'application/rtf', odt: 'application/vnd.oasis.opendocument.text',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet', odp: 'application/vnd.oasis.opendocument.presentation',
+  json: 'application/json', xml: 'application/xml', sql: 'application/sql', md: 'text/markdown',
+}
+
+export const GOCHAT_DOCUMENT_ACCEPT = Object.keys(documents).map(ext => '.' + ext).join(',')
+export const GOCHAT_MEDIA_ACCEPT = Object.keys(media).map(ext => '.' + ext).join(',')
+
+export function goChatPickerTypes(mode: GoChatUploadMode) {
+  const accept: Record<string, string[]> = {}
+  if (mode === 'document') {
+    for (const [ext, type] of Object.entries(documents)) (accept[type] ??= []).push('.' + ext)
+  } else {
+    for (const [ext, [, type]] of Object.entries(media)) (accept[type] ??= []).push('.' + ext)
+  }
+  return [{ description: mode === 'document' ? 'Documents' : 'Photos & videos', accept }]
 }
 const excluded = new Set(['gif','apng','webpanimated','tgs','ogg','oga','opus','mp3','wav','m4a','aac','flac','wma','aiff','aif','amr'])
 const unsupportedMedia = new Set(['svg','svgz','ico','jxl','raw','dng','cr2','nef','psd','wmv','flv','mts','m2ts','ogv'])
@@ -27,8 +43,8 @@ export function describeGoChatFile(name: string, suppliedType = ''): { kind: GoC
   const type = suppliedType.toLowerCase().split(';')[0]
   if (excluded.has(ext) || unsupportedMedia.has(ext) || type.startsWith('audio/') || type === 'image/gif') return null
   if (media[ext]) return { kind: media[ext][0], type: media[ext][1] }
-  // Unknown formats are offered as downloads only.
-  return { kind: 'document', type: documents[ext] || 'application/octet-stream' }
+  if (!documents[ext]) return null
+  return { kind: 'document', type: documents[ext] }
 }
 
 export function describeGoChatSelection(name: string, type: string, mode: GoChatUploadMode) {

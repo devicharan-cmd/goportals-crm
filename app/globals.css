@@ -1519,6 +1519,94 @@ button[aria-haspopup="listbox"]:focus {
     gochat-message-menu-fade 200ms ease both;
 }
 
+.gochat-pin-dialog {
+  padding: 22px 24px 20px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 2px 18px rgba(0, 0, 0, .26), 0 8px 10px rgba(0, 0, 0, .1);
+  font-family: "Roboto Variable", Roboto, "Helvetica Neue", Helvetica, sans-serif;
+}
+
+.gochat-pin-radio {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  margin: 0;
+  cursor: pointer;
+  border-radius: 50%;
+  background: radial-gradient(circle, transparent 7.5px, rgba(0, 0, 0, .3) 8px, rgba(0, 0, 0, .3) 9px, transparent 10px);
+}
+.gochat-pin-radio:checked {
+  background: radial-gradient(circle, #1daa61 4.5px, transparent 5px, transparent 7.5px, #1daa61 8px, #1daa61 9px, transparent 10px);
+}
+.gochat-pin-radio:focus-visible,
+.gochat-pin-cancel:focus-visible,
+.gochat-pin-confirm:focus-visible {
+  outline: 2px solid #1daa61;
+  outline-offset: 2px;
+}
+.gochat-pin-cancel, .gochat-pin-confirm {
+  height: 40px;
+  border-radius: 9999px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gochat-pin-cancel { padding: 0 16px; color: #1b8755; }
+.gochat-pin-confirm { padding: 0 24px; color: #fff; background: #1daa61; }
+.gochat-pin-cancel:hover { background: rgba(194, 189, 184, .2); }
+.gochat-pin-confirm:hover { background: #1b8755; }
+
+.gochat-pin-menu {
+  width: max-content;
+  padding: 4px;
+  border: 1px solid rgba(0, 0, 0, .1);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 16px -4px rgba(10, 10, 10, .1);
+  color: #0a0a0a;
+  font-family: "Roboto Variable", Roboto, "Helvetica Neue", Helvetica, sans-serif;
+}
+.gochat-pin-menu button {
+  display: flex;
+  width: 100%;
+  height: 36px;
+  align-items: center;
+  gap: 0;
+  padding: 0 12px 0 0;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+.gochat-pin-menu button svg { width: 18px; height: 18px; margin: 0 11px; flex-shrink: 0; }
+.gochat-pin-menu button:hover, .gochat-pin-menu button:focus-visible { background: #f7f5f3; }
+
+.gochat-message-jump-highlight {
+  position: relative;
+  isolation: isolate;
+}
+
+.gochat-message-jump-highlight::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 -22px;
+  z-index: -1;
+  pointer-events: none;
+  animation: gochat-message-jump-highlight 580ms ease both;
+}
+
+@keyframes gochat-message-jump-highlight {
+  50% { background-color: rgba(29, 170, 97, .35); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gochat-message-jump-highlight::before { animation: none; background-color: rgba(29, 170, 97, .35); }
+}
+
 @keyframes gochat-message-menu-motion {
   from { transform: translateY(var(--menu-enter-y, 8px)) scale(.98); }
   to { transform: translateY(0) scale(1); }
@@ -1565,6 +1653,24 @@ button[aria-haspopup="listbox"]:focus {
 }
 .gochat-scroll button:disabled {
   cursor: default;
+}
+.gochat-scroll .gochat-conversation-header .gochat-header-action:disabled {
+  cursor: not-allowed;
+}
+.gochat-scroll .gochat-header-action {
+  display: flex;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: #34443e;
+}
+.gochat-scroll .gochat-header-action:hover {
+  background-color: rgba(194, 189, 184, 0.1);
 }
 .gochat-composer-tool > button {
   position: relative;
@@ -1624,18 +1730,24 @@ button[aria-haspopup="listbox"]:focus {
   font-weight: 400;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 .gochat-attachment-item > svg {
   flex: none;
   margin: 0 11px;
 }
 .gochat-attachment-item:hover {
-  background: rgba(194, 189, 184, 0.1);
+  background-color: var(--crm-panel);
+  color: var(--crm-ink);
 }
 .gochat-attachment-item:focus-visible,
 .gochat-attachment-item:focus-within {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
+  outline: none;
+}
+.gochat-attachment-item:focus-visible,
+.gochat-attachment-item:has(input:focus-visible) {
+  background-color: var(--crm-panel);
+  color: var(--crm-ink);
 }
 
 .gochat-poll-overlay {
@@ -1829,6 +1941,26 @@ button[aria-haspopup="listbox"]:focus {
 .gochat-scroll * { scrollbar-color: auto; }
 .gochat-scroll *::-webkit-scrollbar-thumb { background-color: #a8ada6; }
 .gochat-scroll *::-webkit-scrollbar-thumb:hover { background-color: #858b83; }
+.gochat-scroll .gochat-message-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+}
+.gochat-scroll .gochat-message-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.gochat-scroll .gochat-message-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.gochat-scroll .gochat-message-scroll::-webkit-scrollbar-thumb,
+.gochat-scroll .gochat-message-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.2);
+  border: 0;
+  border-radius: 9999px;
+}
+.gochat-scroll .gochat-message-scroll::-webkit-scrollbar-button {
+  display: none;
+}
 .gochat-scroll .gochat-emoji-scroll {
   scrollbar-width: auto;
 }

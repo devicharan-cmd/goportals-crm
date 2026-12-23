@@ -3,11 +3,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { goChatReferenceFont } from './gochat-reference-font'
-import { AlertCircle, Ban, Check, ChevronDown, Clock, Reply, SmilePlus } from 'lucide-react'
+import { AlertCircle, Ban, Check, ChevronDown, Clock, Download, Pin, PinOff, Reply, SmilePlus } from 'lucide-react'
 import { GoChatAttachment } from './GoChatAttachment'
 import { HiOutlinePencil } from 'react-icons/hi'
 import { GoChatForwardIcon, GoChatMenuIcon } from './GoChatMenuIcon'
 import { showErrorToast } from '@/lib/ui-toast'
+import { downloadGoChatFile } from '@/lib/gochat/download'
 import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
 import { Avatar } from '@/components/ui/primitives'
 import { ROLE_STYLES } from '@/lib/constants'
@@ -24,6 +25,7 @@ type Props = {
   replyText: string | undefined
   replyLabel?: string
   fileUrl: string | undefined
+  onRequestPdfUrl?: (paths: string[]) => void
   receipt: { recipients: number; delivered: number; read_count: number } | undefined
   menuOpen: boolean
   onMenuChange: (id: string | null) => void
@@ -32,6 +34,8 @@ type Props = {
   onForward: () => void
   onEdit: () => void
   onDelete: () => void
+  pinned: boolean
+  onPin: () => void
   onReact: (emoji: string) => void
   onRetry: () => void
   onCancelFile?: () => void
@@ -40,9 +44,15 @@ type Props = {
   onHideDeleted: () => void
 }
 
-const menuItemBaseClass = 'flex min-h-9 w-full cursor-pointer items-center rounded-xl border-0 bg-transparent pr-3 text-left text-[14px] font-normal leading-5 text-[#0a0a0a] transition-colors'
-const menuItemClass = `${menuItemBaseClass} hover:bg-[var(--crm-panel)] focus-visible:bg-[var(--crm-panel)]`
-const deleteMenuItemClass = `${menuItemBaseClass} hover:bg-[#FEF3F2] focus-visible:bg-[#FEF3F2]`
+const menuItemBaseClass = 'flex min-h-9 w-full cursor-pointer items-center rounded-xl border-0 pr-3 text-left text-[14px] font-normal leading-5 transition-colors'
+const menuItemClass = `${menuItemBaseClass} bg-transparent text-[#0a0a0a] hover:bg-[var(--crm-panel)] focus-visible:bg-[var(--crm-panel)]`
+
+function PdfCaption({ text, time }: { text: string; time: React.ReactNode }) {
+  return <div className="w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
+    <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</span>{' '}
+    <span className="ml-1 inline-block align-bottom">{time}</span>
+  </div>
+}
 
 export function DoubleCheck({ read }: { read: boolean }) {
   return <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" role="img"
@@ -51,8 +61,8 @@ export function DoubleCheck({ read }: { read: boolean }) {
   </svg>
 }
 
-export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, replyLabel, fileUrl, receipt, menuOpen,
-  onMenuChange, onReply, onReplyPrivately, onForward, onEdit, onDelete, onReact, onRetry, onCancelFile, onVote, onMessageSender, onHideDeleted }: Props) {
+export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, replyLabel, fileUrl, onRequestPdfUrl, receipt, menuOpen,
+  onMenuChange, onReply, onReplyPrivately, onForward, onEdit, onDelete, pinned, onPin, onReact, onRetry, onCancelFile, onVote, onMessageSender, onHideDeleted }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const bubble = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -65,6 +75,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [fileErrorOpen, setFileErrorOpen] = useState(false)
   const [toolbarAbove, setToolbarAbove] = useState(false)
+  const [pdfInteracted, setPdfInteracted] = useState(false)
 
   useEffect(() => {
     if (!fileErrorOpen) return
@@ -105,12 +116,12 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     const available = openAbove ? above : below
     const renderedHeight = Math.min(height, available)
     setMenuPosition({
-      left: Math.max(leftEdge, Math.min(rightEdge - menu.current.offsetWidth, mine ? anchor.right - menu.current.offsetWidth : anchor.left)),
+      left: Math.max(leftEdge, Math.min(rightEdge - menu.current.offsetWidth, mine && !m.attachmentPath ? anchor.right - menu.current.offsetWidth : anchor.left)),
       top: openAbove ? anchor.top - 8 - renderedHeight : anchor.bottom + 8,
       maxHeight: available,
       origin: `${openAbove ? 'bottom' : 'top'} ${mine ? 'right' : 'left'}`,
     })
-  }, [menuOpen, mine])
+  }, [menuOpen, mine, m.attachmentPath])
 
   useEffect(() => {
     if (!menuOpen && !pickerOpen) return
@@ -178,17 +189,17 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
   const read = !!receipt && receipt.recipients > 0 && receipt.read_count === receipt.recipients
   const delivered = !!receipt && receipt.delivered > 0
   const hasAttachment = !!m.attachmentPath && !m.deletedAt
+  const isPdf = hasAttachment && /\.pdf$/i.test(m.attachmentName ?? '')
   const senderColor = sender?.role ? ROLE_STYLES[sender.role as AppRole]?.avatar.split(' ').find(value => value.startsWith('text-')) : undefined
   const timeLabel = new Date(m.createdAt).toLocaleTimeString('en-US', {
     hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata',
   }).replace(/[\u00a0\u202f]/g, ' ')
   if (m.localFile) return <div className="flex w-full min-w-0 justify-end">
     <div className={`${goChatReferenceFont.className} gochat-message-bubble gochat-message-bubble-outgoing relative mr-2 w-max max-w-[80%] rounded-[7.5px] rounded-tr-none p-[3px] shadow-sm`}>
-      <GoChatAttachment message={m}/>
-      {m.body && <div className="px-2 pt-1 text-sm break-words">{m.body}</div>}
-      <div className="flex items-center justify-end gap-1 px-1.5 pb-1 text-[12px] text-black/60">
-        {timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}
-      </div>
+      <GoChatAttachment message={m} mine metadata={isPdf && !m.body ? () => <span className="inline-flex items-center gap-[2px] text-[12px] leading-[15px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</span> : undefined}/>
+      {isPdf && !!m.body ? <PdfCaption text={m.body} time={<span className="inline-flex items-center gap-[2px] text-[12px] leading-[15px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</span>}/>
+        : (!isPdf && <>{m.body && <div className="px-2 pt-1 text-sm break-words">{m.body}</div>}
+          <div className="flex items-center justify-end gap-1 px-1.5 pb-1 text-[12px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</div></>)}
       {m.filePhase === 'failed' && <div ref={fileError} className="absolute left-full top-1/2 z-20 ml-2 -translate-y-1/2">
         <button type="button" aria-label="Message was not sent" aria-expanded={fileErrorOpen} onClick={() => setFileErrorOpen(!fileErrorOpen)}
           className="group/error relative flex h-[26px] w-[26px] items-center justify-center rounded-full bg-[#ea0038] text-white">
@@ -211,6 +222,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     </div>
   </div>
   const renderTime = (onMedia: boolean) => <span className={`${hasAttachment ? '' : 'relative top-[5px]'} inline-flex h-[15px] shrink-0 items-center gap-[2px] whitespace-nowrap text-[12px] font-normal not-italic leading-[16px] ${onMedia ? 'text-white' : 'text-black/60'} ${mine || hasAttachment ? '' : 'ml-[4px] align-bottom'}`}>
+    {pinned && !m.deletedAt && <Pin size={12} aria-label="Pinned"/>}
     {!m.deletedAt && m.editedAt && <span className="mr-1">edited</span>}{timeLabel}
     {mine && !m.deletedAt && (m.delivery === 'sending' ? <Clock size={14} aria-label="Sending"/> : m.delivery === 'failed'
       ? <button onClick={onRetry} className="text-red-700 underline">Retry</button>
@@ -220,7 +232,10 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     {group && !mine && <div className="mr-3 w-7 shrink-0 self-start">
       {showSender && <Avatar name={sender?.name || m.senderName} src={sender?.avatar} role={sender?.role as AppRole | undefined} size="sm" />}
     </div>}
-    <div ref={bubble} onMouseEnter={positionToolbar} onFocus={positionToolbar} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max max-w-[80%] rounded-[7.5px] ${hasAttachment ? 'p-[3px]' : 'pl-[9px] pr-[7px] pt-[6px] pb-[8px]'} shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : 'gochat-message-bubble-incoming'} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
+    <div ref={bubble} onMouseEnter={positionToolbar} onMouseLeave={() => setPdfInteracted(false)} onFocus={event => {
+      positionToolbar()
+      if (event.target.matches(':focus-visible')) setPdfInteracted(false)
+    }} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max max-w-[80%] rounded-[7.5px] ${hasAttachment ? 'p-[3px]' : 'pl-[9px] pr-[7px] pt-[6px] pb-[8px]'} shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : 'gochat-message-bubble-incoming'} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
       {!m.deletedAt && mine && <span aria-hidden="true" className="pointer-events-none absolute -right-2 top-0 h-2.5 w-2 [clip-path:path('M0_0H8C4_2_2.5_5.5_0_10Z')] gochat-message-bubble-outgoing" />}
       {!m.deletedAt && !mine && showSender && <svg aria-hidden="true" width="8" height="13" viewBox="0 0 8 13" className="pointer-events-none absolute -left-2 top-0">
         <path fill="#00000020" d="M1.533,3.568L8,12.193V1H2.812 C1.042,1,0.474,2.156,1.533,3.568z" />
@@ -231,7 +246,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         <GoChatForwardIcon/>
         <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded bg-[#202c33] px-2 py-1 text-[12px] font-normal text-white opacity-0 transition-opacity delay-500 group-hover/forward:opacity-100 group-focus-visible/forward:opacity-100 motion-reduce:transition-none">Forward</span>
       </button>}
-      <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 ${toolbarAbove || hasAttachment ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-0 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-focus-within/message:pointer-events-auto'}`}>
+      {(!pdfInteracted || menuOpen || pickerOpen) && <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100 ${hasAttachment ? 'bottom-full left-0 pb-1' : toolbarAbove ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-0 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-has-[:focus-visible]/message:pointer-events-auto'}`}>
         <div className="flex items-center gap-0.5 rounded-full border border-[#d6dad0] bg-[#fdfdfa] px-1 py-0.5 text-[#66726c] shadow-sm">
           {!m.deletedAt && <>
             <button ref={reactionTrigger} type="button" aria-label="React to message" aria-expanded={pickerOpen} onClick={toggleReactions} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><SmilePlus size={16}/></button>
@@ -239,8 +254,8 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
           </>}
           <button ref={trigger} type="button" aria-label="Message actions" aria-expanded={menuOpen} onClick={toggleMenu} className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${menuOpen ? 'rotate-180' : ''}`}/></button>
         </div>
-      </div>
-      {group && !mine && (showSender || !!m.deletedAt) && <div className={`text-[12.8px] font-medium leading-[22px] ${hasAttachment ? 'px-2' : ''} ${senderColor ?? 'text-[#1d4b40]'}`}>{m.senderName || sender?.name || 'Unknown sender'}</div>}
+      </div>}
+      {group && !mine && (showSender || !!m.deletedAt) && <div className={`text-[12.8px] font-medium leading-[22px] ${hasAttachment ? 'px-[6px] pt-[3px] pb-[5px]' : ''} ${senderColor ?? 'text-[#1d4b40]'}`}>{m.senderName || sender?.name || 'Unknown sender'}</div>}
       {!m.deletedAt && m.replyTo && (replyLabel
         ? <div className="mb-1 flex overflow-hidden rounded-[8px] bg-[rgba(194,189,184,0.15)]">
           <span aria-hidden="true" className="w-1 shrink-0 rounded-l-[7.5px] bg-[#1b8755]"/>
@@ -250,15 +265,20 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
           </div>
         </div>
         : <div className="mb-1 border-l-2 border-[#1d4b40] bg-[#fdfdfa]/50 px-2 text-xs">{replyText || 'Reply to a message'}</div>)}
-      {!m.deletedAt && m.attachmentPath && <GoChatAttachment message={m} fileUrl={fileUrl} metadata={m.body ? undefined : renderTime}/>}
-      {(!hasAttachment || !!m.body) && <div className={`${mine ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
+      {!m.deletedAt && m.forwardedFrom && <div className={`flex items-center gap-1 text-[14.2px] italic leading-[19px] text-black/60 ${hasAttachment ? 'px-[6px] pb-[5px]' : 'px-[2px] pb-1'}`}>
+        <GoChatForwardIcon size={16}/>Forwarded
+      </div>}
+      {!m.deletedAt && m.attachmentPath && <div onClickCapture={() => { if (isPdf) setPdfInteracted(true) }}>
+        <GoChatAttachment message={m} mine={mine} fileUrl={fileUrl} onRequestPdfUrl={onRequestPdfUrl} metadata={m.body ? undefined : renderTime}/>
+      </div>}
+      {isPdf && !!m.body && <PdfCaption text={m.body} time={renderTime(false)}/>}
+      {(!hasAttachment || (!isPdf && !!m.body)) && <div className={`${mine ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
         {m.deletedAt ? <span className={`${mine ? 'flex' : 'inline-flex align-bottom'} items-center text-[14.2px] italic leading-[19px] text-black/60`}>
           <span className="-ml-[2px] mr-[7px] flex w-[24px] shrink-0 items-center"><Ban size={22}/></span>
           <span>{mine ? 'You deleted this message' : 'This message was deleted'}</span>
         </span> : <span className="min-w-0 whitespace-pre-wrap break-words text-[14px] leading-5">{m.body}</span>}
         {renderTime(false)}
       </div>}
-      {!m.deletedAt && m.forwardedFrom && <small className="text-[#66726c]">Forwarded</small>}
       {!m.deletedAt && m.kind === 'poll' && m.pollOptions && <div className="mt-3 min-w-[180px]">
         <div className="mb-2 text-xs text-black/60">Select one or more options</div>
         {m.pollOptions.map(option => {
@@ -287,19 +307,24 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         {onReplyPrivately && !m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onReplyPrivately(); onMenuChange(null) }}><GoChatMenuIcon name="private"/>Reply privately</button>}
         {!m.deletedAt && onMessageSender && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onMessageSender() }}><GoChatMenuIcon name="message"/>Message {m.senderName || sender?.name}</button>}
         {!m.deletedAt && !!m.body && <button role="menuitem" className={menuItemClass} onClick={() => { void copyMessage(); onMenuChange(null) }}><GoChatMenuIcon name="copy"/>Copy</button>}
+        {hasAttachment && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); void downloadGoChatFile(m.id) }}>
+          <span aria-hidden="true" className="flex w-10 shrink-0 justify-center"><Download size={18}/></span>Download
+        </button>}
         {!m.deletedAt && <button role="menuitem" className={menuItemClass} onClick={() => { onForward(); onMenuChange(null) }}><GoChatMenuIcon name="forward"/>Forward</button>}
-        {mine && !m.deletedAt &&
+        {!m.deletedAt && !m.delivery && <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); onPin() }}>
+          <span aria-hidden="true" className="flex w-10 shrink-0 justify-center">{pinned ? <PinOff size={18}/> : <Pin size={18}/>}</span>{pinned ? 'Unpin' : 'Pin'}
+        </button>}
+        {mine && !m.deletedAt && !hasAttachment &&
           <button role="menuitem" className={menuItemClass} onClick={() => { onEdit(); onMenuChange(null) }}><span aria-hidden="true" className="flex w-10 shrink-0 justify-center"><HiOutlinePencil size={18}/></span>Edit</button>
         }
         {(m.deletedAt || mine) && <>
-          <div aria-hidden="true" className="my-1 border-t border-black/10" />
-          <button role="menuitem" className={deleteMenuItemClass} onClick={() => { onMenuChange(null); setDeleteOpen(true) }}><GoChatMenuIcon name="delete"/>Delete</button>
+          <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); setDeleteOpen(true) }}><GoChatMenuIcon name="delete"/>Delete</button>
         </>}
     </div>, document.body)}
     {deleteOpen && createPortal(<div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => setDeleteOpen(false)}>
       <div role="dialog" aria-modal="true" aria-labelledby={`delete-message-${m.id}`} onClick={event => event.stopPropagation()} className="w-full max-w-[350px] rounded-[24px] border border-[#d6dad0] bg-[#fdfdfa] p-5 shadow-xl">
         <h2 id={`delete-message-${m.id}`} className="mb-5 text-center text-xl font-medium text-[#15201c]">Delete message?</h2>
-        <button type="button" onClick={() => { setDeleteOpen(false); if (m.deletedAt) onHideDeleted(); else onDelete() }} className="w-full rounded-full border border-[#d6dad0] bg-transparent px-4 py-2.5 text-sm font-medium text-[#b42318] hover:bg-[#f2f4ee]">{m.deletedAt ? 'Remove from this view' : 'Delete for everyone'}</button>
+        <button type="button" onClick={() => { setDeleteOpen(false); if (m.deletedAt) onHideDeleted(); else onDelete() }} className="w-full rounded-full border border-[#d6dad0] bg-transparent px-4 py-2.5 text-sm font-medium text-[#b42318] transition-colors hover:bg-[#FEF3F2] focus-visible:bg-[#FEF3F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b42318]">{m.deletedAt ? 'Remove from this view' : 'Delete for everyone'}</button>
         <button type="button" autoFocus onClick={() => setDeleteOpen(false)} className="mt-2 w-full rounded-full px-4 py-2.5 text-sm font-medium text-[#1d4b40] hover:bg-[#f2f4ee]">Cancel</button>
       </div>
     </div>, document.body)}

@@ -1492,10 +1492,12 @@ button[aria-haspopup="listbox"]:focus {
 .gochat-message-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
-.gochat-message-list > [data-gochat-message-run-start="true"] {
-  margin-block-start: 10px;
+.gochat-message-list > [data-gochat-message-id] {
+  padding-block-end: 2px;
+}
+.gochat-message-list > [data-gochat-message-run-end="true"] {
+  padding-block-end: 12px;
 }
 @keyframes gochat-file-spin {
   to { transform: rotate(360deg); }
@@ -3113,6 +3115,46 @@ button.gochat-info-member:hover { background: #eef0ed; }
 }
 .gochat-composer-tool > button:hover + .gochat-composer-tooltip,
 .gochat-composer-tool > button:focus-visible + .gochat-composer-tooltip {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+.gochat-message-tool {
+  position: relative;
+  display: inline-flex;
+}
+.gochat-message-tool-tooltip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 30;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  width: max-content;
+  min-height: 24px;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  white-space: pre-line;
+  border-radius: 4px;
+  background: rgb(36, 38, 38);
+  color: white;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: normal;
+  box-shadow: 0 0 20px rgb(0 0 0 / 20%), 0 1px 0 rgb(0 0 0 / 4%);
+  transition: opacity 100ms cubic-bezier(0, 0, 1, 1), visibility 0s linear 100ms;
+}
+.gochat-message-tool > button:hover + .gochat-message-tool-tooltip {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+.gochat-message-tool > button:focus-visible + .gochat-message-tool-tooltip {
   visibility: visible;
   opacity: 1;
   transition-delay: 0s;

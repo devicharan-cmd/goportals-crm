@@ -5,7 +5,7 @@ import { Check, X } from 'lucide-react'
 import type { AppRole } from '@/types/database'
 import { ChatAvatar } from './ChatAvatar'
 import { GoChatAttachment } from './GoChatAttachment'
-import { DoubleCheck } from './GoChatMessageBubble'
+import { DoubleCheck, getGoChatForwardLabel } from './GoChatMessageBubble'
 import { GoChatForwardIcon } from './GoChatMenuIcon'
 import { goChatReferenceFont } from './gochat-reference-font'
 import type { Message, Person } from './MessagesView'
@@ -77,7 +77,7 @@ export function GoChatMessageInfo({ message, members, fileUrl, onRequestPdfUrl, 
         <div className="gochat-message-info-preview-row">
           <button type="button" className="gochat-message-info-forward" aria-label="Forward message" title="Forward" onClick={onForward}><GoChatForwardIcon size={18}/></button>
           <div data-kind={message.kind} className="gochat-message-info-bubble gochat-message-bubble gochat-message-bubble-outgoing">
-            {message.forwardedFrom && <div className="gochat-message-info-forwarded"><GoChatForwardIcon size={15}/>Forwarded</div>}
+            {getGoChatForwardLabel(message) && <div className="gochat-message-info-forwarded"><GoChatForwardIcon size={15}/>{getGoChatForwardLabel(message)}</div>}
             {message.attachmentPath && <GoChatAttachment message={message} mine fileUrl={fileUrl} onRequestPdfUrl={onRequestPdfUrl}/>}
             {message.body && <div className="gochat-message-info-body">{message.body}</div>}
             <div className="gochat-message-info-time">

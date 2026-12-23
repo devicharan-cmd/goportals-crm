@@ -54,6 +54,12 @@ type Props = {
 const menuItemBaseClass = 'flex min-h-9 w-full cursor-pointer items-center rounded-xl border-0 pr-3 text-left text-[14px] font-normal leading-5 transition-colors'
 const menuItemClass = `${menuItemBaseClass} bg-transparent text-[#0a0a0a] hover:bg-[var(--crm-panel)] focus-visible:bg-[var(--crm-panel)]`
 
+export function getGoChatForwardLabel(message: Message) {
+  if (message.deletedAt) return null
+  if (message.forwardCount != null) return message.forwardCount >= 5 ? 'Forwarded many times' : message.forwardCount > 0 ? 'Forwarded' : null
+  return message.forwardedFrom ? 'Forwarded' : null
+}
+
 function PdfCaption({ text, time }: { text: string; time: React.ReactNode }) {
   return <div className="w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
     <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</span>{' '}
@@ -259,10 +265,19 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       {(!pdfInteracted || menuOpen || pickerOpen) && <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100 ${hasAttachment ? (toolbarAbove ? 'bottom-full left-0 pb-1' : 'top-0 left-0') : toolbarAbove ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-0 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-has-[:focus-visible]/message:pointer-events-auto'}`}>
         <div className="flex items-center gap-0.5 rounded-full border border-[#d6dad0] bg-[#fdfdfa] px-1 py-0.5 text-[#66726c] shadow-sm">
           {!m.deletedAt && <>
-            <button ref={reactionTrigger} type="button" aria-label="React to message" aria-expanded={pickerOpen} onClick={toggleReactions} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><SmilePlus size={16}/></button>
-            <button type="button" aria-label="Reply to message" onClick={onReply} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><Reply size={16}/></button>
+            <span className="gochat-message-tool">
+              <button ref={reactionTrigger} type="button" aria-label="React to message" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-react-tip` : undefined} aria-expanded={pickerOpen} onClick={toggleReactions} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><SmilePlus size={16}/></button>
+              {!pickerOpen && !menuOpen && <span id={`${m.id}-react-tip`} role="tooltip" className="gochat-message-tool-tooltip">More</span>}
+            </span>
+            <span className="gochat-message-tool">
+              <button type="button" aria-label="Reply to message" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-reply-tip` : undefined} onClick={onReply} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><Reply size={16}/></button>
+              {!pickerOpen && !menuOpen && <span id={`${m.id}-reply-tip`} role="tooltip" className="gochat-message-tool-tooltip">Reply</span>}
+            </span>
           </>}
-          <button ref={trigger} type="button" aria-label="Message actions" aria-expanded={menuOpen} onClick={toggleMenu} className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${menuOpen ? 'rotate-180' : ''}`}/></button>
+          <span className="gochat-message-tool">
+            <button ref={trigger} type="button" aria-label="Message actions" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-menu-tip` : undefined} aria-expanded={menuOpen} onClick={toggleMenu} className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${menuOpen ? 'rotate-180' : ''}`}/></button>
+            {!pickerOpen && !menuOpen && <span id={`${m.id}-menu-tip`} role="tooltip" className="gochat-message-tool-tooltip">Menu</span>}
+          </span>
         </div>
       </div>}
       {group && !mine && (showSender || !!m.deletedAt) && <div className={`text-[12.8px] font-medium leading-[22px] ${hasAttachment ? 'px-[6px] pt-[3px] pb-[5px]' : '-ml-[2px]'} ${senderColor ?? 'text-[#1d4b40]'}`}>{m.senderName || sender?.name || 'Unknown sender'}</div>}
@@ -272,8 +287,8 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
           accentClass={!mine && replySource?.senderId === m.senderId ? senderColor : undefined}
           thumbnail={replyThumbnail} onJump={onJumpReply} pdfUrl={replyPdfUrl} onRequestPdfUrl={onRequestPdfUrl}/>
       </div>}
-      {!m.deletedAt && m.forwardedFrom && <div className={`flex items-center gap-1 text-[14.2px] italic leading-[19px] text-black/60 ${hasAttachment ? 'px-[6px] pb-[5px]' : 'px-[2px] pb-1'}`}>
-        <GoChatForwardIcon size={16}/>Forwarded
+      {getGoChatForwardLabel(m) && <div className={`flex items-center gap-1 text-[14.2px] italic leading-[19px] text-black/60 ${hasAttachment ? 'px-[6px] pb-[5px]' : 'px-[2px] pb-1'}`}>
+        <GoChatForwardIcon size={16}/>{getGoChatForwardLabel(m)}
       </div>}
       {!m.deletedAt && m.attachmentPath && <div onClickCapture={() => { if (isPdf) setPdfInteracted(true) }}>
         <GoChatAttachment message={m} mine={mine} fileUrl={fileUrl} onRequestPdfUrl={onRequestPdfUrl} metadata={m.body ? undefined : renderTime}/>

@@ -1487,7 +1487,15 @@ button[aria-haspopup="listbox"]:focus {
 
 /* WhatsApp Web bubble surface declarations and resolved light-theme tokens. */
 .gochat-message-scroll {
-  padding-inline-start: 22px;
+  padding-inline: 12px;
+}
+.gochat-message-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gochat-message-list > [data-gochat-message-run-start="true"] {
+  margin-block-start: 10px;
 }
 @keyframes gochat-file-spin {
   to { transform: rotate(360deg); }

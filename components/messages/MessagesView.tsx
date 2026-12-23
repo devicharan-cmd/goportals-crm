@@ -27,7 +27,7 @@ import { chatOutbox } from '@/lib/gochat/outbox'
 import { fileOutbox, validateFileSelection, type FileEntry } from '@/lib/gochat/file-outbox'
 import { describeGoChatSelection, type GoChatUploadMode } from '@/lib/gochat/files'
 import { GoChatFileComposer } from './GoChatFileComposer'
-import { GOCHAT_DOCUMENT_ACCEPT, GOCHAT_MEDIA_ACCEPT } from '@/lib/gochat/files'
+import { GOCHAT_DOCUMENT_ACCEPT, GOCHAT_MEDIA_ACCEPT, goChatClipboardImages } from '@/lib/gochat/files'
 import { pickGoChatFiles } from '@/lib/gochat/picker'
 import { notifyGoChatReadState } from '@/lib/gochat/read-state'
 import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
@@ -1596,7 +1596,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
               {GOCHAT_PICKER_EMOJIS.map(e => <button key={e} type="button" aria-label={e} className="rounded p-1 text-lg hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee]" onClick={() => {setDraft(draft+e);setEmojiOpen(false)}}>{e}</button>)}
             </div>
           </div>}
-          <input ref={composerInput} value={draft} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}} onKeyDown={e => {if(e.key==='Enter' && !e.nativeEvent.isComposing) void send()}} placeholder="Type a message" aria-label="Message" className="gochat-composer-input" style={{
+          <input ref={composerInput} value={draft} onPaste={e => {
+            const images = goChatClipboardImages(e.clipboardData)
+            if (images.some(file => validateFileSelection(file, 'media'))) { e.preventDefault(); selectFiles(images, 'media') }
+          }} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}} onKeyDown={e => {if(e.key==='Enter' && !e.nativeEvent.isComposing) void send()}} placeholder="Type a message" aria-label="Message" className="gochat-composer-input" style={{
             flex: '1 1 0%', width: 0, minWidth: 0, height: 40, marginInlineStart: 3, marginInlineEnd: 11,
             padding: '0 16px', border: '1px solid var(--crm-border, #d6dad0)',
             borderRadius: 9999, backgroundColor: 'var(--crm-surface, #fdfdfa)',

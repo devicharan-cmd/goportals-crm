@@ -6,13 +6,14 @@ import { LoaderCircle, Smile, X } from 'lucide-react'
 import { GoChatFileIcon } from './GoChatFileIcon'
 import { GoChatSelectionIcon } from './GoChatSelectionIcon'
 import { GoChatPdfPreview } from './GoChatPdfPreview'
+import { GoChatImageEditor } from './GoChatImageEditor'
 import { goChatReferenceFont } from './gochat-reference-font'
-import { describeGoChatSelection, formatGoChatFileSize, GOCHAT_DOCUMENT_ACCEPT, GOCHAT_MEDIA_ACCEPT, type GoChatUploadMode } from '@/lib/gochat/files'
+import { describeGoChatSelection, formatGoChatFileSize, goChatClipboardImages, GOCHAT_DOCUMENT_ACCEPT, GOCHAT_MEDIA_ACCEPT, type GoChatUploadMode } from '@/lib/gochat/files'
 import { pickGoChatFiles } from '@/lib/gochat/picker'
 import { validateFileSelection } from '@/lib/gochat/file-outbox'
 import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
 
-type Selection = { id: string; file: File; caption: string }
+type Selection = { id: string; file: File; caption: string; history?: File[]; historyIndex?: number }
 
 function SelectionTile({ file, mode, thumbnail }: { file: File; mode: GoChatUploadMode; thumbnail?: string }) {
   const [url, setUrl] = useState('')
@@ -80,6 +81,8 @@ export function GoChatFileComposer({ initialFiles, mode, onClose, onSend, onDisc
   const [discard, setDiscard] = useState(false)
   const [emoji, setEmoji] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [cropping, setCropping] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [previews, setPreviews] = useState<Record<string, { count: number; thumbnail: string }>>({})
   const input = useRef<HTMLInputElement>(null)
   const captionInput = useRef<HTMLTextAreaElement>(null)
@@ -108,6 +111,8 @@ export function GoChatFileComposer({ initialFiles, mode, onClose, onSend, onDisc
       event.preventDefault()
       event.stopPropagation()
       if (discard) { setDiscard(false); onDiscardCancel?.() }
+      else if (editing) return
+      else if (cropping) setCropping(false)
       else if (emoji) setEmoji(false)
       else setDiscard(true)
     }
@@ -115,7 +120,7 @@ export function GoChatFileComposer({ initialFiles, mode, onClose, onSend, onDisc
     window.addEventListener('keydown', key)
     window.addEventListener('gochat-discard-selection', request)
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('gochat-discard-selection', request) }
-  }, [discard, emoji, onDiscardCancel])
+  }, [discard, emoji, cropping, editing, onDiscardCancel])
   useEffect(() => { if (discard) cancelButton.current?.focus() }, [discard])
   useEffect(() => {
     const field = captionInput.current
@@ -147,14 +152,38 @@ export function GoChatFileComposer({ initialFiles, mode, onClose, onSend, onDisc
     setSelected(old => Math.max(0, Math.min(old > index ? old - 1 : old, items.length - 2)))
     setEmoji(false)
   }
+  function commitImage(file: File) {
+    setItems(old => old.map(item => {
+      if (item.id !== currentId) return item
+      const index = item.historyIndex ?? 0
+      const history = [...(item.history ?? [item.file]).slice(0, index + 1), file]
+      return { ...item, file, history, historyIndex: history.length - 1 }
+    }))
+  }
+  function stepImage(direction: number) {
+    setItems(old => old.map(item => {
+      if (item.id !== currentId || !item.history) return item
+      const index = Math.max(0, Math.min(item.history.length - 1, (item.historyIndex ?? 0) + direction))
+      return { ...item, file: item.history[index], historyIndex: index }
+    }))
+  }
   async function send() {
-    if (sending.current) return
+    if (sending.current || cropping || editing) return
     sending.current = true
     setSaving(true)
     try { await onSend(items.map(({ file, caption }) => ({ file, caption }))) }
     finally { sending.current = false; setSaving(false) }
   }
-  return <div role="dialog" aria-label="Send attachments" className={`${goChatReferenceFont.className} absolute inset-x-0 bottom-0 top-[66px] z-30 flex min-h-0 flex-col bg-white text-[#0a0a0a]`}>
+  const editableImage = mode === 'media' && /\.(png|jpe?g|webp|avif|bmp)$/i.test(current.file.name)
+  return <div role="dialog" aria-label="Send attachments" onPaste={e => {
+    if (mode !== 'media' || cropping || editing) return
+    const images = goChatClipboardImages(e.clipboardData).filter(file => validateFileSelection(file, 'media'))
+    if (images.length) { e.preventDefault(); add(images) }
+  }} className={`${goChatReferenceFont.className} gochat-file-composer absolute inset-x-0 bottom-0 top-[66px] z-30 flex min-h-0 flex-col bg-white text-[#0a0a0a]`}>
+    {editableImage ? <GoChatImageEditor key={current.id} file={current.file} original={current.history?.[0] ?? current.file}
+      canUndo={(current.historyIndex ?? 0) > 0} canRedo={(current.historyIndex ?? 0) < (current.history?.length ?? 1) - 1}
+      cropping={cropping} onCropping={setCropping} onEditing={setEditing} onCommit={commitImage} onUndo={() => stepImage(-1)}
+      onRedo={() => stepImage(1)} onClose={() => setDiscard(true)}/> : <>
     <div className="relative flex h-[60px] shrink-0 items-center justify-center px-14">
       <button type="button" aria-label="Close selection" onClick={() => setDiscard(true)} className="absolute left-4 rounded-full hover:bg-black/5"><GoChatSelectionIcon name="close" width={24} height={24}/></button>
       <div className="min-w-0 text-center">
@@ -162,43 +191,43 @@ export function GoChatFileComposer({ initialFiles, mode, onClose, onSend, onDisc
         {previews[current.id] && <span className="mt-[5px] block text-[12px] font-normal leading-[12px] text-black/60">{previews[current.id].count} {previews[current.id].count === 1 ? 'page' : 'pages'}</span>}
       </div>
     </div>
-    <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto"><FileDisplay key={current.id} file={current.file} mode={mode} onPreview={onPreview}/></div>
-    <div className="relative mx-auto my-[14px] flex w-[min(650px,calc(100%_-_160px))] shrink-0 items-center rounded-[8px] bg-[#f7f5f3] px-4 py-1 max-sm:w-[calc(100%_-_32px)]">
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto"><FileDisplay key={current.id} file={current.file} mode={mode} onPreview={onPreview}/></div></>}
+    {!cropping && !editing && <div className="relative mx-auto my-[14px] flex w-[min(650px,calc(100%_-_160px))] shrink-0 items-center rounded-[8px] bg-[#f7f5f3] px-4 py-1 max-sm:w-[calc(100%_-_32px)]">
       <textarea ref={captionInput} rows={1} aria-label="Add a caption" placeholder="Add a caption" maxLength={10000} value={current.caption}
         onChange={e => setItems(old => old.map(item => item.id === current.id ? { ...item, caption: e.target.value } : item))}
         className="my-[6px] max-h-[125px] min-w-0 flex-1 resize-none bg-transparent text-[17px] font-normal leading-[25px] outline-none placeholder:text-[#667781]"/>
-      {current.caption && <button type="button" aria-label="Clear caption" onClick={() => setItems(old => old.map(item => item.id === current.id ? { ...item, caption: '' } : item))}><X size={20}/></button>}
-      <button type="button" aria-label="Choose caption emoji" aria-expanded={emoji} onClick={() => setEmoji(!emoji)} className="ml-2 flex h-[35px] w-8 shrink-0 items-center justify-center text-[#6b6b6b]"><Smile size={24}/></button>
+      {current.caption && <button type="button" aria-label="Clear caption" className="gochat-selection-control rounded-full" onClick={() => setItems(old => old.map(item => item.id === current.id ? { ...item, caption: '' } : item))}><X size={20}/></button>}
+      <button type="button" aria-label="Choose caption emoji" aria-expanded={emoji} onClick={() => setEmoji(!emoji)} className="gochat-selection-control ml-2 flex h-[35px] w-8 shrink-0 items-center justify-center rounded-full text-[#6b6b6b]"><Smile size={24}/></button>
       {emoji && <div className="absolute bottom-full right-0 z-10 grid w-64 grid-cols-8 rounded-lg bg-white p-2 shadow-lg">
-        {GOCHAT_PICKER_EMOJIS.map(symbol => <button type="button" key={symbol} onClick={() => { setItems(old => old.map(item => item.id === current.id ? { ...item, caption: item.caption + symbol } : item)); setEmoji(false) }}>{symbol}</button>)}
+        {GOCHAT_PICKER_EMOJIS.map(symbol => <button type="button" key={symbol} className="gochat-selection-control rounded" onClick={() => { setItems(old => old.map(item => item.id === current.id ? { ...item, caption: item.caption + symbol } : item)); setEmoji(false) }}>{symbol}</button>)}
       </div>}
-    </div>
+    </div>}
     <div className="relative flex h-[99px] shrink-0 items-center justify-center border-t border-[#e9edef] px-4 py-2">
       <div ref={tileStrip} className="flex max-w-[calc(100%_-_80px)] items-center overflow-x-auto [justify-content:safe_center]">
         {items.map((item, index) => <div key={item.id} data-selected={selected === index} className={`group relative mx-[5px] my-[7px] shrink-0 rounded-[5px] border ${selected === index ? 'border-[#1b8755] outline-2 outline-[#1b8755]' : 'border-[#d1d7db]'}`}>
-          <button type="button" aria-label={item.file.name} onClick={() => { setSelected(index); setEmoji(false) }} className="flex h-[52px] w-[52px] items-center justify-center overflow-hidden">
+          <button type="button" disabled={cropping || editing} aria-label={item.file.name} onClick={() => { setSelected(index); setEmoji(false) }} className="flex h-[52px] w-[52px] items-center justify-center overflow-hidden">
             <SelectionTile file={item.file} mode={mode} thumbnail={previews[item.id]?.thumbnail}/>
           </button>
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[4px] bg-black/30 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"/>
-          <button type="button" aria-label={'Remove ' + item.file.name} onClick={() => remove(index)}
+          <button type="button" disabled={cropping || editing} aria-label={'Remove ' + item.file.name} onClick={() => remove(index)}
             className="absolute right-[3px] top-[6px] flex h-6 w-6 items-center justify-center text-[#242626] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100">
             <GoChatSelectionIcon name="close" width={19} height={19} color="currentColor"/>
           </button>
         </div>)}
-        <button type="button" aria-label="Add more files" onClick={() => void pickGoChatFiles(mode, input.current, add)} className="mx-[5px] flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[5px] border border-[#8a8d91] hover:bg-black/5"><GoChatSelectionIcon name="add" width={24} height={24}/></button>
+        <button type="button" disabled={cropping || editing} aria-label="Add more files" onClick={() => void pickGoChatFiles(mode, input.current, add)} className="gochat-selection-control mx-[5px] flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[5px] border border-[#8a8d91]"><GoChatSelectionIcon name="add" width={24} height={24}/></button>
         <input ref={input} type="file" hidden multiple accept={mode === 'media' ? GOCHAT_MEDIA_ACCEPT : GOCHAT_DOCUMENT_ACCEPT}
           onChange={e => { if (e.target.files) add(Array.from(e.target.files)); e.target.value = '' }}/>
       </div>
-      <button type="button" aria-label={`Send ${items.length} selected`} disabled={saving} onClick={() => void send()} className="absolute right-4 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-[#1daa61] text-white shadow-[0_1px_3px_rgba(11,20,26,0.4)]">
+      <button type="button" aria-label={`Send ${items.length} selected`} disabled={saving || cropping || editing} onClick={() => void send()} className="absolute right-4 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-[#1daa61] text-white shadow-[0_1px_3px_rgba(11,20,26,0.4)] hover:brightness-95 disabled:opacity-50">
         {saving ? <LoaderCircle className="animate-spin" size={22}/> : <GoChatSelectionIcon name="send" width={30} height={30}/>}
         {items.length > 1 && <span aria-hidden="true" className="pointer-events-none absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-white px-1 text-[14px] font-medium leading-none text-[#111b21] shadow">{items.length}</span>}
       </button>
     </div>
     {discard && createPortal(<div className={`${goChatReferenceFont.className} fixed inset-0 z-[100] flex items-center justify-center bg-black/[0.32]`} onClick={() => { setDiscard(false); onDiscardCancel?.() }}>
-      <div ref={discardDialog} role="alertdialog" aria-modal="true" aria-label="Discard selection?" onClick={e => e.stopPropagation()} className="w-[min(280px,92vw)] rounded-[28px] bg-white px-4 pb-4 pt-6 text-center text-[#0a0a0a] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)] motion-safe:animate-[gochat-discard-enter_0.2s_ease-out_forwards]">
+      <div ref={discardDialog} role="alertdialog" aria-modal="true" aria-label="Discard selection?" onClick={e => e.stopPropagation()} className="gochat-selection-discard w-[min(280px,92vw)] rounded-[28px] bg-white px-4 pb-4 pt-6 text-center text-[#0a0a0a] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)] motion-safe:animate-[gochat-discard-enter_0.2s_ease-out_forwards]">
         <h2 className="mb-6 text-[22px] font-normal leading-7">Discard selection?</h2>
-        <button type="button" onClick={onClose} className="h-10 w-full rounded-full text-[14px] font-semibold leading-5 text-[#b80531] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1daa61]">Discard</button>
-        <button ref={cancelButton} type="button" onClick={() => { setDiscard(false); onDiscardCancel?.() }} className="mt-2 h-10 w-full rounded-full text-[14px] font-semibold leading-5 text-[#1b8755] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1daa61]">Cancel</button>
+        <button type="button" onClick={onClose} className="gochat-discard-members-confirm h-10 w-full rounded-full text-[14px] font-semibold leading-5 text-[#b80531] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1daa61]">Discard</button>
+        <button ref={cancelButton} type="button" onClick={() => { setDiscard(false); onDiscardCancel?.() }} className="gochat-discard-members-cancel mt-2 h-10 w-full rounded-full text-[14px] font-semibold leading-5 text-[#1b8755] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1daa61]">Cancel</button>
       </div>
     </div>, document.body)}
   </div>

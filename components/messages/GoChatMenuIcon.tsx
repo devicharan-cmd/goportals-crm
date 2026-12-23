@@ -11,8 +11,8 @@ const paths = {
 
 const privateReplyPath = 'M10 12q-1.65 0-2.83-1.18T6 8t1.18-2.83T10 4t2.83 1.18T14 8t-1.18 2.83T10 12m-8 6v-.8q0-.85.44-1.56.44-.72 1.16-1.09a14.8 14.8 0 0 1 3.15-1.16 13.8 13.8 0 0 1 4.92-.29l-1.79 1.79-.1.11q-1.3.03-2.55.34-1.38.34-2.73 1.01a.97.97 0 0 0-.5.85v.8h5.17c.15.42.4.8.71 1.11l.89.89H4q-.82 0-1.41-.59A1.93 1.93 0 0 1 2 18m8-8q.82 0 1.41-.59Q12 8.83 12 8q0-.82-.59-1.41A1.93 1.93 0 0 0 10 6q-.82 0-1.41.59A1.93 1.93 0 0 0 8 8q0 .82.59 1.41T10 10m5.6 6h-1.16l1.88-1.88q.3-.3.3-.7 0-.42-.3-.72t-.71-.3-.71.3l-3.6 3.6q-.3.3-.3.7t.3.7l3.6 3.6q.27.28.68.29a.93.93 0 0 0 .72-.29q.3-.3.3-.71a.93.93 0 0 0-.28-.72L14.44 18H18a3 3 0 0 1 3 3 1 1 0 1 0 2 0 5 5 0 0 0-5-5z'
 
-export function GoChatForwardIcon() {
-  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+export function GoChatForwardIcon({ size = 20 }: { size?: number }) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
     <path d={paths['ic-fast-forward']}/>
   </svg>
 }

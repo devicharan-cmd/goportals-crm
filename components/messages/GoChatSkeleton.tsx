@@ -29,7 +29,7 @@ export function GoChatInboxSkeleton() {
 export function GoChatPageSkeleton() {
   return (
     <div className="relative flex h-[calc(100dvh-64px)] min-h-0 w-full overflow-hidden bg-[#fdfdfa]">
-      <aside className="flex w-full shrink-0 flex-col border-r border-[#e5e8e0] md:w-[440px]">
+      <aside className="flex w-full shrink-0 flex-col border-r border-[#e5e8e0] md:w-[438px]">
         <GoChatInboxSkeleton />
       </aside>
       <section aria-hidden="true" className="gochat-conversation-surface hidden min-w-0 flex-1 items-center justify-center md:flex">

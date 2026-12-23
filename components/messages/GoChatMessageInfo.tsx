@@ -1,16 +1,16 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Check, X } from 'lucide-react'
 import type { AppRole } from '@/types/database'
 import { ChatAvatar } from './ChatAvatar'
 import { GoChatAttachment } from './GoChatAttachment'
-import { DoubleCheck } from './GoChatMessageBubble'
+import { DoubleCheck, getGoChatForwardLabel } from './GoChatMessageBubble'
 import { GoChatForwardIcon } from './GoChatMenuIcon'
 import { goChatReferenceFont } from './gochat-reference-font'
 import type { Message, Person } from './MessagesView'
 
-type Recipient = {
+export type Recipient = {
   profile_id: string
   full_name: string | null
   avatar_url: string | null
@@ -30,31 +30,20 @@ function receiptTime(value: string) {
   return `${label} at ${date.toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).replace(/[\u00a0\u202f]/g, ' ')}`
 }
 
-export function GoChatMessageInfo({ message, members, fileUrl, onRequestPdfUrl, pinned, revision, suspended, onClose, onForward }: {
+export function GoChatMessageInfo({ message, members, fileUrl, onRequestPdfUrl, pinned, rows, error, receipt, suspended, onClose, onForward }: {
   message: Message
   members: Person[]
   fileUrl?: string
   onRequestPdfUrl: (paths: string[]) => void
   pinned: boolean
-  revision: number
+  rows?: Recipient[]
+  error: boolean
+  receipt?: { recipients: number; delivered: number; read_count: number }
   suspended: boolean
   onClose: () => void
   onForward: () => void
 }) {
-  const [rows, setRows] = useState<Recipient[] | null>(null)
-  const [error, setError] = useState(false)
   const close = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    setError(false)
-    void fetch(`/api/gochat/messages/${message.id}/info`, { signal: controller.signal, cache: 'no-store' })
-      .then(async response => {
-        if (!response.ok) throw new Error('Message info unavailable')
-        return await response.json() as { recipients: Recipient[] }
-      }).then(data => { if (!controller.signal.aborted) setRows(data.recipients) },
-        () => { if (!controller.signal.aborted) setError(true) })
-    return () => controller.abort()
-  }, [message.id, revision])
   useEffect(() => {
     close.current?.focus({ preventScroll: true })
   }, [])
@@ -88,14 +77,14 @@ export function GoChatMessageInfo({ message, members, fileUrl, onRequestPdfUrl, 
         <div className="gochat-message-info-preview-row">
           <button type="button" className="gochat-message-info-forward" aria-label="Forward message" title="Forward" onClick={onForward}><GoChatForwardIcon size={18}/></button>
           <div data-kind={message.kind} className="gochat-message-info-bubble gochat-message-bubble gochat-message-bubble-outgoing">
-            {message.forwardedFrom && <div className="gochat-message-info-forwarded"><GoChatForwardIcon size={15}/>Forwarded</div>}
+            {getGoChatForwardLabel(message) && <div className="gochat-message-info-forwarded"><GoChatForwardIcon size={15}/>{getGoChatForwardLabel(message)}</div>}
             {message.attachmentPath && <GoChatAttachment message={message} mine fileUrl={fileUrl} onRequestPdfUrl={onRequestPdfUrl}/>}
             {message.body && <div className="gochat-message-info-body">{message.body}</div>}
             <div className="gochat-message-info-time">
               {pinned && <span aria-label="Pinned">⌖</span>}
               {message.editedAt && <span>edited</span>}{sentTime}
-              {!!rows?.length && read.length === rows.length ? <DoubleCheck read/>
-                : read.length || delivered.length ? <DoubleCheck read={false}/> : <Check size={15} aria-label="Sent"/>}
+              {(rows?.length && read.length === rows.length) || (!rows && !!receipt?.recipients && receipt.read_count === receipt.recipients) ? <DoubleCheck read/>
+                : read.length || delivered.length || (!rows && !!receipt?.delivered) ? <DoubleCheck read={false}/> : <Check size={15} aria-label="Sent"/>}
             </div>
           </div>
         </div>
@@ -107,8 +96,16 @@ export function GoChatMessageInfo({ message, members, fileUrl, onRequestPdfUrl, 
           <div className="min-w-0"><div className="gochat-message-info-name">{person.name}</div>
             <div className="gochat-message-info-date">Status unavailable</div></div>
         </div>)}
-      </section> : !rows ? <div className="gochat-message-info-status" role="status">Loading message info…</div>
-        : <>
+      </section> : !rows && receipt && receipt.recipients > 0 ? <>
+          <section className="gochat-message-info-section">
+            <h3><DoubleCheck read/><span>Read by</span></h3>
+            {receipt.recipients > receipt.read_count && <div className="gochat-message-info-remaining">{receipt.recipients - receipt.read_count} remaining</div>}
+          </section>
+          {receipt.recipients > receipt.read_count && <section className="gochat-message-info-section">
+            <h3><DoubleCheck read={false}/><span>Delivered to</span></h3>
+            {receipt.recipients > receipt.delivered && <div className="gochat-message-info-remaining">{receipt.recipients - receipt.delivered} remaining</div>}
+          </section>}
+        </> : rows && <>
           {!rows.length && <div className="gochat-message-info-status">No recipient information available.</div>}
           {!!rows.length && <section className="gochat-message-info-section">
             <h3><DoubleCheck read/><span>Read by</span></h3>

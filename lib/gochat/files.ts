@@ -3,6 +3,18 @@ export const GOCHAT_FILE_LIMITS = { image: 25 * 1024 ** 2, video: 100 * 1024 ** 
 export type GoChatFileKind = keyof typeof GOCHAT_FILE_LIMITS
 export type GoChatUploadMode = 'media' | 'document'
 
+export function goChatClipboardImages(data: DataTransfer): File[] {
+  const files = Array.from(data.items ?? []).filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+    .map(item => item.getAsFile()).filter((file): file is File => !!file)
+  const images = files.length ? files : Array.from(data.files).filter(file => file.type.startsWith('image/'))
+  return images.map((file, index) => {
+    const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/avif': 'avif', 'image/bmp': 'bmp' } as Record<string, string>)[file.type]
+    if (!ext) return null
+    return /\.(png|jpe?g|webp|avif|bmp)$/i.test(file.name) ? file
+      : new File([file], `pasted-image-${Date.now()}-${index + 1}.${ext}`, { type: file.type })
+  }).filter((file): file is File => !!file)
+}
+
 const media: Record<string, [GoChatFileKind, string]> = {
   jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], png: ['image', 'image/png'],
   webp: ['image', 'image/webp'], avif: ['image', 'image/avif'], bmp: ['image', 'image/bmp'],

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { goChatReferenceFont } from './gochat-reference-font'
 import { AlertCircle, Ban, Check, ChevronDown, Clock, Download, Pin, PinOff, Reply, SmilePlus } from 'lucide-react'
 import { GoChatAttachment } from './GoChatAttachment'
+import { GoChatQuotedMessage } from './GoChatQuotedMessage'
 import { HiOutlinePencil } from 'react-icons/hi'
 import { GoChatForwardIcon, GoChatMenuIcon } from './GoChatMenuIcon'
 import { showErrorToast } from '@/lib/ui-toast'
@@ -24,12 +25,17 @@ type Props = {
   showSender?: boolean
   replyText: string | undefined
   replyLabel?: string
+  replySource?: Message
+  replyThumbnail?: string
+  replyPdfUrl?: string
+  onJumpReply?: () => void
   fileUrl: string | undefined
   onRequestPdfUrl?: (paths: string[]) => void
   receipt: { recipients: number; delivered: number; read_count: number } | undefined
   menuOpen: boolean
   onMenuChange: (id: string | null) => void
   onMessageInfo: () => void
+  onPrefetchInfo?: () => void
   onReply: () => void
   onReplyPrivately?: () => void
   onForward: () => void
@@ -48,6 +54,12 @@ type Props = {
 const menuItemBaseClass = 'flex min-h-9 w-full cursor-pointer items-center rounded-xl border-0 pr-3 text-left text-[14px] font-normal leading-5 transition-colors'
 const menuItemClass = `${menuItemBaseClass} bg-transparent text-[#0a0a0a] hover:bg-[var(--crm-panel)] focus-visible:bg-[var(--crm-panel)]`
 
+export function getGoChatForwardLabel(message: Message) {
+  if (message.deletedAt) return null
+  if (message.forwardCount != null) return message.forwardCount >= 5 ? 'Forwarded many times' : message.forwardCount > 0 ? 'Forwarded' : null
+  return message.forwardedFrom ? 'Forwarded' : null
+}
+
 function PdfCaption({ text, time }: { text: string; time: React.ReactNode }) {
   return <div className="w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
     <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</span>{' '}
@@ -62,8 +74,8 @@ export function DoubleCheck({ read }: { read: boolean }) {
   </svg>
 }
 
-export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, replyLabel, fileUrl, onRequestPdfUrl, receipt, menuOpen,
-  onMenuChange, onMessageInfo, onReply, onReplyPrivately, onForward, onEdit, onDelete, pinned, onPin, onReact, onRetry, onCancelFile, onVote, onMessageSender, onHideDeleted }: Props) {
+export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, replyLabel, replySource, replyThumbnail, replyPdfUrl, onJumpReply, fileUrl, onRequestPdfUrl, receipt, menuOpen,
+  onMenuChange, onMessageInfo, onPrefetchInfo, onReply, onReplyPrivately, onForward, onEdit, onDelete, pinned, onPin, onReact, onRetry, onCancelFile, onVote, onMessageSender, onHideDeleted }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const bubble = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -97,29 +109,33 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     const anchor = bubble.current?.getBoundingClientRect()
     const viewport = bubble.current?.closest('[data-gochat-message-scroll]')?.getBoundingClientRect()
     if (!anchor || !viewport) return
+    if (m.attachmentPath) {
+      setToolbarAbove(anchor.top - viewport.top >= 36)
+      return
+    }
     const space = mine ? anchor.left - viewport.left : viewport.right - anchor.right
     setToolbarAbove(space < 112)
   }
 
   useLayoutEffect(() => {
-    if (!menuOpen || !bubble.current || !menu.current) return
-    const anchor = bubble.current.getBoundingClientRect()
+    if (!menuOpen || !bubble.current || !trigger.current || !menu.current) return
+    const anchor = trigger.current.getBoundingClientRect()
     const viewport = bubble.current.closest('[data-gochat-message-scroll]')?.getBoundingClientRect()
     const topEdge = Math.max(8, viewport?.top ?? 0) + 8
     const bottomEdge = Math.min(window.innerHeight - 8, viewport?.bottom ?? window.innerHeight) - 8
     const leftEdge = Math.max(8, viewport?.left ?? 0) + 8
     const rightEdge = Math.min(window.innerWidth - 8, viewport?.right ?? window.innerWidth) - 8
-    const above = Math.max(0, anchor.top - 8 - topEdge)
-    const below = Math.max(0, bottomEdge - anchor.bottom - 8)
+    const above = Math.max(0, anchor.top - 4 - topEdge)
+    const below = Math.max(0, bottomEdge - anchor.bottom - 4)
     const height = menu.current.offsetHeight
-    const openAbove = above >= height || above >= below
+    const openAbove = below < height && above > below
     const available = openAbove ? above : below
     const renderedHeight = Math.min(height, available)
     setMenuPosition({
-      left: Math.max(leftEdge, Math.min(rightEdge - menu.current.offsetWidth, mine && !m.attachmentPath ? anchor.right - menu.current.offsetWidth : anchor.left)),
-      top: openAbove ? anchor.top - 8 - renderedHeight : anchor.bottom + 8,
+      left: Math.max(leftEdge, Math.min(rightEdge - menu.current.offsetWidth, anchor.right - menu.current.offsetWidth)),
+      top: openAbove ? anchor.top - 4 - renderedHeight : anchor.bottom + 4,
       maxHeight: available,
-      origin: `${openAbove ? 'bottom' : 'top'} ${mine ? 'right' : 'left'}`,
+      origin: `${openAbove ? 'bottom' : 'top'} right`,
     })
   }, [menuOpen, mine, m.attachmentPath])
 
@@ -221,7 +237,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       </div>}
     </div>
   </div>
-  const renderTime = (onMedia: boolean) => <span className={`${hasAttachment ? '' : 'relative top-[5px]'} inline-flex h-[15px] shrink-0 items-center gap-[2px] whitespace-nowrap text-[12px] font-normal not-italic leading-[16px] ${onMedia ? 'text-white' : 'text-black/60'} ${mine || hasAttachment ? '' : 'ml-[4px] align-bottom'}`}>
+  const renderTime = (onMedia: boolean) => <span className={`${hasAttachment ? '' : 'relative top-[5px]'} inline-flex h-[15px] shrink-0 items-center gap-[2px] whitespace-nowrap text-[12px] font-normal not-italic leading-[16px] ${onMedia ? 'text-white' : 'text-black/60'} ${mine || hasAttachment || m.replyTo ? '' : 'ml-[4px] align-bottom'}`}>
     {pinned && !m.deletedAt && <Pin size={12} aria-label="Pinned"/>}
     {!m.deletedAt && m.editedAt && <span className="mr-1">edited</span>}{timeLabel}
     {mine && !m.deletedAt && (m.delivery === 'sending' ? <Clock size={14} aria-label="Sending"/> : m.delivery === 'failed'
@@ -232,10 +248,10 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     {group && !mine && <div className="mr-3 w-7 shrink-0 self-start">
       {showSender && <Avatar name={sender?.name || m.senderName} src={sender?.avatar} role={sender?.role as AppRole | undefined} size="sm" />}
     </div>}
-    <div ref={bubble} onMouseEnter={positionToolbar} onMouseLeave={() => setPdfInteracted(false)} onFocus={event => {
+    <div ref={bubble} onMouseEnter={() => { positionToolbar(); onPrefetchInfo?.() }} onMouseLeave={() => setPdfInteracted(false)} onFocus={event => {
       positionToolbar()
       if (event.target.matches(':focus-visible')) setPdfInteracted(false)
-    }} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max max-w-[80%] rounded-[7.5px] ${hasAttachment ? 'p-[3px]' : 'pl-[9px] pr-[7px] pt-[6px] pb-[8px]'} shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : 'gochat-message-bubble-incoming'} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
+    }} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max ${m.replyTo && !m.deletedAt ? 'max-w-[65%]' : 'max-w-[80%]'} rounded-[7.5px] ${hasAttachment ? 'p-[3px]' : 'pl-[9px] pr-[7px] pt-[6px] pb-[8px]'} shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : 'gochat-message-bubble-incoming'} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
       {!m.deletedAt && mine && <span aria-hidden="true" className="pointer-events-none absolute -right-2 top-0 h-2.5 w-2 [clip-path:path('M0_0H8C4_2_2.5_5.5_0_10Z')] gochat-message-bubble-outgoing" />}
       {!m.deletedAt && !mine && showSender && <svg aria-hidden="true" width="8" height="13" viewBox="0 0 8 13" className="pointer-events-none absolute -left-2 top-0">
         <path fill="#00000020" d="M1.533,3.568L8,12.193V1H2.812 C1.042,1,0.474,2.156,1.533,3.568z" />
@@ -246,33 +262,39 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         <GoChatForwardIcon/>
         <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded bg-[#202c33] px-2 py-1 text-[12px] font-normal text-white opacity-0 transition-opacity delay-500 group-hover/forward:opacity-100 group-focus-visible/forward:opacity-100 motion-reduce:transition-none">Forward</span>
       </button>}
-      {(!pdfInteracted || menuOpen || pickerOpen) && <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100 ${hasAttachment ? 'bottom-full left-0 pb-1' : toolbarAbove ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-0 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-has-[:focus-visible]/message:pointer-events-auto'}`}>
+      {(!pdfInteracted || menuOpen || pickerOpen) && <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100 ${hasAttachment ? (toolbarAbove ? 'bottom-full left-0 pb-1' : 'top-0 left-0') : toolbarAbove ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-0 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-has-[:focus-visible]/message:pointer-events-auto'}`}>
         <div className="flex items-center gap-0.5 rounded-full border border-[#d6dad0] bg-[#fdfdfa] px-1 py-0.5 text-[#66726c] shadow-sm">
           {!m.deletedAt && <>
-            <button ref={reactionTrigger} type="button" aria-label="React to message" aria-expanded={pickerOpen} onClick={toggleReactions} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><SmilePlus size={16}/></button>
-            <button type="button" aria-label="Reply to message" onClick={onReply} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><Reply size={16}/></button>
+            <span className="gochat-message-tool">
+              <button ref={reactionTrigger} type="button" aria-label="React to message" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-react-tip` : undefined} aria-expanded={pickerOpen} onClick={toggleReactions} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><SmilePlus size={16}/></button>
+              {!pickerOpen && !menuOpen && <span id={`${m.id}-react-tip`} role="tooltip" className="gochat-message-tool-tooltip">More</span>}
+            </span>
+            <span className="gochat-message-tool">
+              <button type="button" aria-label="Reply to message" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-reply-tip` : undefined} onClick={onReply} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><Reply size={16}/></button>
+              {!pickerOpen && !menuOpen && <span id={`${m.id}-reply-tip`} role="tooltip" className="gochat-message-tool-tooltip">Reply</span>}
+            </span>
           </>}
-          <button ref={trigger} type="button" aria-label="Message actions" aria-expanded={menuOpen} onClick={toggleMenu} className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${menuOpen ? 'rotate-180' : ''}`}/></button>
+          <span className="gochat-message-tool">
+            <button ref={trigger} type="button" aria-label="Message actions" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-menu-tip` : undefined} aria-expanded={menuOpen} onClick={toggleMenu} className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${menuOpen ? 'rotate-180' : ''}`}/></button>
+            {!pickerOpen && !menuOpen && <span id={`${m.id}-menu-tip`} role="tooltip" className="gochat-message-tool-tooltip">Menu</span>}
+          </span>
         </div>
       </div>}
-      {group && !mine && (showSender || !!m.deletedAt) && <div className={`text-[12.8px] font-medium leading-[22px] ${hasAttachment ? 'px-[6px] pt-[3px] pb-[5px]' : ''} ${senderColor ?? 'text-[#1d4b40]'}`}>{m.senderName || sender?.name || 'Unknown sender'}</div>}
-      {!m.deletedAt && m.replyTo && (replyLabel
-        ? <div className="mb-1 flex overflow-hidden rounded-[8px] bg-[rgba(194,189,184,0.15)]">
-          <span aria-hidden="true" className="w-1 shrink-0 rounded-l-[7.5px] bg-[#1b8755]"/>
-          <div className="min-w-0 px-3 py-[7px]">
-            <div className="truncate text-[12.8px] font-medium leading-[22px] text-[#1b8755]">{replyLabel}</div>
-            <div className="truncate text-[13.2px] leading-5 text-black/60">{replyText || 'Reply to a message'}</div>
-          </div>
-        </div>
-        : <div className="mb-1 border-l-2 border-[#1d4b40] bg-[#fdfdfa]/50 px-2 text-xs">{replyText || 'Reply to a message'}</div>)}
-      {!m.deletedAt && m.forwardedFrom && <div className={`flex items-center gap-1 text-[14.2px] italic leading-[19px] text-black/60 ${hasAttachment ? 'px-[6px] pb-[5px]' : 'px-[2px] pb-1'}`}>
-        <GoChatForwardIcon size={16}/>Forwarded
+      {group && !mine && (showSender || !!m.deletedAt) && <div className={`text-[12.8px] font-medium leading-[22px] ${hasAttachment ? 'px-[6px] pt-[3px] pb-[5px]' : '-ml-[2px]'} ${senderColor ?? 'text-[#1d4b40]'}`}>{m.senderName || sender?.name || 'Unknown sender'}</div>}
+      {!m.deletedAt && m.replyTo && <div className={`min-w-0 ${hasAttachment ? 'mb-[6px]' : `-mr-[4px] mb-[6px] -ml-[6px] ${group && !mine && showSender ? 'mt-[5px]' : '-mt-[3px]'}`}`}>
+        <GoChatQuotedMessage source={replySource} label={replyLabel || 'Reply'} text={replyText}
+          nameClass={!mine && replySource?.senderId === m.senderId ? senderColor : undefined}
+          accentClass={!mine && replySource?.senderId === m.senderId ? senderColor : undefined}
+          thumbnail={replyThumbnail} onJump={onJumpReply} pdfUrl={replyPdfUrl} onRequestPdfUrl={onRequestPdfUrl}/>
+      </div>}
+      {getGoChatForwardLabel(m) && <div className={`flex items-center gap-1 text-[14.2px] italic leading-[19px] text-black/60 ${hasAttachment ? 'px-[6px] pb-[5px]' : 'px-[2px] pb-1'}`}>
+        <GoChatForwardIcon size={16}/>{getGoChatForwardLabel(m)}
       </div>}
       {!m.deletedAt && m.attachmentPath && <div onClickCapture={() => { if (isPdf) setPdfInteracted(true) }}>
         <GoChatAttachment message={m} mine={mine} fileUrl={fileUrl} onRequestPdfUrl={onRequestPdfUrl} metadata={m.body ? undefined : renderTime}/>
       </div>}
       {isPdf && !!m.body && <PdfCaption text={m.body} time={renderTime(false)}/>}
-      {(!hasAttachment || (!isPdf && !!m.body)) && <div className={`${mine ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
+      {(!hasAttachment || (!isPdf && !!m.body)) && <div className={`${mine || (m.replyTo && !m.deletedAt) ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
         {m.deletedAt ? <span className={`${mine ? 'flex' : 'inline-flex align-bottom'} items-center text-[14.2px] italic leading-[19px] text-black/60`}>
           <span className="-ml-[2px] mr-[7px] flex w-[24px] shrink-0 items-center"><Ban size={22}/></span>
           <span>{mine ? 'You deleted this message' : 'This message was deleted'}</span>

@@ -1,7 +1,7 @@
 'use client'
 
 // Only the card thumbnail is rendered. The uploaded PDF remains unchanged.
-export async function createPdfCard(file: File | string, signal: AbortSignal): Promise<{ thumbnail: string | null; pageCount: number | null }> {
+export async function createPdfCard(file: File | string, signal: AbortSignal, fullPage = false): Promise<{ thumbnail: string | null; pageCount: number | null }> {
   const empty: { thumbnail: string | null; pageCount: number | null } = { thumbnail: null, pageCount: null }
   let destroy: (() => Promise<void>) | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -23,10 +23,10 @@ export async function createPdfCard(file: File | string, signal: AbortSignal): P
         pageCount = document.numPages
         const page = await document.getPage(1)
         const base = page.getViewport({ scale: 1 })
-        const viewport = page.getViewport({ scale: Math.min(660 / base.width, 1200 / base.height) })
+        const viewport = page.getViewport({ scale: Math.min((fullPage ? 160 : 660) / base.width, (fullPage ? 240 : 1200) / base.height) })
         const canvas = window.document.createElement('canvas')
         canvas.width = Math.ceil(viewport.width)
-        canvas.height = Math.min(200, Math.ceil(viewport.height))
+        canvas.height = fullPage ? Math.ceil(viewport.height) : Math.min(200, Math.ceil(viewport.height))
         await page.render({ canvas, viewport }).promise
         let thumbnail = canvas.toDataURL('image/jpeg', 0.7)
         if (thumbnail.length > 65536) thumbnail = canvas.toDataURL('image/jpeg', 0.4)

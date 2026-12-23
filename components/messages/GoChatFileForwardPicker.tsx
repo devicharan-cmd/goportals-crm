@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, Send, UserRoundPlus, X } from 'lucide-react'
+import { Check, Send, X } from 'lucide-react'
 import { ChatAvatar } from './ChatAvatar'
 import { goChatReferenceFont } from './gochat-reference-font'
 import styles from './GoChatFileForwardPicker.module.css'
@@ -18,14 +18,13 @@ export type FileForwardRecipient = {
   recent: boolean
 }
 
-export function GoChatFileForwardPicker({ recipients, caption, busy, error, onClose, onForward, onNewGroup }: {
+export function GoChatFileForwardPicker({ recipients, caption, busy, error, onClose, onForward }: {
   recipients: FileForwardRecipient[]
   caption: string
   busy: boolean
   error: string | null
   onClose: () => void
   onForward: (recipients: FileForwardRecipient[], caption: string) => void
-  onNewGroup?: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
@@ -72,7 +71,6 @@ export function GoChatFileForwardPicker({ recipients, caption, busy, error, onCl
     <header className={styles.header}>
       <button type="button" aria-label="Close" disabled={busy} onClick={onClose}><X size={20}/></button>
       <h2 id="gochat-file-forward-title">Forward message to</h2>
-      {onNewGroup && <button type="button" className={styles.newGroup} aria-label="New group" title="New group" disabled={busy} onClick={onNewGroup}><UserRoundPlus size={24}/></button>}
     </header>
     <div className={styles.searchArea}>
       <div className={styles.search}>
@@ -105,8 +103,9 @@ export function GoChatFileForwardPicker({ recipients, caption, busy, error, onCl
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <div className={styles.actions}>
         <span title={chosen.map(item => item.name).join(', ')}>{chosen.map(item => item.name).join(', ')}</span>
-        <button type="button" aria-label="Forward files" disabled={busy} onClick={() => onForward(chosen, message)}>
-          <Send size={23} fill="currentColor"/>
+        <button type="button" aria-label="Forward files" disabled={busy} onClick={() => onForward(chosen, message)}
+          className="gochat-composer-send shrink-0 rounded-full bg-[#1d4b40] p-2.5 text-white disabled:opacity-40">
+          <Send size={18}/>
         </button>
       </div>
     </footer>}

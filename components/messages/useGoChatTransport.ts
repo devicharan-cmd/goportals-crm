@@ -8,8 +8,10 @@ import { fileOutbox, flushFileOutbox, listenForFileOutboxChanges, pauseFileUploa
 // Mounted in the application shell so delivery continues outside the chat page.
 export function useGoChatTransport(client: SupabaseClient, profileId?: string) {
   const busy = useRef(false)
-  const reconcile = useCallback(async () => {
-    if (!profileId || !navigator.onLine || busy.current) return
+  const requested = useRef(false)
+  const reconcile = useCallback(async (): Promise<void> => {
+    if (!profileId || !navigator.onLine) return
+    if (busy.current) { requested.current = true; return }
     busy.current = true
     try {
       const entries = await chatOutbox.list(profileId).catch(() => [])
@@ -44,7 +46,13 @@ export function useGoChatTransport(client: SupabaseClient, profileId?: string) {
         if (result.data.length < 100) break
       }
     } catch { /* Retry on the next connection or interval. */ }
-    finally { busy.current = false }
+    finally {
+      busy.current = false
+      if (requested.current) {
+        requested.current = false
+        queueMicrotask(() => { void reconcile() })
+      }
+    }
   }, [client, profileId])
 
   useEffect(() => {

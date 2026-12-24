@@ -7,11 +7,11 @@ import { GoChatFileIcon } from './GoChatFileIcon'
 import { GoChatSelectionIcon } from './GoChatSelectionIcon'
 import { GoChatPdfPreview } from './GoChatPdfPreview'
 import { GoChatImageEditor } from './GoChatImageEditor'
+import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
 import { goChatReferenceFont } from './gochat-reference-font'
 import { describeGoChatSelection, formatGoChatFileSize, goChatClipboardImages, GOCHAT_DOCUMENT_ACCEPT, GOCHAT_MEDIA_ACCEPT, type GoChatUploadMode } from '@/lib/gochat/files'
 import { pickGoChatFiles } from '@/lib/gochat/picker'
 import { validateFileSelection } from '@/lib/gochat/file-outbox'
-import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
 
 type Selection = { id: string; file: File; caption: string; history?: File[]; historyIndex?: number }
 
@@ -86,6 +86,7 @@ export function GoChatFileComposer({ initialFiles, mode, onClose, onSend, onDisc
   const [previews, setPreviews] = useState<Record<string, { count: number; thumbnail: string }>>({})
   const input = useRef<HTMLInputElement>(null)
   const captionInput = useRef<HTMLTextAreaElement>(null)
+  const emojiTrigger = useRef<HTMLButtonElement>(null)
   const tileStrip = useRef<HTMLDivElement>(null)
   const discardDialog = useRef<HTMLDivElement>(null)
   const sending = useRef(false)
@@ -197,10 +198,8 @@ export function GoChatFileComposer({ initialFiles, mode, onClose, onSend, onDisc
         onChange={e => setItems(old => old.map(item => item.id === current.id ? { ...item, caption: e.target.value } : item))}
         className="my-[6px] max-h-[125px] min-w-0 flex-1 resize-none bg-transparent text-[17px] font-normal leading-[25px] outline-none placeholder:text-[#667781]"/>
       {current.caption && <button type="button" aria-label="Clear caption" className="gochat-selection-control rounded-full" onClick={() => setItems(old => old.map(item => item.id === current.id ? { ...item, caption: '' } : item))}><X size={20}/></button>}
-      <button type="button" aria-label="Choose caption emoji" aria-expanded={emoji} onClick={() => setEmoji(!emoji)} className="gochat-selection-control ml-2 flex h-[35px] w-8 shrink-0 items-center justify-center rounded-full text-[#6b6b6b]"><Smile size={24}/></button>
-      {emoji && <div className="absolute bottom-full right-0 z-10 grid w-64 grid-cols-8 rounded-lg bg-white p-2 shadow-lg">
-        {GOCHAT_PICKER_EMOJIS.map(symbol => <button type="button" key={symbol} className="gochat-selection-control rounded" onClick={() => { setItems(old => old.map(item => item.id === current.id ? { ...item, caption: item.caption + symbol } : item)); setEmoji(false) }}>{symbol}</button>)}
-      </div>}
+      <button ref={emojiTrigger} data-gochat-emoji-trigger type="button" aria-label="Choose caption emoji" aria-expanded={emoji} onClick={() => setEmoji(!emoji)} className="gochat-selection-control ml-2 flex h-[35px] w-8 shrink-0 items-center justify-center rounded-full text-[#6b6b6b]"><Smile size={24}/></button>
+      {emoji && <GoChatEditorEmojiPicker anchor={emojiTrigger.current} placement="top" align="end" onClose={() => setEmoji(false)} onSelect={symbol => { setItems(old => old.map(item => item.id === current.id ? { ...item, caption: item.caption + symbol } : item)); setEmoji(false) }}/>}
     </div>}
     <div className="relative flex h-[99px] shrink-0 items-center justify-center border-t border-[#e9edef] px-4 py-2">
       <div ref={tileStrip} className="flex max-w-[calc(100%_-_80px)] items-center overflow-x-auto [justify-content:safe_center]">

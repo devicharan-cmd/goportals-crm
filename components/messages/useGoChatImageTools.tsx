@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type PointerEvent as PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as PointerEvent, type RefObject } from 'react'
 import { decodeMarkupImage, drawMarkup, exportMarkups, createMark, IMAGE_COLORS, type ImageTool, type Mark, type Box, type Shape } from '@/lib/gochat/image-markup'
 import { GoChatMarkupControls } from './GoChatMarkupControls'
 import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
@@ -9,7 +9,7 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const
 type Handle = typeof handles[number] | 'move' | 'draw' | 'rotate'
 
-export function useGoChatImageTools(file: File, onCommit: (file: File) => void) {
+export function useGoChatImageTools(file: File, onCommit: (file: File) => void, emojiTrigger: RefObject<HTMLButtonElement>) {
   const [mark, setMark] = useState<Mark | null>(null)
   const markRef = useRef<Mark | null>(null)
   const [base, setBase] = useState<File | null>(null)
@@ -17,20 +17,23 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
   const [layers, setLayers] = useState<Mark[]>([])
   const [image, setImage] = useState<HTMLImageElement | null>(null)
   const [picker, setPicker] = useState(false)
-  const [editingText, setEditingText] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
   const layer = useRef<HTMLDivElement>(null)
-  const history = useRef<Mark[]>([])
+  const history = useRef<Mark[][]>([[]])
   const index = useRef(0)
   const drag = useRef<{ id: number; handle: Handle; x: number; y: number; before: Mark } | null>(null)
   const [revision, setRevision] = useState(0)
+  function recordLayers(next: Mark[]) {
+    if (JSON.stringify(history.current[index.current]) === JSON.stringify(next)) return
+    history.current = [...history.current.slice(0, index.current + 1), next]
+    index.current = history.current.length - 1
+    setRevision(v => v + 1)
+  }
   function update(next: Mark, record = true) {
     markRef.current = next
     setMark(next)
     if (record) {
-      history.current = [...history.current.slice(0, index.current + 1), next]
-      index.current = history.current.length - 1
-      setRevision(v => v + 1)
+      recordLayers([...parked.current, ...(hasContent(next) ? [next] : [])])
     }
   }
   function patch(values: Partial<Mark>) {
@@ -38,15 +41,15 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
   }
   function clearActive() {
     markRef.current = null; setMark(null); setBase(null); setImage(null)
-    setPicker(false); setEditingText(false); drag.current = null
-    history.current = []; index.current = 0; setRevision(v => v + 1)
+    setPicker(false); drag.current = null
+    history.current = [[]]; index.current = 0; setRevision(v => v + 1)
   }
   function cancel() {
     parked.current = []; setLayers([]); clearActive()
   }
   function hasContent(current: Mark) {
     return current.tool === 'paint' ? current.strokes.length > 0
-      : current.tool === 'text' || current.tool === 'emoji' ? !!current.text.trim() : true
+      : current.tool === 'emoji' ? !!current.emoji : true
   }
   function park() {
     const current = markRef.current
@@ -54,8 +57,7 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
       parked.current = [...parked.current, current]
       setLayers(parked.current)
     }
-    markRef.current = null; setMark(null); setPicker(false); setEditingText(false); drag.current = null
-    history.current = []; indexRefReset()
+    markRef.current = null; setMark(null); setPicker(false); drag.current = null
   }
   function activateLayer(index: number) {
     const selected = parked.current[index]
@@ -65,17 +67,33 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
     if (current && hasContent(current)) next.push(current)
     parked.current = next; setLayers(next)
     markRef.current = selected; setMark(selected)
-    history.current = [selected]; indexRefReset()
-    setPicker(false); setEditingText(false)
+    setPicker(false)
   }
-  function indexRefReset() {
-    index.current = 0; setRevision(v => v + 1)
+  function restoreLayers(items: Mark[]) {
+    const active = items[items.length - 1]
+    parked.current = active ? items.slice(0, -1) : []
+    setLayers(parked.current)
+    const empty = createMark('paint')
+    empty.color = IMAGE_COLORS[0]
+    markRef.current = active ?? empty
+    setMark(markRef.current)
+    setPicker(false); drag.current = null
   }
   function removeActive() {
-    if (parked.current.length) {
-      markRef.current = null
-      activateLayer(parked.current.length - 1)
-    } else cancel()
+    const remaining = [...parked.current]
+    recordLayers(remaining)
+    restoreLayers(remaining)
+  }
+  function closeEmojiPicker() {
+    setPicker(false)
+    if (markRef.current?.tool === 'emoji' && !markRef.current.emoji) {
+      if (parked.current.length) removeActive()
+      else cancel()
+    }
+  }
+  function toggleEmojiPicker() {
+    if (picker) closeEmojiPicker()
+    else setPicker(true)
   }
   async function finish() {
     const current = markRef.current
@@ -97,13 +115,11 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
     if (source !== base) setImage(null)
     next.color = IMAGE_COLORS[0]
     if (shape) next.shape = shape
-    if (tool === 'text') next.box = { x: .35, y: .44, w: .3, h: .12 }
     if (tool === 'emoji') next.box = { x: .43, y: .4, w: .14, h: .2 }
     if (tool === 'blur') next.box = { x: .32, y: .34, w: .36, h: .32 }
-    if (tool === 'emoji') next.text = ''
     setBase(source); markRef.current = next; setMark(next)
-    history.current = [next]; index.current = 0; setRevision(v => v + 1)
-    setPicker(tool === 'emoji'); setEditingText(tool === 'text')
+    if (hasContent(next)) recordLayers([...parked.current, next])
+    setPicker(tool === 'emoji')
   }
   useEffect(() => {
     if (!base) return
@@ -124,14 +140,14 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
       drawMarkup(ctx, image, createMark('paint'), w, h)
       ;[...layers, mark].forEach(item => drawMarkup(ctx, image, item, w, h, true))
     }
-  }, [image, mark, layers])
+  }, [image, mark, layers, revision])
   useEffect(() => {
     if (!mark) return
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault(); event.stopImmediatePropagation()
       if (document.querySelector('[data-gochat-panel-open]')) document.dispatchEvent(new Event('gochat-close-editor-panel'))
-      else if (picker) setPicker(false)
+      else if (picker) closeEmojiPicker()
       else removeActive()
     }
     window.addEventListener('keydown', key, true)
@@ -140,7 +156,7 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
   function step(direction: -1 | 1) {
     const next = index.current + direction
     if (next < 0 || next >= history.current.length) return false
-    index.current = next; update(history.current[next], false)
+    index.current = next; restoreLayers(history.current[next])
     setRevision(v => v + 1)
     return true
   }
@@ -154,7 +170,6 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
     const x = (e.clientX - rect.left) / rect.width, y = (e.clientY - rect.top) / rect.height
     drag.current = { id: e.pointerId, handle, x, y, before: current }
     if (handle === 'draw') update({ ...current, strokes: [...current.strokes, { color: current.color, width: current.width, points: [{ x, y }] }] }, false)
-    else if (editingText) setEditingText(false)
   }
   function move(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current, rect = layer.current?.getBoundingClientRect()
@@ -201,14 +216,10 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
       style={{ left: item.box.x * 100 + '%', top: item.box.y * 100 + '%',
         width: item.box.w * 100 + '%', height: item.box.h * 100 + '%' }}
       onPointerDown={e => { e.preventDefault(); e.stopPropagation(); activateLayer(i) }}/>)}
-    {mark.tool !== 'paint' && mark.tool !== 'filter' && (mark.tool !== 'emoji' || mark.text) &&
+    {mark.tool !== 'paint' && mark.tool !== 'filter' && (mark.tool !== 'emoji' || mark.emoji) &&
       <div className="absolute border border-[#1daa61]" style={{ left: mark.box.x * 100 + '%', top: mark.box.y * 100 + '%',
         width: mark.box.w * 100 + '%', height: mark.box.h * 100 + '%', cursor: 'move', transform: `rotate(${mark.rotation ?? 0}rad)` }}
-        onPointerDown={e => start(e, 'move')} onDoubleClick={() => { if (mark.tool === 'text') setEditingText(true) }}>
-        {mark.tool === 'text' && editingText && <textarea autoFocus aria-label="Image text" placeholder="Type something"
-          value={mark.text} onPointerDown={e => e.stopPropagation()} onBlur={() => setEditingText(false)}
-          onChange={e => patch({ text: e.target.value })}
-          className="absolute inset-0 h-full w-full resize-none bg-transparent text-center text-transparent caret-black outline-none placeholder:text-[#667781]"/>}
+        onPointerDown={e => start(e, 'move')}>
         <div className="absolute left-1/2 top-[-24px] flex h-6 w-6 -translate-x-1/2 items-center justify-center"
           style={{ cursor: 'grab' }} onPointerDown={e => start(e, 'rotate')}>
           <span className="h-3 w-3 rounded-full border border-black bg-white"/>
@@ -219,10 +230,10 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
       </div>}
   </div>
   const controls = mark && <GoChatMarkupControls key={mark.tool} mark={mark} patch={patch} remove={removeActive}
-    editText={() => setEditingText(true)} chooseEmoji={() => setPicker(!picker)}/>
-  const emojiPicker = mark?.tool === 'emoji' && picker && <GoChatEditorEmojiPicker onSelect={text => {
-    patch({ text }); setPicker(false)
+    chooseEmoji={toggleEmojiPicker}/>
+  const emojiPicker = mark?.tool === 'emoji' && picker && <GoChatEditorEmojiPicker anchor={emojiTrigger.current} placement="bottom" align="center" onClose={closeEmojiPicker} onSelect={emoji => {
+    patch({ emoji }); setPicker(false)
   }}/>
-  return { mark, open, finish, output, cancel, step, overlay, controls, emojiPicker, revision,
+  return { mark, open, finish, output, cancel, step, overlay, controls, emojiPicker, toggleEmojiPicker, revision,
     canUndo: index.current > 0, canRedo: index.current < history.current.length - 1 }
 }

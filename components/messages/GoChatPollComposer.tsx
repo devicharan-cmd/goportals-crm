@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Grip, Send, Smile, X } from 'lucide-react'
-import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
+import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
 
 type Props = {
   question: string
@@ -19,6 +19,7 @@ export function GoChatPollComposer({ question, options, onQuestion, onOptions, o
   const [endEnabled, setEndEnabled] = useState(false)
   const [endTime, setEndTime] = useState('')
   const [emojiField, setEmojiField] = useState<number | null>(null)
+  const emojiTrigger = useRef<HTMLButtonElement | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const filled = options.filter(option => option.trim())
@@ -46,12 +47,10 @@ export function GoChatPollComposer({ question, options, onQuestion, onOptions, o
     } finally { setSaving(false) }
   }
   function emojiPicker(index: number) {
-    return emojiField === index && <div className="gochat-poll-emoji-grid">
-      {GOCHAT_PICKER_EMOJIS.map(emoji => <button key={emoji} type="button" onClick={() => {
-        updateField(index, (index === -1 ? question : options[index]) + emoji)
-        setEmojiField(null)
-      }}>{emoji}</button>)}
-    </div>
+    return emojiField === index && <GoChatEditorEmojiPicker anchor={emojiTrigger.current} placement="bottom" align="end" onClose={() => setEmojiField(null)} onSelect={emoji => {
+      updateField(index, (index === -1 ? question : options[index]) + emoji)
+      setEmojiField(null)
+    }}/>
   }
   function toggle(label: string, value: boolean, change: (value: boolean) => void) {
     return <button type="button" role="switch" aria-checked={value} className="gochat-poll-toggle" onClick={() => change(!value)}>
@@ -59,7 +58,7 @@ export function GoChatPollComposer({ question, options, onQuestion, onOptions, o
     </button>
   }
   return <div className="gochat-poll-overlay" onClick={onClose} onKeyDown={event => {
-    if (event.key === 'Escape') { event.stopPropagation(); onClose() }
+    if (event.key === 'Escape') { event.stopPropagation(); if (emojiField !== null) setEmojiField(null); else onClose() }
   }}>
     <section role="dialog" aria-modal="true" aria-labelledby="gochat-poll-title" className="gochat-poll-panel" onClick={event => event.stopPropagation()}>
       <header className="gochat-poll-header">
@@ -70,7 +69,7 @@ export function GoChatPollComposer({ question, options, onQuestion, onOptions, o
         <h3>Question</h3>
         <div className="gochat-poll-field">
           <input autoFocus aria-label="Question" placeholder="Ask question" maxLength={500} value={question} onChange={event => onQuestion(event.target.value)}/>
-          <button type="button" aria-label="Add question emoji" onClick={() => setEmojiField(emojiField === -1 ? null : -1)}><Smile size={19}/></button>
+          <button data-gochat-emoji-trigger type="button" aria-label="Add question emoji" onClick={event => { emojiTrigger.current = event.currentTarget; setEmojiField(emojiField === -1 ? null : -1) }}><Smile size={19}/></button>
         </div>
         {emojiPicker(-1)}
         <h3 className="gochat-poll-options-title">Options</h3>
@@ -81,7 +80,7 @@ export function GoChatPollComposer({ question, options, onQuestion, onOptions, o
               if (index === options.length - 1 && event.target.value && next.length < 12) next.push('')
               onOptions(next)
             }}/>
-            <button type="button" aria-label={`Add emoji to option ${index + 1}`} onClick={() => setEmojiField(emojiField === index ? null : index)}><Smile size={19}/></button>
+            <button data-gochat-emoji-trigger type="button" aria-label={`Add emoji to option ${index + 1}`} onClick={event => { emojiTrigger.current = event.currentTarget; setEmojiField(emojiField === index ? null : index) }}><Smile size={19}/></button>
             <span className="gochat-poll-grip" draggable onDragStart={() => setDragIndex(index)} onDragEnd={() => setDragIndex(null)} aria-label="Drag to reorder"><Grip size={18}/></span>
           </div>
           {emojiPicker(index)}

@@ -1,17 +1,17 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
-import { IMAGE_COLORS, IMAGE_FONTS, type Mark } from '@/lib/gochat/image-markup'
+import { Check, ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
+import { IMAGE_COLORS, type Mark } from '@/lib/gochat/image-markup'
 
 const colorNames = ['Black', 'Gray', 'White', 'Blue', 'Green', 'Purple', 'Orange', 'Red']
 const widths = [1, 2, 4, 7]
 
-export function GoChatMarkupControls({ mark, patch, remove, editText, chooseEmoji }: {
+export function GoChatMarkupControls({ mark, patch, remove, chooseEmoji }: {
   mark: Mark; patch: (value: Partial<Mark>) => void; remove: () => void
-  editText: () => void; chooseEmoji: () => void
+  chooseEmoji: () => void
 }) {
-  const [panel, setPanel] = useState<'color' | 'width' | 'font' | 'blur' | null>(null)
+  const [panel, setPanel] = useState<'color' | 'width' | 'blur' | null>(null)
   const controls = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!panel) return
@@ -68,43 +68,25 @@ export function GoChatMarkupControls({ mark, patch, remove, editText, chooseEmoj
         {panel === 'width' && <div className="gochat-markup-popover gochat-compact-palette">{widthButtons}</div>}
       </div>
     </>}
-    {mark.tool === 'text' && <>{palette}
-      <div className="gochat-markup-palette">
-        <button type="button" className="gochat-palette-toggle gochat-font-toggle" onClick={() => toggle('font')}>
-          <span className="gochat-current-color" style={{ backgroundColor: mark.color }}>A</span>
-          {IMAGE_FONTS.find(font => font.css === mark.font)?.name ?? 'Sans Serif'} <ChevronUp size={20}/>
-        </button>
-        {panel === 'font' && <div className="gochat-markup-popover gochat-font-popover">
-          {IMAGE_FONTS.map(font => <button type="button" key={font.name} aria-pressed={mark.font === font.css}
-            style={{ fontFamily: font.css }} onClick={() => patch({ font: font.css })}>{font.name}</button>)}
-          <div className="gochat-font-align">
-            {([['left', AlignLeft], ['center', AlignCenter], ['right', AlignRight]] as const).map(([align, Icon]) =>
-              <button type="button" key={align} aria-label={'Align ' + align} aria-pressed={mark.align === align}
-                onClick={() => patch({ align })}><Icon size={20}/></button>)}
-          </div>
-        </div>}
-      </div>
-      <button type="button" className="gochat-palette-toggle" aria-pressed={mark.background}
-        onClick={() => patch({ background: !mark.background })}>
-        <span className="gochat-current-color" style={{ backgroundColor: mark.color }}/> Background
-      </button>
-      <button type="button" className="sr-only" onClick={editText}>Edit text</button>
-    </>}
     {mark.tool === 'blur' && <>
       <div className="gochat-markup-palette">
         <button type="button" className="gochat-palette-toggle" aria-label="Blur mode" onClick={() => toggle('blur')}>
           <span className="gochat-blur-pattern"/><ChevronUp size={20}/>
         </button>
-        {panel === 'blur' && <div className="gochat-markup-popover gochat-compact-palette">
-          <button type="button" onClick={() => { patch({ pixelate: true }); setPanel(null) }}>Pixelate</button>
-          <button type="button" onClick={() => { patch({ pixelate: false }); setPanel(null) }}>Blur</button>
+        {panel === 'blur' && <div className="gochat-markup-popover gochat-blur-menu">
+          <button type="button" aria-label="Pixelate" aria-pressed={mark.pixelate} onClick={() => { patch({ pixelate: true }); setPanel(null) }}>
+            <span className="gochat-blur-pattern"/>{mark.pixelate && <Check size={18}/>}
+          </button>
+          <button type="button" aria-label="Blur" aria-pressed={!mark.pixelate} onClick={() => { patch({ pixelate: false }); setPanel(null) }}>
+            <span className="gochat-blur-pattern gochat-blur-soft"/>{!mark.pixelate && <Check size={18}/>}
+          </button>
         </div>}
       </div>
       <input type="range" className="gochat-blur-range" min="1" max="100" aria-label="Blur strength"
         value={mark.strength} onChange={e => patch({ strength: +e.target.value })}/>
       <span>{mark.strength}</span>
     </>}
-    {mark.tool === 'emoji' && <button type="button" className="gochat-palette-toggle" onClick={chooseEmoji}>Choose emoji</button>}
+    {mark.tool === 'emoji' && <button type="button" data-gochat-emoji-trigger className="gochat-palette-toggle" onClick={chooseEmoji}>Choose emoji</button>}
     {mark.tool !== 'paint' && <button type="button" aria-label="Delete" className="gochat-markup-delete" onClick={remove}><Trash2 size={24}/></button>}
   </div>
 }

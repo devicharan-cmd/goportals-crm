@@ -1,25 +1,22 @@
-// SVG paths measured from the signed-in WhatsApp Web message menu.
-const paths = {
-  "ic-info": "M12 17c.28 0 .52-.1.71-.29.2-.19.29-.43.29-.71v-4c0-.28-.1-.52-.29-.71A.97.97 0 0 0 12 11c-.28 0-.52.1-.71.29A.94.94 0 0 0 11 12v4c0 .28.1.52.29.71.19.2.43.29.71.29Zm0-8c.28 0 .52-.1.71-.29.2-.19.29-.43.29-.71 0-.28-.1-.52-.29-.71A.97.97 0 0 0 12 7c-.28 0-.52.1-.71.29A.94.94 0 0 0 11 8c0 .28.1.52.29.71.19.2.43.29.71.29Zm0 13a10.1 10.1 0 0 1-9.21-6.1A9.74 9.74 0 0 1 2 12a10.1 10.1 0 0 1 6.1-9.21A9.74 9.74 0 0 1 12 2a10.1 10.1 0 0 1 9.21 6.1c.53 1.22.79 2.52.79 3.9s-.26 2.68-.79 3.9a10.1 10.1 0 0 1-5.31 5.31A9.74 9.74 0 0 1 12 22Zm0-2c2.23 0 4.13-.77 5.68-2.32A7.72 7.72 0 0 0 20 12a7.7 7.7 0 0 0-2.32-5.67A7.72 7.72 0 0 0 12 4a7.7 7.7 0 0 0-5.67 2.33A7.72 7.72 0 0 0 4 12c0 2.23.78 4.13 2.33 5.68A7.72 7.72 0 0 0 12 20Z",
-  "ic-reply": "m6.83 12 2.9 2.9c.2.2.3.43.28.7a1 1 0 0 1-.31.7c-.2.18-.43.28-.7.29a.92.92 0 0 1-.7-.29l-4.6-4.6a.96.96 0 0 1 0-1.4l4.6-4.6a.93.93 0 0 1 .69-.28c.27 0 .51.1.71.28.2.2.3.44.3.71 0 .28-.1.51-.3.71L6.83 10H16c1.38 0 2.56.49 3.54 1.46A4.82 4.82 0 0 1 21 15v3c0 .28-.1.52-.29.71A.94.94 0 0 1 20 19a.97.97 0 0 1-.71-.29A.97.97 0 0 1 19 18v-3c0-.83-.3-1.54-.88-2.13A2.9 2.9 0 0 0 16 12H6.83Z",
-  "ic-content-copy": "M5 22c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41V7c0-.28.1-.52.29-.71.19-.2.43-.29.71-.29.28 0 .52.1.71.29.2.19.29.43.29.71v13h10c.28 0 .52.1.71.29.2.19.29.43.29.71 0 .28-.1.52-.29.71A.94.94 0 0 1 15 22H5Zm4-4c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41V4c0-.55.2-1.02.59-1.41C7.98 2.19 8.45 2 9 2h9c.55 0 1.02.2 1.41.59.4.39.59.86.59 1.41v12c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H9Zm0-2h9V4H9v12Z",
-  "ic-fast-forward": "M19.18 11 15.3 7.12a.97.97 0 0 1-.3-.7c0-.28.1-.52.3-.72.2-.18.44-.28.71-.28.28 0 .5.1.69.28l4.6 4.6c.1.1.17.2.21.32a1.2 1.2 0 0 1 0 .76.88.88 0 0 1-.21.32l-4.6 4.6a.9.9 0 0 1-.7.29c-.27-.01-.5-.1-.7-.29a1 1 0 0 1-.31-.7.87.87 0 0 1 .29-.7l3.9-3.9Zm-6 1H7c-.83 0-1.54.3-2.13.88A2.9 2.9 0 0 0 4 15v3c0 .28-.1.52-.29.71A.94.94 0 0 1 3 19a.97.97 0 0 1-.71-.29A.97.97 0 0 1 2 18v-3c0-1.38.49-2.56 1.46-3.54A4.82 4.82 0 0 1 7 10h6.18L10.3 7.12a.97.97 0 0 1-.3-.7c0-.28.1-.52.3-.72.2-.18.44-.28.71-.28.28 0 .5.1.69.28l4.6 4.6c.1.1.17.2.21.32a1.2 1.2 0 0 1 0 .76.88.88 0 0 1-.21.32l-4.6 4.6a.9.9 0 0 1-.7.29c-.27-.01-.5-.1-.7-.29a1 1 0 0 1-.31-.7.87.87 0 0 1 .29-.7l2.9-2.9Z",
-  "ic-delete": "M7 21c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41V6a.97.97 0 0 1-.71-.29A.97.97 0 0 1 4 5c0-.28.1-.52.29-.71.19-.2.43-.29.71-.29h4c0-.28.1-.52.29-.71.19-.2.43-.29.71-.29h4c.28 0 .52.1.71.29.2.19.29.43.29.71h4c.28 0 .52.1.71.29.2.19.29.43.29.71 0 .28-.1.52-.29.71A.94.94 0 0 1 19 6v13c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H7ZM17 6H7v13h10V6Zm-7 11c.28 0 .52-.1.71-.29.2-.19.29-.43.29-.71V9c0-.28-.1-.52-.29-.71A.97.97 0 0 0 10 8c-.28 0-.52.1-.71.29A.94.94 0 0 0 9 9v7c0 .28.1.52.29.71.19.2.43.29.71.29Zm4 0c.28 0 .52-.1.71-.29.2-.19.29-.43.29-.71V9c0-.28-.1-.52-.29-.71A.97.97 0 0 0 14 8c-.28 0-.52.1-.71.29A.94.94 0 0 0 13 9v7c0 .28.1.52.29.71.19.2.43.29.71.29Z",
-  "ic-chat": "M3 9 .94 5.53A1 1 0 0 1 1.79 4h17.54C20.81 4 22 5.2 22 6.67v10.66c0 1.48-1.2 2.67-2.67 2.67H5.67A2.67 2.67 0 0 1 3 17.33V9Zm2-.55L3.53 6h15.8c.37 0 .67.3.67.67v10.66c0 .37-.3.67-.67.67H5.67a.67.67 0 0 1-.67-.67V8.45Z",
-  "ic-chat-lines": "M7 10a1 1 0 0 1 1-1h9a1 1 0 1 1 0 2H8a1 1 0 0 1-1-1Zm0 4a1 1 0 0 1 1-1h6a1 1 0 0 1 0 2H8a1 1 0 0 1-1-1Z"
-} as const
+import { MdInfoOutline } from 'react-icons/md'
+import { RiDeleteBin6Line } from 'react-icons/ri'
+import { TbCornerUpLeft, TbCornerUpRightDouble, TbCopy, TbMessage, TbUserShare } from 'react-icons/tb'
 
-const privateReplyPath = 'M10 12q-1.65 0-2.83-1.18T6 8t1.18-2.83T10 4t2.83 1.18T14 8t-1.18 2.83T10 12m-8 6v-.8q0-.85.44-1.56.44-.72 1.16-1.09a14.8 14.8 0 0 1 3.15-1.16 13.8 13.8 0 0 1 4.92-.29l-1.79 1.79-.1.11q-1.3.03-2.55.34-1.38.34-2.73 1.01a.97.97 0 0 0-.5.85v.8h5.17c.15.42.4.8.71 1.11l.89.89H4q-.82 0-1.41-.59A1.93 1.93 0 0 1 2 18m8-8q.82 0 1.41-.59Q12 8.83 12 8q0-.82-.59-1.41A1.93 1.93 0 0 0 10 6q-.82 0-1.41.59A1.93 1.93 0 0 0 8 8q0 .82.59 1.41T10 10m5.6 6h-1.16l1.88-1.88q.3-.3.3-.7 0-.42-.3-.72t-.71-.3-.71.3l-3.6 3.6q-.3.3-.3.7t.3.7l3.6 3.6q.27.28.68.29a.93.93 0 0 0 .72-.29q.3-.3.3-.71a.93.93 0 0 0-.28-.72L14.44 18H18a3 3 0 0 1 3 3 1 1 0 1 0 2 0 5 5 0 0 0-5-5z'
-
-export function GoChatForwardIcon({ size = 20 }: { size?: number }) {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-    <path d={paths['ic-fast-forward']}/>
-  </svg>
+const icons = {
+  message: TbMessage,
+  info: MdInfoOutline,
+  reply: TbCornerUpLeft,
+  private: TbUserShare,
+  copy: TbCopy,
+  forward: TbCornerUpRightDouble,
+  delete: RiDeleteBin6Line,
 }
 
-export function GoChatMenuIcon({ name }: { name: 'message' | 'info' | 'reply' | 'private' | 'copy' | 'forward' | 'delete' }) {
-  const icons = { message: [paths['ic-chat'], paths['ic-chat-lines']], info: [paths['ic-info']], reply: [paths['ic-reply']], private: [privateReplyPath], copy: [paths['ic-content-copy']], forward: [paths['ic-fast-forward']], delete: [paths['ic-delete']] }
-  return <span aria-hidden="true" className="flex w-10 shrink-0 items-center justify-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-    {icons[name].map(path => <path key={path} d={path} fillRule={name === 'message' || name === 'private' ? 'evenodd' : undefined} clipRule={name === 'message' || name === 'private' ? 'evenodd' : undefined} />)}
-  </svg></span>
+export function GoChatForwardIcon({ size = 20 }: { size?: number }) {
+  return <TbCornerUpRightDouble aria-hidden="true" size={size}/>
+}
+
+export function GoChatMenuIcon({ name }: { name: keyof typeof icons }) {
+  const Icon = icons[name]
+  return <span aria-hidden="true" className="flex w-10 shrink-0 items-center justify-center"><Icon size={18}/></span>
 }

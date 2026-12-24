@@ -1,11 +1,13 @@
 'use client'
+import { TbSearch, TbUsers } from 'react-icons/tb'
+import { MdImage } from 'react-icons/md'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Check, Folder, LoaderCircle, Search, Smile, Trash2, X } from 'lucide-react'
 import { SearchableSelect } from '@/components/shared/SearchableSelect'
 import { MdGroupAdd } from 'react-icons/md'
-import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
+import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
 import type { CreatableClient, Person } from '@/components/messages/MessagesView'
 import { Avatar, CompanyAvatar } from '@/components/ui/primitives'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
@@ -40,7 +42,6 @@ type Props = {
 
 const fieldClass = 'form-field search-input-with-icon crm-toolbar-search gochat-search-field h-9 w-full !text-[13px] !leading-[19.5px]'
 
-const nameEmojis = GOCHAT_PICKER_EMOJIS
 
 export function NewChatPanel(props: Props) {
   const router = useRouter()
@@ -55,7 +56,6 @@ export function NewChatPanel(props: Props) {
   const [confirmPhotoRemoval, setConfirmPhotoRemoval] = useState(false)
   const [nameEmojiOpen, setNameEmojiOpen] = useState(false)
   const nameInput = useRef<HTMLInputElement>(null)
-  const nameEmojiControl = useRef<HTMLDivElement>(null)
   const nameEmojiButton = useRef<HTMLButtonElement>(null)
   const photoInput = useRef<HTMLInputElement>(null)
   const photoControl = useRef<HTMLDivElement>(null)
@@ -98,7 +98,7 @@ export function NewChatPanel(props: Props) {
     if (!nameEmojiOpen) return
     function closeOutside(event: PointerEvent) {
       const target = event.target as Node
-      if (!nameEmojiControl.current?.contains(target) && !nameEmojiButton.current?.contains(target)) setNameEmojiOpen(false)
+      if (!(target instanceof Element && target.closest('[data-gochat-emoji-picker]')) && !nameEmojiButton.current?.contains(target)) setNameEmojiOpen(false)
     }
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') setNameEmojiOpen(false)
@@ -196,9 +196,7 @@ export function NewChatPanel(props: Props) {
         {props.groupAudience === 'client' && <ClientGroupPicker clients={props.creatableClients} value={props.groupClient} onChange={id => { if (id !== props.groupClient) requestDiscard(() => { props.onClientChange(id); setSearch(''); setStep('members') }) }} />}
       </div>}
       <div className="px-[14px] py-3"><div className="gochat-member-search">
-        <svg aria-hidden="true" className="gochat-member-search-icon h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="#66726c" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" />
-        </svg>
+        <TbSearch aria-hidden="true" className="gochat-member-search-icon h-4 w-4" color="#66726c" strokeWidth={1.8}/>
         <div className="gochat-member-search-input">
           <input type="search" aria-label="Search group members" placeholder="Search people" value={search} onChange={event => setSearch(event.target.value)} />
           {selectedPeople.map(person => <button type="button" key={person.id} onClick={() => props.onMembersChange(props.groupMembers.filter(id => id !== person.id))} className="flex max-w-full items-center gap-1 rounded-full bg-[#e3ece8] px-3 py-1 text-xs text-[#1d4b40]">{directoryName(person)}<X size={13}/></button>)}
@@ -219,11 +217,9 @@ export function NewChatPanel(props: Props) {
         <div className="flex flex-col items-center gap-12">
           <div ref={photoControl} className="relative">
             <button type="button" aria-label={photoUrl ? 'Change group icon' : 'Add group icon'} aria-haspopup="menu" aria-expanded={photoMenu} onClick={() => setPhotoMenu(open => !open)} className="group/photo relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-full bg-[#f8f8f8] focus-visible:outline-2 focus-visible:outline-offset-2">
-              {photoUrl ? <Avatar name={props.groupTitle || 'Group'} src={photoUrl} size="lg" showTitle={false} className="h-full w-full"/> : <svg aria-hidden="true" viewBox="-8 -8 40 40" className="h-full w-full text-[#333333]" fill="currentColor">
-                <path d="M1 17.2c0-.57.15-1.09.44-1.56a2.9 2.9 0 0 1 1.16-1.09 13.76 13.76 0 0 1 9.65-1.16c1.07.26 2.12.64 3.15 1.16.48.25.87.61 1.16 1.09.3.47.44 1 .44 1.56v.8c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H3c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41v-.8ZM18.45 20a3.65 3.65 0 0 0 .55-2v-1a4 4 0 0 0-.61-2.11 5.4 5.4 0 0 0-1.74-1.74 12.61 12.61 0 0 1 4.5 1.4c.6.33 1.06.7 1.38 1.11.31.41.47.86.47 1.34v1c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59h-2.55ZM9 12a3.9 3.9 0 0 1-2.83-1.18A3.85 3.85 0 0 1 5 8c0-1.1.4-2.04 1.17-2.83A3.85 3.85 0 0 1 9 4c1.1 0 2.04.4 2.82 1.17A3.85 3.85 0 0 1 13 8c0 1.1-.4 2.04-1.18 2.82A3.85 3.85 0 0 1 9 12Zm10-4c0 1.1-.4 2.04-1.18 2.82a3.85 3.85 0 0 1-3.52 1.12 6.13 6.13 0 0 1-.7-.14A5.95 5.95 0 0 0 15 8a5.76 5.76 0 0 0-1.4-3.8c.23-.08.47-.14.7-.16.23-.03.47-.04.7-.04 1.1 0 2.04.4 2.82 1.17A3.85 3.85 0 0 1 19 8Z"/>
-              </svg>}
+              {photoUrl ? <Avatar name={props.groupTitle || 'Group'} src={photoUrl} size="lg" showTitle={false} className="h-full w-full"/> : <TbUsers aria-hidden="true" className="h-full w-full text-[#333333]" style={{ padding: '20%' }}/>}
               <span className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-full bg-black/55 text-white ${photoUrl ? 'opacity-0 transition-opacity group-hover/photo:opacity-100 group-focus-visible/photo:opacity-100' : ''}`}>
-                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path fillRule="evenodd" d="M4 1h16a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2Zm1 18h14l-4.5-6-3.5 4-2.5-3L5 19Z" clipRule="evenodd"/></svg>
+                <MdImage aria-hidden="true" size={22}/>
                 <span className="max-w-[72px] text-center text-[14px] leading-[17px]">{photoUrl ? 'Change group icon' : 'Add group icon'}</span>
               </span>
             </button>
@@ -240,12 +236,10 @@ export function NewChatPanel(props: Props) {
               <label htmlFor="group-title" className={`pointer-events-none absolute left-0 origin-left font-normal text-[#66726c] transition-[top,font-size,line-height] duration-150 ${props.groupTitle ? 'top-0 text-[12px] leading-4' : 'top-5 text-[14px] leading-6'}`}>Group name</label>
               <div className="flex items-center border-b border-[#858b86] focus-within:border-[var(--crm-review)]">
               <input ref={nameInput} id="group-title" value={props.groupTitle} onChange={event => props.onTitleChange(event.target.value)} maxLength={100} className="h-9 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] leading-6 text-[#15201c] outline-none"/>
-              <button ref={nameEmojiButton} type="button" title="Open emojis panel" aria-label="Open emojis panel" aria-expanded={nameEmojiOpen} onClick={() => setNameEmojiOpen(open => !open)} className="gochat-emoji-trigger flex h-8 w-8 items-center justify-center bg-transparent text-[#15201c]"><Smile size={22}/></button>
+              <button ref={nameEmojiButton} data-gochat-emoji-trigger type="button" title="Open emojis panel" aria-label="Open emojis panel" aria-expanded={nameEmojiOpen} onClick={() => setNameEmojiOpen(open => !open)} className="gochat-emoji-trigger flex h-8 w-8 items-center justify-center bg-transparent text-[#15201c]"><Smile size={22}/></button>
               </div>
             </div>
-            {nameEmojiOpen && <div ref={nameEmojiControl} aria-label="Choose an emoji" className="gochat-emoji-picker absolute right-[18px] top-full z-20 mt-1 w-[320px] max-w-[90%] overflow-hidden rounded-xl border border-[#d6dad0] bg-[#fdfdfa] shadow-lg">
-              <div className="gochat-emoji-scroll grid max-h-56 grid-cols-8 gap-1 overflow-y-auto p-2">
-              {nameEmojis.map(emoji => <button key={emoji} type="button" aria-label={emoji} className="rounded p-1 text-lg hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee]" onClick={() => {
+            {nameEmojiOpen && <GoChatEditorEmojiPicker anchor={nameEmojiButton.current} placement="bottom" align="end" onClose={() => setNameEmojiOpen(false)} onSelect={emoji => {
                 const input = nameInput.current
                 const start = input?.selectionStart ?? props.groupTitle.length
                 const end = input?.selectionEnd ?? start
@@ -253,9 +247,7 @@ export function NewChatPanel(props: Props) {
                 if (title.length > 100) return
                 props.onTitleChange(title); setNameEmojiOpen(false)
                 requestAnimationFrame(() => { input?.focus(); input?.setSelectionRange(start + emoji.length, start + emoji.length) })
-              }}>{emoji}</button>)}
-              </div>
-            </div>}
+              }}/>}
           </div>
         </div>
         <p className="mt-5 text-xs text-[#66726c]">{props.groupMembers.length} {props.groupMembers.length === 1 ? 'member' : 'members'} selected</p>
@@ -266,9 +258,8 @@ export function NewChatPanel(props: Props) {
       </div>
     </>}
     {photoEmojiOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4" onClick={() => setPhotoEmojiOpen(false)} onKeyDown={event => { if (event.key === 'Escape') setPhotoEmojiOpen(false) }}>
-      <div role="dialog" aria-modal="true" aria-label="Choose group icon emoji" className="w-full max-w-[320px] rounded-xl bg-[#fdfdfa] p-3 shadow-lg" onClick={event => event.stopPropagation()}>
-        <div className="mb-2 flex items-center justify-between"><span className="text-sm">Choose emoji</span><button type="button" aria-label="Close" onClick={() => setPhotoEmojiOpen(false)}><X size={18}/></button></div>
-        <div className="grid max-h-56 grid-cols-8 gap-1 overflow-y-auto">{nameEmojis.map(emoji => <button key={emoji} type="button" aria-label={emoji} onClick={() => selectPhotoEmoji(emoji)} className="rounded p-1 text-lg hover:bg-[#f2f4ee]">{emoji}</button>)}</div>
+      <div role="dialog" aria-modal="true" aria-label="Choose group icon emoji" className="w-full max-w-[752px] rounded-2xl bg-white p-2 shadow-lg" onClick={event => event.stopPropagation()}>
+        <GoChatEditorEmojiPicker className="gochat-emoji-picker-panel gochat-emoji-picker-panel--embedded" onClose={() => setPhotoEmojiOpen(false)} onSelect={emoji => { selectPhotoEmoji(emoji); setPhotoEmojiOpen(false) }}/>
       </div>
     </div>}
     {confirmPhotoRemoval && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4" onKeyDown={event => { if (event.key === 'Escape') setConfirmPhotoRemoval(false) }}>

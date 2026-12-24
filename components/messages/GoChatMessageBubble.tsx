@@ -1,4 +1,5 @@
 'use client'
+import { TbChecks } from 'react-icons/tb'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -10,7 +11,7 @@ import { HiOutlinePencil } from 'react-icons/hi'
 import { GoChatForwardIcon, GoChatMenuIcon } from './GoChatMenuIcon'
 import { showErrorToast } from '@/lib/ui-toast'
 import { downloadGoChatFile } from '@/lib/gochat/download'
-import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
+import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
 import { Avatar } from '@/components/ui/primitives'
 import { ROLE_STYLES } from '@/lib/constants'
 import type { AppRole } from '@/types/database'
@@ -60,7 +61,12 @@ export function getGoChatForwardLabel(message: Message) {
   return message.forwardedFrom ? 'Forwarded' : null
 }
 
-function PdfCaption({ text, time }: { text: string; time: React.ReactNode }) {
+function AttachmentCaption({ text, time, zip = false }: { text: string; time: React.ReactNode; zip?: boolean }) {
+  if (zip) return <div className="relative w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
+    <span className="whitespace-pre-wrap [overflow-wrap:break-word]">{text}</span>{' '}
+    <span aria-hidden="true" className="invisible inline-block align-bottom">{time}</span>
+    <span className="absolute bottom-0 right-[4px]">{time}</span>
+  </div>
   return <div className="w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
     <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</span>{' '}
     <span className="ml-1 inline-block align-bottom">{time}</span>
@@ -68,10 +74,7 @@ function PdfCaption({ text, time }: { text: string; time: React.ReactNode }) {
 }
 
 export function DoubleCheck({ read }: { read: boolean }) {
-  return <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" role="img"
-    aria-label={read ? 'Read' : 'Delivered'} className={read ? 'text-[#007bfc]' : 'text-[rgba(0,0,0,0.6)]'}>
-    <path d="M14.73 6.01a1 1 0 0 1 1.41-.15l.01.01a1 1 0 0 1 .15 1.41L7.6 18.01a1 1 0 0 1-.73.37h-.05c-.26 0-.52-.11-.71-.3l-4.03-4.09a.99.99 0 0 1 0-1.41.99.99 0 0 1 1.41 0l3.25 3.29 7.99-9.86Zm5.71.12a1 1 0 0 1 1.41-.15h-.01a1 1 0 0 1 .15 1.41l-8.41 10.45a1 1 0 0 1-.73.37h-.05a1 1 0 0 1-.71-.3l-1.36-1.26a.55.55 0 0 1-.02-.81l.56-.68c.21-.2.53-.21.75-.03l.71.58 7.71-9.58Z"/>
-  </svg>
+  return <TbChecks size={16} role="img" aria-label={read ? 'Read' : 'Delivered'} className={read ? 'text-[#007bfc]' : 'text-[rgba(0,0,0,0.6)]'}/>
 }
 
 export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, replyLabel, replySource, replyThumbnail, replyPdfUrl, onJumpReply, fileUrl, onRequestPdfUrl, receipt, menuOpen,
@@ -81,12 +84,12 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
   const menu = useRef<HTMLDivElement>(null)
   const reactionTrigger = useRef<HTMLButtonElement>(null)
   const fileError = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState({ top: 0, left: 0, maxHeight: 224 })
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number; maxHeight: number; origin: string } | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [fileErrorOpen, setFileErrorOpen] = useState(false)
   const [toolbarAbove, setToolbarAbove] = useState(false)
+  const [toolbarActive, setToolbarActive] = useState(false)
   const [pdfInteracted, setPdfInteracted] = useState(false)
 
   useEffect(() => {
@@ -118,6 +121,19 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
   }
 
   useLayoutEffect(() => {
+    if (!toolbarActive) return
+    const scroll = bubble.current?.closest('[data-gochat-message-scroll]')
+    const update = () => positionToolbar()
+    update()
+    scroll?.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      scroll?.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [toolbarActive, mine, m.attachmentPath])
+
+  useLayoutEffect(() => {
     if (!menuOpen || !bubble.current || !trigger.current || !menu.current) return
     const anchor = trigger.current.getBoundingClientRect()
     const viewport = bubble.current.closest('[data-gochat-message-scroll]')?.getBoundingClientRect()
@@ -142,7 +158,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
   useEffect(() => {
     if (!menuOpen && !pickerOpen) return
     const closeOutside = (event: PointerEvent) => {
-      if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node) && !reactionTrigger.current?.contains(event.target as Node)) {
+      if (!menu.current?.contains(event.target as Node) && !(event.target instanceof Element && event.target.closest('[data-gochat-emoji-picker]')) && !trigger.current?.contains(event.target as Node) && !reactionTrigger.current?.contains(event.target as Node)) {
         onMenuChange(null)
         setPickerOpen(false)
         if (document.activeElement === trigger.current) trigger.current?.blur()
@@ -159,6 +175,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     }
     const closeOnMove = (event: Event) => {
       if (event.target instanceof Node && menu.current?.contains(event.target)) return
+      if (event.target instanceof Element && event.target.closest('[data-gochat-emoji-picker]')) return
       onMenuChange(null)
       setPickerOpen(false)
     }
@@ -183,17 +200,8 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
 
   function toggleReactions() {
     if (pickerOpen) { setPickerOpen(false); return }
-    const rect = reactionTrigger.current?.getBoundingClientRect()
-    if (!rect) return
+    if (!reactionTrigger.current) return
     onMenuChange(null)
-    const width = Math.min(320, window.innerWidth - 16)
-    const height = Math.min(226, window.innerHeight - 16)
-    const above = rect.top - height - 4
-    setPosition({
-      left: Math.max(8, Math.min(window.innerWidth - width - 8, rect.left)),
-      top: above >= 8 ? above : Math.max(8, Math.min(window.innerHeight - height - 8, rect.bottom + 4)),
-      maxHeight: height,
-    })
     setPickerOpen(true)
   }
 
@@ -206,15 +214,18 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
   const delivered = !!receipt && receipt.delivered > 0
   const hasAttachment = !!m.attachmentPath && !m.deletedAt
   const isPdf = hasAttachment && /\.pdf$/i.test(m.attachmentName ?? '')
+  const isZip = hasAttachment && /\.zip$/i.test(m.attachmentName ?? '')
+  const isTxt = (hasAttachment || !!m.localFile) && /\.txt$/i.test(m.attachmentName ?? '')
+  const isCompactFileCard = isZip || isTxt
   const senderColor = sender?.role ? ROLE_STYLES[sender.role as AppRole]?.avatar.split(' ').find(value => value.startsWith('text-')) : undefined
   const timeLabel = new Date(m.createdAt).toLocaleTimeString('en-US', {
     hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata',
   }).replace(/[\u00a0\u202f]/g, ' ')
   if (m.localFile) return <div className="flex w-full min-w-0 justify-end">
     <div className={`${goChatReferenceFont.className} gochat-message-bubble gochat-message-bubble-outgoing relative mr-2 w-max max-w-[80%] rounded-[7.5px] rounded-tr-none p-[3px] shadow-sm`}>
-      <GoChatAttachment message={m} mine metadata={isPdf && !m.body ? () => <span className="inline-flex items-center gap-[2px] text-[12px] leading-[15px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</span> : undefined}/>
-      {isPdf && !!m.body ? <PdfCaption text={m.body} time={<span className="inline-flex items-center gap-[2px] text-[12px] leading-[15px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</span>}/>
-        : (!isPdf && <>{m.body && <div className="px-2 pt-1 text-sm break-words">{m.body}</div>}
+      <GoChatAttachment message={m} mine metadata={(isPdf || isCompactFileCard) && !m.body ? () => <span className="inline-flex items-center gap-[2px] text-[12px] leading-[15px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</span> : undefined}/>
+      {(isPdf || isCompactFileCard) && !!m.body ? <AttachmentCaption text={m.body} zip={isCompactFileCard} time={<span className="inline-flex items-center gap-[2px] text-[12px] leading-[15px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</span>}/>
+        : (!isPdf && !isCompactFileCard && <>{m.body && <div className="px-2 pt-1 text-sm break-words">{m.body}</div>}
           <div className="flex items-center justify-end gap-1 px-1.5 pb-1 text-[12px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</div></>)}
       {m.filePhase === 'failed' && <div ref={fileError} className="absolute left-full top-1/2 z-20 ml-2 -translate-y-1/2">
         <button type="button" aria-label="Message was not sent" aria-expanded={fileErrorOpen} onClick={() => setFileErrorOpen(!fileErrorOpen)}
@@ -248,7 +259,8 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     {group && !mine && <div className="mr-3 w-7 shrink-0 self-start">
       {showSender && <Avatar name={sender?.name || m.senderName} src={sender?.avatar} role={sender?.role as AppRole | undefined} size="sm" />}
     </div>}
-    <div ref={bubble} onMouseEnter={() => { positionToolbar(); onPrefetchInfo?.() }} onMouseLeave={() => setPdfInteracted(false)} onFocus={event => {
+    <div ref={bubble} onMouseEnter={() => { setToolbarActive(true); positionToolbar(); onPrefetchInfo?.() }} onMouseLeave={() => { setToolbarActive(false); setPdfInteracted(false) }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setToolbarActive(false) }} onFocus={event => {
+      setToolbarActive(true)
       positionToolbar()
       if (event.target.matches(':focus-visible')) setPdfInteracted(false)
     }} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max ${m.replyTo && !m.deletedAt ? 'max-w-[65%]' : 'max-w-[80%]'} rounded-[7.5px] ${hasAttachment ? 'p-[3px]' : 'pl-[9px] pr-[7px] pt-[6px] pb-[8px]'} shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : 'gochat-message-bubble-incoming'} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
@@ -258,7 +270,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         <path fill="var(--WDS-systems-bubble-surface-incoming)" d="M1.533,2.568L8,11.193V0L2.812,0C1.042,0,0.474,1.156,1.533,2.568z" />
       </svg>}
         {hasAttachment && !m.delivery && <button type="button" aria-label="Forward file" onClick={onForward}
-        className={`group/forward absolute top-1/2 z-[3] flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white text-[#0a0a0a] hover:bg-[#f0f2f5] focus-visible:outline-2 focus-visible:outline-[#1d4b40] ${mine ? 'right-full mr-2' : 'left-full ml-2'}`}>
+        className={`group/forward absolute top-1/2 z-[3] flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white text-[#0a0a0a] hover:bg-[#f0f2f5] focus-visible:outline-2 focus-visible:outline-[#1d4b40] [&>svg]:relative [&>svg]:left-[0.417px] [&>svg]:top-[0.417px] ${mine ? 'right-full mr-2' : 'left-full ml-2'}`}>
         <GoChatForwardIcon/>
         <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded bg-[#202c33] px-2 py-1 text-[12px] font-normal text-white opacity-0 transition-opacity delay-500 group-hover/forward:opacity-100 group-focus-visible/forward:opacity-100 motion-reduce:transition-none">Forward</span>
       </button>}
@@ -266,7 +278,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         <div className="flex items-center gap-0.5 rounded-full border border-[#d6dad0] bg-[#fdfdfa] px-1 py-0.5 text-[#66726c] shadow-sm">
           {!m.deletedAt && <>
             <span className="gochat-message-tool">
-              <button ref={reactionTrigger} type="button" aria-label="React to message" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-react-tip` : undefined} aria-expanded={pickerOpen} onClick={toggleReactions} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><SmilePlus size={16}/></button>
+              <button ref={reactionTrigger} data-gochat-emoji-trigger type="button" aria-label="React to message" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-react-tip` : undefined} aria-expanded={pickerOpen} onClick={toggleReactions} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><SmilePlus size={16}/></button>
               {!pickerOpen && !menuOpen && <span id={`${m.id}-react-tip`} role="tooltip" className="gochat-message-tool-tooltip">More</span>}
             </span>
             <span className="gochat-message-tool">
@@ -293,8 +305,8 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       {!m.deletedAt && m.attachmentPath && <div onClickCapture={() => { if (isPdf) setPdfInteracted(true) }}>
         <GoChatAttachment message={m} mine={mine} fileUrl={fileUrl} onRequestPdfUrl={onRequestPdfUrl} metadata={m.body ? undefined : renderTime}/>
       </div>}
-      {isPdf && !!m.body && <PdfCaption text={m.body} time={renderTime(false)}/>}
-      {(!hasAttachment || (!isPdf && !!m.body)) && <div className={`${mine || (m.replyTo && !m.deletedAt) ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
+      {(isPdf || isCompactFileCard) && !!m.body && <AttachmentCaption text={m.body} zip={isCompactFileCard} time={renderTime(false)}/>}
+      {(!hasAttachment || (!isPdf && !isCompactFileCard && !!m.body)) && <div className={`${mine || (m.replyTo && !m.deletedAt) ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
         {m.deletedAt ? <span className={`${mine ? 'flex' : 'inline-flex align-bottom'} items-center text-[14.2px] italic leading-[19px] text-black/60`}>
           <span className="-ml-[2px] mr-[7px] flex w-[24px] shrink-0 items-center"><Ban size={22}/></span>
           <span>{mine ? 'You deleted this message' : 'This message was deleted'}</span>
@@ -350,10 +362,6 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         <button type="button" autoFocus onClick={() => setDeleteOpen(false)} className="mt-2 w-full rounded-full px-4 py-2.5 text-sm font-medium text-[#1d4b40] hover:bg-[#f2f4ee]">Cancel</button>
       </div>
     </div>, document.body)}
-    {pickerOpen && createPortal(<div ref={menu} style={{ top: position.top, left: position.left }} className="gochat-emoji-picker fixed z-[70] w-[min(320px,calc(100vw-16px))] overflow-hidden rounded-xl border border-[#d6dad0] bg-[#fdfdfa] shadow-lg">
-      <div className="gochat-emoji-scroll grid grid-cols-8 gap-1 overflow-y-auto p-2" style={{ maxHeight: position.maxHeight - 2 }}>
-        {GOCHAT_PICKER_EMOJIS.map(emoji => <button key={emoji} type="button" aria-label={emoji} onClick={() => { onReact(emoji); setPickerOpen(false) }} className="rounded p-1 text-lg hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee]">{emoji}</button>)}
-      </div>
-    </div>, document.body)}
+    {pickerOpen && <GoChatEditorEmojiPicker anchor={reactionTrigger.current} placement="top" onClose={() => setPickerOpen(false)} onSelect={emoji => { onReact(emoji); setPickerOpen(false) }}/>}
   </div>
 }

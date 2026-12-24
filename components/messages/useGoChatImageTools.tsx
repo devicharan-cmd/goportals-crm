@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type PointerEvent as PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as PointerEvent, type RefObject } from 'react'
 import { decodeMarkupImage, drawMarkup, exportMarkups, createMark, IMAGE_COLORS, type ImageTool, type Mark, type Box, type Shape } from '@/lib/gochat/image-markup'
 import { GoChatMarkupControls } from './GoChatMarkupControls'
 import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
@@ -9,7 +9,7 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const
 type Handle = typeof handles[number] | 'move' | 'draw' | 'rotate'
 
-export function useGoChatImageTools(file: File, onCommit: (file: File) => void) {
+export function useGoChatImageTools(file: File, onCommit: (file: File) => void, emojiTrigger: RefObject<HTMLButtonElement>) {
   const [mark, setMark] = useState<Mark | null>(null)
   const markRef = useRef<Mark | null>(null)
   const [base, setBase] = useState<File | null>(null)
@@ -231,7 +231,7 @@ export function useGoChatImageTools(file: File, onCommit: (file: File) => void) 
   </div>
   const controls = mark && <GoChatMarkupControls key={mark.tool} mark={mark} patch={patch} remove={removeActive}
     chooseEmoji={toggleEmojiPicker}/>
-  const emojiPicker = mark?.tool === 'emoji' && picker && <GoChatEditorEmojiPicker onClose={closeEmojiPicker} onSelect={emoji => {
+  const emojiPicker = mark?.tool === 'emoji' && picker && <GoChatEditorEmojiPicker anchor={emojiTrigger.current} placement="bottom" align="center" onClose={closeEmojiPicker} onSelect={emoji => {
     patch({ emoji }); setPicker(false)
   }}/>
   return { mark, open, finish, output, cancel, step, overlay, controls, emojiPicker, toggleEmojiPicker, revision,

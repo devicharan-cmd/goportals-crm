@@ -1941,14 +1941,11 @@ button[aria-haspopup="listbox"]:focus {
 .gochat-blur-range { width: 128px; height: 3px; margin: 0 8px; accent-color: #666; }
 .gochat-color-popover { display: flex; align-items: center; gap: 8px; }
 .gochat-color-popover input:not([type='color']) { width: 90px; padding: 8px; }
-.gochat-editor-emoji-picker {
+.gochat-emoji-picker-panel {
   position: absolute;
   z-index: 45;
-  top: 56px;
-  left: clamp(min(720px, 94%), calc(50% + 105px), 98%);
-  transform: translateX(-100%);
-  width: min(720px, 94%);
-  height: min(400px, 65%);
+  width: min(720px, calc(100vw - 32px));
+  height: min(400px, calc(100vh - 32px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1957,6 +1954,8 @@ button[aria-haspopup="listbox"]:focus {
   color: #0a0a0a;
   box-shadow: 0 4px 16px rgb(0 0 0 / .2);
 }
+.gochat-emoji-picker-panel--embedded { position: relative; max-width: 100%; top: auto; right: auto; bottom: auto; left: auto; transform: none; }
+.gochat-emoji-picker-panel--floating { position: fixed; z-index: 70; }
 .gochat-editor-emoji-tabs { display: flex; flex-shrink: 0; overflow-x: auto; background: #fff; }
 .gochat-editor-emoji-tabs button {
   display: flex;

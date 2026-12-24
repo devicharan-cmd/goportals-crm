@@ -62,7 +62,7 @@ export function GoChatAttachment({ message, fileUrl, metadata, mine, onRequestPd
   }, [message.localFile, message.attachmentThumbnail, fileUrl, visible, isPdf])
   const name = message.attachmentName || 'File'
   const size = message.attachmentSize != null ? formatGoChatFileSize(message.attachmentSize) : ''
-  const extension = name.includes('.') ? name.split('.').pop()?.toUpperCase() : ''
+  const extension = name.includes('.') ? (name.split('.').pop()?.toUpperCase() ?? '') : ''
   const media = message.kind === 'image' || message.kind === 'video'
   const isZip = !media && extension === 'ZIP'
   const isTxt = !media && extension === 'TXT'

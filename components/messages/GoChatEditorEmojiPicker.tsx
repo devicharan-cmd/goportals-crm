@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { Car, Cat, Clock, Coffee, Flag, Hash, Lightbulb, Search, Smile, Trophy } from 'lucide-react'
 import catalog from '@/lib/gochat/editor-emoji.json'
 
@@ -19,7 +20,10 @@ const groups = [
 const names = new Map(Object.values(catalog).flat().map(item => [item.value, item.name]))
 type EmojiItem = { value: string; name: string; tones?: string[] }
 
-export function GoChatEditorEmojiPicker({ onSelect, onClose }: { onSelect: (emoji: string) => void; onClose: () => void }) {
+export function GoChatEditorEmojiPicker({ onSelect, onClose, anchor, placement = 'bottom', align = 'start', className = 'gochat-emoji-picker-panel gochat-emoji-picker-panel--embedded', style }: {
+  onSelect: (emoji: string) => void; onClose: () => void; anchor?: HTMLElement | null
+  placement?: 'top' | 'bottom'; align?: 'start' | 'center' | 'end'; className?: string; style?: CSSProperties
+}) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const [recent, setRecent] = useState<string[]>([])
@@ -29,15 +33,37 @@ export function GoChatEditorEmojiPicker({ onSelect, onClose }: { onSelect: (emoj
   const sections = useRef<(HTMLElement | null)[]>([])
   const scroll = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLDivElement>(null)
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!anchor) return
+    const update = (event?: Event) => {
+      if (event?.target instanceof Node && picker.current?.contains(event.target)) return
+      const rect = anchor.getBoundingClientRect()
+      const width = Math.min(720, Math.max(0, window.innerWidth - 32))
+      const height = Math.min(400, Math.max(0, window.innerHeight - 32))
+      const above = rect.top - 8 - 16
+      const below = window.innerHeight - 16 - rect.bottom - 8
+      const topSide = placement === 'top' ? above >= height || above > below : below < height && above > below
+      const left = align === 'end' ? rect.right - width : align === 'center' ? rect.left + rect.width / 2 - width / 2 : rect.left
+      const top = topSide ? rect.top - height - 8 : rect.bottom + 8
+      setPosition({ left: Math.max(16, Math.min(left, window.innerWidth - width - 16)), top: Math.max(16, Math.min(top, window.innerHeight - height - 16)) })
+    }
+    update()
+    window.addEventListener('resize', update)
+    window.addEventListener('scroll', update, true)
+    return () => { window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true) }
+  }, [anchor, placement, align])
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       const target = event.target
       if (target instanceof Node && !picker.current?.contains(target)
-        && !(target instanceof Element && target.closest('[data-gochat-emoji-trigger]'))) onClose()
+        && !(anchor && target instanceof Element && target.closest('[data-gochat-emoji-trigger]') === anchor)) onClose()
     }
     document.addEventListener('pointerdown', outside, true)
-    return () => document.removeEventListener('pointerdown', outside, true)
-  }, [onClose])
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) }
+  }, [anchor, onClose])
   useEffect(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem('gochat-recent-editor-emoji') ?? '[]')
@@ -61,7 +87,8 @@ export function GoChatEditorEmojiPicker({ onSelect, onClose }: { onSelect: (emoj
       if (container) container.scrollTop = section ? section.offsetTop - container.offsetTop : 0
     })
   }
-  return <div ref={picker} className="gochat-editor-emoji-picker" role="dialog" aria-label="Choose emoji">
+  const content = <div ref={picker} data-gochat-emoji-picker style={anchor ? (position ?? { visibility: 'hidden' }) : style}
+    className={anchor ? 'gochat-emoji-picker-panel gochat-emoji-picker-panel--floating' : className} role="dialog" aria-label="Choose emoji">
     <div className="gochat-editor-emoji-tabs">
       {groups.map(({ name, icon: Icon }, i) => <button type="button" key={name} aria-label={name}
         aria-pressed={!query && active === i} onClick={() => goTo(i)}><Icon size={20}/></button>)}
@@ -102,4 +129,5 @@ export function GoChatEditorEmojiPicker({ onSelect, onClose }: { onSelect: (emoj
       <button type="button" aria-label="Close skin tones" onClick={() => setVariants(null)}>×</button>
     </div>}
   </div>
+  return anchor ? createPortal(content, document.body) : content
 }

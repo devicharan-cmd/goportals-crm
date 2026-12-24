@@ -64,7 +64,8 @@ export function GoChatImageEditor({ file, canUndo, canRedo, cropping, onCropping
   const cropBase = useRef(file)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const tools = useGoChatImageTools(file, onCommit)
+  const emojiTrigger = useRef<HTMLButtonElement>(null)
+  const tools = useGoChatImageTools(file, onCommit, emojiTrigger)
   const [filterOpen, setFilterOpen] = useState(false)
   const [shapeMenu, setShapeMenu] = useState(false)
   const shapeMenuRef = useRef<HTMLSpanElement>(null)
@@ -273,7 +274,7 @@ export function GoChatImageEditor({ file, canUndo, canRedo, cropping, onCropping
               <button type="button" key={shape} aria-label={shape} onClick={() => selectTool('shapes', shape)}><Icon size={36}/></button>)}
           </span>}
           <span className="gochat-image-tooltip" aria-hidden="true">Shapes</span>
-          </span> : <span key={name} className="gochat-image-tooltip-wrap"><button type="button" aria-label={label}
+          </span> : <span key={name} className="gochat-image-tooltip-wrap"><button ref={name === 'emoji' ? emojiTrigger : undefined} type="button" aria-label={label}
           data-gochat-emoji-trigger={name === 'emoji' ? true : undefined}
           aria-pressed={name === 'filter' ? filterOpen : tools.mark?.tool === name} disabled={busy} className={`${tool} !rounded-full`}
           onClick={() => selectTool(name)}><GoChatEditorIcon name={name}/></button>

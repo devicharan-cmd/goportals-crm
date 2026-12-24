@@ -30,7 +30,7 @@ import { GoChatFileComposer } from './GoChatFileComposer'
 import { GOCHAT_DOCUMENT_ACCEPT, GOCHAT_MEDIA_ACCEPT, goChatClipboardImages } from '@/lib/gochat/files'
 import { pickGoChatFiles } from '@/lib/gochat/picker'
 import { notifyGoChatReadState } from '@/lib/gochat/read-state'
-import { GOCHAT_PICKER_EMOJIS } from '@/lib/gochat/emojis'
+import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
 import { ROLE_STYLES } from '@/lib/constants'
 import { dateKeyInTimeZone } from '@/lib/utils'
 import type { AppRole } from '@/types/database'
@@ -106,6 +106,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }, [messages])
   const [privateReplies, setPrivateReplies] = useState<Record<string, ReplyContext>>({})
   const composerInput = useRef<HTMLTextAreaElement>(null)
+  const emojiTrigger = useRef<HTMLButtonElement>(null)
   const privateReplyRequests = useMemo(() => {
     const ids = new Set(messages.map(message => message.id))
     return JSON.stringify(messages.filter(message => !message.delivery && message.replyTo && !ids.has(message.replyTo)).map(message => message.id).sort())
@@ -1626,16 +1627,12 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
             </div>}
             <input ref={documentInputRef} type="file" hidden multiple accept={GOCHAT_DOCUMENT_ACCEPT} onChange={e => { selectFiles(Array.from(e.target.files ?? []), 'document'); e.target.value = '' }}/>
           </div>
-          <div className="gochat-composer-tool relative shrink-0"><button type="button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emojis" aria-describedby={emojiOpen ? undefined : "gochat-emoji-tooltip"} aria-expanded={emojiOpen} style={{
+          <div className="gochat-composer-tool relative shrink-0"><button ref={emojiTrigger} data-gochat-emoji-trigger type="button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emojis" aria-describedby={emojiOpen ? undefined : "gochat-emoji-tooltip"} aria-expanded={emojiOpen} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, flexShrink: 0,
           }}><Smile size={24} aria-hidden="true"/></button>
             {!emojiOpen && <span id="gochat-emoji-tooltip" role="tooltip" className="gochat-composer-tooltip">Emojis</span>}
           </div>
-          {emojiOpen && <div aria-label="Choose an emoji" className="gochat-emoji-picker absolute bottom-[calc(100%+12px)] left-3 z-20 w-[320px] max-w-[calc(100%-24px)] overflow-hidden rounded-xl border border-[#d6dad0] bg-[#fdfdfa] shadow-lg">
-            <div className="gochat-emoji-scroll grid max-h-56 grid-cols-8 gap-1 overflow-y-auto p-2">
-              {GOCHAT_PICKER_EMOJIS.map(e => <button key={e} type="button" aria-label={e} className="rounded p-1 text-lg hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee]" onClick={() => {setDraft(draft+e);setEmojiOpen(false)}}>{e}</button>)}
-            </div>
-          </div>}
+          {emojiOpen && <GoChatEditorEmojiPicker anchor={emojiTrigger.current} placement="top" onClose={() => setEmojiOpen(false)} onSelect={emoji => { setDraft(value => value + emoji); setEmojiOpen(false) }}/>}
           <textarea ref={composerInput} rows={1} spellCheck={false} value={draft} onPaste={e => {
             const images = goChatClipboardImages(e.clipboardData)
             if (images.some(file => validateFileSelection(file, 'media'))) { e.preventDefault(); selectFiles(images, 'media') }

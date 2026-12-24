@@ -3803,10 +3803,7 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
 
 @media (prefers-reduced-motion: no-preference) {
   .task-page-entrance > :first-child,
-  .task-page-entrance > :nth-child(2),
-  .task-route-skeleton-content > :first-child > :first-child > :first-child,
-  .task-route-skeleton-content > :first-child > :first-child > :nth-child(2),
-  .task-route-skeleton-content > :first-child > :nth-child(2) {
+  .task-page-entrance > :nth-child(2) {
     animation: dashboard-fade-in 250ms ease-out backwards;
   }
 

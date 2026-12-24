@@ -1,7 +1,9 @@
 'use client'
-import { TbPaperclip, TbUserPlus, TbVideo, TbLock } from 'react-icons/tb'
+import { TbUserPlus, TbVideo, TbLock } from 'react-icons/tb'
+import { LuPaperclip } from 'react-icons/lu'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Ban, Camera, Settings2, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X } from 'lucide-react'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
 import { GoChatFileForwardPicker, type FileForwardRecipient } from './GoChatFileForwardPicker'
@@ -20,6 +22,7 @@ import { GoChatGroupPermissions } from './GoChatGroupPermissions'
 import { GoChatGroupNameDialog } from './GoChatGroupNameDialog'
 import { GoChatAddMembersDialog } from './GoChatAddMembersDialog'
 import { goChatReferenceFont } from './gochat-reference-font'
+import { GoChatComposerInput, composerSelection, insertComposerText } from './GoChatComposerInput'
 import { useChatEvents } from '@/components/messages/useChatEvents'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import { showErrorToast, showGroupCreatedToast } from '@/lib/ui-toast'
@@ -79,10 +82,26 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [companyImageUrls, setCompanyImageUrls] = useState<Record<string, string>>({})
   const [directoryCompanies, setDirectoryCompanies] = useState<Record<string, string>>({})
   const [messages, setMessages] = useState<Message[]>([])
+  const [deleteSelection, setDeleteSelection] = useState<string[] | null>(null)
+  const [deleteConfirm, setDeleteConfirm] = useState(false)
+  const [deletingSelection, setDeletingSelection] = useState(false)
   const messagesById = useMemo(() => new Map(messages.map(message => [message.id, message])), [messages])
   const [loadedConversation, setLoadedConversation] = useState<string | null>(null)
   const messagesRef = useRef(messages)
   messagesRef.current = messages
+  const applyDeletedMessages = useCallback((ids: string[]) => {
+    if (!ids.length) return
+    const deleted = new Set(ids)
+    const stamp = new Date().toISOString()
+    const redact = (message: Message): Message => deleted.has(message.id) ? {
+      ...message, deletedAt: message.deletedAt ?? stamp, body: '', replyTo: null,
+      attachmentPath: null, attachmentName: null, attachmentType: null, attachmentSize: null,
+      attachmentThumbnail: null, attachmentPageCount: null, reactions: [], pollOptions: [],
+    } : message
+    setMessages(current => current.map(redact))
+    setReplySources(current => Object.fromEntries(Object.entries(current).map(([id, message]) => [id, redact(message)])))
+    setReply(current => current ? redact(current) : null)
+  }, [])
   const [selected, setSelected] = useState<string | null>(null)
   const [pins, setPins] = useState<MessagePin[]>([])
   const [groupSettingsAllowed, setGroupSettingsAllowed] = useState<boolean | null>(null)
@@ -105,7 +124,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       message.replyTo && !loaded.has(message.replyTo) && !message.deletedAt ? [message.replyTo] : []))].sort())
   }, [messages])
   const [privateReplies, setPrivateReplies] = useState<Record<string, ReplyContext>>({})
-  const composerInput = useRef<HTMLTextAreaElement>(null)
+  const composerInput = useRef<HTMLDivElement>(null)
+  const composerRange = useRef<readonly [number, number] | null>(null)
   const emojiTrigger = useRef<HTMLButtonElement>(null)
   const privateReplyRequests = useMemo(() => {
     const ids = new Set(messages.map(message => message.id))
@@ -146,7 +166,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [clientGroupCandidates, setClientGroupCandidates] = useState<Person[]>([])
   const [menu, setMenu] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [selection, setSelection] = useState<{ files: File[]; mode: GoChatUploadMode; conversationId: string } | null>(null)
+  const [selection, setSelection] = useState<{ files: File[]; mode: GoChatUploadMode; conversationId: string; draftToClear?: string; initialCaption?: string } | null>(null)
   const pendingFileNavigation = useRef<{ id: string | null } | null>(null)
   const [fileEntries, setFileEntries] = useState<FileEntry[]>([])
   const [online, setOnline] = useState(true)
@@ -394,38 +414,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }, [addingMember, selected, supabase])
 
   useLayoutEffect(() => {
+    composerRange.current = null
     if (active?.id && !newPanel) composerInput.current?.focus({ preventScroll: true })
   }, [active?.id, newPanel])
-
-  useLayoutEffect(() => {
-    const field = composerInput.current
-    if (!field) return
-    function resize() {
-      if (!field) return
-      const scrollTop = field.scrollTop
-      field.style.overflowY = 'hidden'
-      if (!field.value) {
-        field.style.height = '22.05px'
-        field.scrollTop = 0
-        return
-      }
-      field.style.height = '0px'
-      const contentHeight = field.scrollHeight
-      field.style.height = `${Math.min(Math.max(contentHeight, 22.05), 176.4)}px`
-      if (contentHeight > 176.4) field.style.overflowY = 'auto'
-      field.scrollTop = scrollTop
-    }
-    resize()
-    let width = field.clientWidth
-    const observer = new ResizeObserver(() => {
-      if (field.clientWidth !== width) {
-        width = field.clientWidth
-        resize()
-      }
-    })
-    observer.observe(field)
-    return () => observer.disconnect()
-  }, [draft, active?.id, newPanel])
 
   useLayoutEffect(() => {
     const element = messageScroll.current
@@ -710,6 +701,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (selectedRef.current) drafts.current[selectedRef.current] = { text: draft, reply, editId }
     const saved = id ? drafts.current[id] : undefined
     selectedRef.current = id
+    setDeleteSelection(null)
+    setDeleteConfirm(false)
     const chat = id ? chatsRef.current.find(item => item.id === id) : undefined
     if (id && chat?.unread && chat.lastMessage) applyReadLocally(id, chat.lastMessage.createdAt)
     setDraft(saved?.text ?? '')
@@ -840,9 +833,29 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     return () => window.clearTimeout(timer)
   }, [highlighted])
 
+  async function reconcileDeletedMessages(id: string) {
+    if (selectedRef.current !== id) return
+    const ids = [...new Set([...messagesRef.current.map(message => message.id), ...Object.keys(replySources)])]
+    for (let index = 0; index < ids.length; index += 200) {
+      const result = await supabase.rpc('chat_deleted_message_ids', {
+        p_conversation_id: id, p_message_ids: ids.slice(index, index + 200),
+      })
+      if (selectedRef.current !== id) return
+      if (!result.error) applyDeletedMessages((result.data ?? []) as string[])
+    }
+  }
+
   useChatEvents(supabase, me.id, event => {
     const id = event.conversation_id
     if (!id) return
+    if (event.event_kind === 'message_batch_deleted') {
+      if (id === selectedRef.current) {
+        void reconcileDeletedMessages(id)
+        void refreshPins(id)
+      }
+      void loadInbox(id)
+      return
+    }
     if (event.event_kind === 'membership' || event.event_kind === 'conversation') refreshMessageDetails(id)
     if (id === selectedRef.current && (event.event_kind === 'conversation' || event.event_kind === 'message')) void refreshPins(id)
     if (id === selectedRef.current && event.event_kind === 'conversation' && active?.kind === 'group') {
@@ -895,6 +908,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     void loadInbox()
     const id = selectedRef.current
     if (id) {
+      void reconcileDeletedMessages(id)
       refreshMessageDetails(id)
       void refreshPins(id)
       void fetchLatest(id)
@@ -1282,7 +1296,44 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     else await refreshMessages()
     setMessageMenu(null)
   }
-  function selectFiles(files: File[], mode: GoChatUploadMode) {
+  function toggleDeleteSelection(id: string) {
+    if (!messagesRef.current.some(message => message.id === id && message.senderId === me.id &&
+      !message.deletedAt && !message.delivery && message.kind !== 'system')) return
+    setDeleteSelection(current => current === null ? null :
+      current.includes(id) ? current.filter(item => item !== id) : [...current, id])
+  }
+  async function deleteSelectedMessages() {
+    if (!active || !deleteSelection?.length || deletingSelection) return
+    const conversationId = active.id
+    const ids = deleteSelection.filter(id => messagesRef.current.some(message =>
+      message.id === id && message.senderId === me.id && !message.deletedAt && !message.delivery && message.kind !== 'system'))
+    if (ids.length !== deleteSelection.length) {
+      setDeleteConfirm(false)
+      setDeleteSelection(null)
+      setError('Some selected messages can no longer be deleted.')
+      return
+    }
+    setDeletingSelection(true)
+    applyDeletedMessages(ids)
+    setDeleteConfirm(false)
+    setDeleteSelection(null)
+    try {
+      const result = await supabase.rpc(active.kind === 'group' ? 'chat_delete_own_group_messages' : 'chat_delete_own_direct_messages', {
+        p_conversation_id: conversationId, p_message_ids: ids,
+      })
+      if (result.error) throw new Error(result.error.message)
+      void loadInbox(conversationId)
+      void refreshPins(conversationId)
+    } catch {
+      if (selectedRef.current === conversationId) {
+        setError('Could not delete the selected messages. Please try again.')
+        for (const id of ids) void fetchOne(conversationId, id)
+      }
+    } finally {
+      setDeletingSelection(false)
+    }
+  }
+  function selectFiles(files: File[], mode: GoChatUploadMode, pasteDraft?: { text: string; caption: string }) {
     if (!active) return
     const valid = files.filter(file => validateFileSelection(file, mode))
     if (valid.length) {
@@ -1290,7 +1341,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       setMessageInfoId(null)
       setMenu(false)
       setEmojiOpen(false)
-      setSelection({ files: valid.slice(0, 100), mode, conversationId: active.id })
+      setSelection({ files: valid.slice(0, 100), mode, conversationId: active.id, draftToClear: pasteDraft?.text, initialCaption: pasteDraft?.caption })
     }
     setAttachOpen(false)
   }
@@ -1303,6 +1354,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         file, caption, mode: selection.mode, createdAt: new Date(now + index).toISOString(),
       })))
       if (!durable) setError('Browser storage is unavailable. Keep this tab open until these files are sent.')
+      if (selection.draftToClear !== undefined) {
+        setDraft(value => value === selection.draftToClear ? '' : value)
+        setMentionOpen(false)
+      }
       setSelection(null)
       return true
     } catch {
@@ -1443,6 +1498,16 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }, [selection])
 
   return <div className="relative flex h-[calc(100dvh-64px)] min-h-0 w-full touch-auto overflow-hidden bg-[#fdfdfa]">
+    {deleteConfirm && deleteSelection && createPortal(
+      <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }}>
+        <div role="dialog" aria-modal="true" aria-labelledby="gochat-delete-selected-title"
+          onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Escape') { setDeleteConfirm(false); setDeleteSelection(null) } }}
+          className="w-full max-w-[280px] rounded-[28px] bg-white px-4 pb-4 pt-6 text-[#0a0a0a] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)]">
+          <h2 id="gochat-delete-selected-title" className="mb-6 text-center text-[22px] font-normal leading-7">Delete {deleteSelection.length === 1 ? 'message' : 'messages'}?</h2>
+          <button type="button" onClick={() => void deleteSelectedMessages()} className="h-10 w-full rounded-full border border-black/20 px-6 text-sm font-normal text-[#b80531] hover:bg-black/5">Delete for everyone</button>
+          <button type="button" autoFocus onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }} className="mt-2 h-10 w-full rounded-full px-4 text-sm font-semibold text-[var(--crm-review)] hover:bg-black/5">Cancel</button>
+        </div>
+      </div>, document.body)}
     <aside className={`gochat-scroll w-full shrink-0 border-r border-[#e5e8e0] md:w-[438px] ${active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
       <ChatPanelTransition panel={newPanel === 'group' && groupStep === 'details' ? 'details' : newPanel ?? 'inbox'}>
       {newPanel ? <NewChatPanel
@@ -1563,7 +1628,21 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         onMenu={() => setMenu(!menu)} onPreference={action => void preference(action)}
       />
         {!selection && <GoChatPinBanner pins={pins} viewerId={me.id} fileUrls={signedUrls} onJump={messageId => void jumpToPinned(messageId)} onUnpin={canPinMessages ? messageId => void setMessagePin(messageId, 'unpin') : undefined}/>}
-        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto pb-3">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="gochat-message-list mt-auto">{messageDays.map(day => <div key={day.date} className="gochat-message-day"><div className="sticky top-2 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>{day.indices.map(index => { const m = displayMessages[index]; return <Fragment key={m.id}><div key={m.id} data-gochat-message-id={m.id} data-gochat-message-run-end={m.kind === 'system' || (index < displayMessages.length - 1 && (displayMessages[index + 1].kind === 'system' || displayMessages[index + 1].senderId !== m.senderId || new Date(displayMessages[index + 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString())) ? 'true' : undefined} className={`${highlighted === m.id ? 'gochat-message-jump-highlight' : ''} group flex ${m.kind === 'system' ? 'justify-center' : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>{m.kind === 'system' ? <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
+        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto pb-3">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="gochat-message-list mt-auto">{messageDays.map(day => <div key={day.date} className="gochat-message-day"><div className="sticky top-2 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>{day.indices.map(index => { const m = displayMessages[index]; return <Fragment key={m.id}><div key={m.id} data-gochat-message-id={m.id}
+  onClickCapture={event => {
+    if (!deleteSelection || (event.target as HTMLElement).closest('[data-delete-checkbox]')) return
+    event.preventDefault(); event.stopPropagation()
+    if (m.senderId === me.id && !m.deletedAt && !m.delivery && m.kind !== 'system') toggleDeleteSelection(m.id)
+  }} data-gochat-message-run-end={m.kind === 'system' || (index < displayMessages.length - 1 && (displayMessages[index + 1].kind === 'system' || displayMessages[index + 1].senderId !== m.senderId || new Date(displayMessages[index + 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString())) ? 'true' : undefined} className={`${highlighted === m.id ? 'gochat-message-jump-highlight' : ''} ${deleteSelection ? 'relative pl-[46px]' : ''} ${deleteSelection && deleteSelection.includes(m.id) ? 'bg-[color-mix(in_srgb,var(--crm-review)_8%,transparent)]' : ''} group flex ${m.kind === 'system' ? 'justify-center' : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>
+  {deleteSelection && m.senderId === me.id && m.kind !== 'system' && !m.deletedAt && !m.delivery &&
+    <label data-delete-checkbox className="absolute left-[22px] top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center">
+      <input type="checkbox" aria-label={m.senderId === me.id ? "Select your message" : "Message cannot be deleted"} disabled={m.senderId !== me.id || !!m.deletedAt || !!m.delivery} checked={deleteSelection.includes(m.id)}
+        onChange={() => toggleDeleteSelection(m.id)} className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"/>
+      <span aria-hidden="true" className="pointer-events-none flex h-6 w-6 items-center justify-center rounded-[4px] border-2 border-black/40 text-white peer-checked:border-[var(--crm-review)] peer-checked:bg-[var(--crm-review)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--crm-review)]">
+        {deleteSelection.includes(m.id) && <Check size={18} strokeWidth={2.5}/>}
+      </span>
+    </label>}
+  {m.kind === 'system' ? <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
   sender={active.members.find(member => member.id === m.senderId)}
   showSender={index === 0 || displayMessages[index - 1].kind === 'system' || displayMessages[index - 1].senderId !== m.senderId || new Date(displayMessages[index - 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString()}
   replyText={privateReplies[m.id]?.text ?? replySourceFor(m)?.body}
@@ -1588,6 +1667,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (pins.some(pin => pin.message.id === m.id)) void setMessagePin(m.id, 'unpin')
     else setPinDialog(m.id)
   } : undefined}
+  onSelectDelete={m.senderId === me.id && !m.deletedAt && !m.delivery
+    ? () => { setDeleteSelection([m.id]); setDeleteConfirm(false); setEmojiOpen(false); setAttachOpen(false) } : undefined}
   onDelete={() => void messageAction(m.id, 'delete')}
   onHideDeleted={() => hideDeletedMessage(m.id)}
   onMessageSender={active.kind === 'group' && m.senderId !== me.id && active.members.some(member => member.id === m.senderId) ? (() => { const person = active.members.find(member => member.id === m.senderId); if (person) void startDirect(person) }) : undefined}
@@ -1597,9 +1678,15 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   onVote={id => void vote(id)}/>}</div></Fragment>})}</div>)}</div> : loadedConversation === active.id && active.kind === 'direct'
           ? <EmptyDirectConversation/>
           : loadedConversation === active.id ? <div className="mt-auto pb-3 text-center text-sm text-[#66726c]">No messages yet.</div> : null}</div>
-        {<div className="gochat-composer" style={{
+        {deleteSelection && <div className="flex min-h-[62px] items-center gap-4 bg-[#f7f5f3] px-4 text-[#0a0a0a]">
+          <button type="button" aria-label="Cancel selection" onClick={() => setDeleteSelection(null)} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-black/5"><X size={20}/></button>
+          <span className="flex-1 text-[14.5px] font-normal leading-[14.5px]">{deleteSelection.length} selected</span>
+          <button type="button" aria-label="Delete selected messages" disabled={!deleteSelection.length || deletingSelection}
+            onClick={() => setDeleteConfirm(true)} className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--crm-ink)] hover:bg-black/5 disabled:opacity-40"><Trash2 size={20}/></button>
+        </div>}
+        {!deleteSelection && <div className="gochat-composer" style={{
           position: 'relative', margin: '0 12px 12px', borderRadius: reply ? '14px 14px 26px 26px' : 26,
-          backgroundColor: '#fff', boxShadow: '0 5px 9px -4px rgb(0 0 0 / 12%)',
+          backgroundColor: '#fff', boxShadow: '0 1px 6px rgb(0 0 0 / 12%)',
         }}>
         {reply && <div className="rounded-t-[8px] px-2 pt-2">
           <div className="flex items-center overflow-hidden rounded-[7.5px] bg-[rgba(194,189,184,0.15)]">
@@ -1615,9 +1702,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           </div>
         </div>}
         <div className="gochat-composer-row" style={{
-          position: 'relative', display: 'flex', alignItems: 'flex-end', padding: 5,
+          position: 'relative', display: 'flex', alignItems: 'center', padding: 5, minHeight: 52,
         }}>
-          <div ref={attachmentMenuRef} className="gochat-composer-tool relative shrink-0"><button ref={attachmentButtonRef} type="button" onClick={() => setAttachOpen(open => !open)} aria-label="Attach" aria-describedby={attachOpen ? undefined : "gochat-attach-tooltip"} aria-expanded={attachOpen} style={{ cursor: 'pointer' }} className="flex h-10 w-10 items-center justify-center"><TbPaperclip aria-hidden="true" size={24}/></button>
+          <div ref={attachmentMenuRef} className="gochat-composer-tool relative shrink-0"><button ref={attachmentButtonRef} type="button" onClick={() => setAttachOpen(open => !open)} aria-label="Attach" aria-describedby={attachOpen ? undefined : "gochat-attach-tooltip"} aria-expanded={attachOpen} style={{ cursor: 'pointer' }} className="flex h-10 w-10 items-center justify-center"><LuPaperclip aria-hidden="true" size={22} strokeWidth={2.18} className="-rotate-45"/></button>
             {!attachOpen && <span id="gochat-attach-tooltip" role="tooltip" className="gochat-composer-tooltip">Attach</span>}
             {attachOpen && <div className="gochat-attachment-menu">
               <button type="button" className="gochat-attachment-item" onClick={() => void pickGoChatFiles('document', documentInputRef.current, files => selectFiles(files, 'document'))}><AttachmentMenuIcon name="document"/>Document</button>
@@ -1627,25 +1714,42 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
             </div>}
             <input ref={documentInputRef} type="file" hidden multiple accept={GOCHAT_DOCUMENT_ACCEPT} onChange={e => { selectFiles(Array.from(e.target.files ?? []), 'document'); e.target.value = '' }}/>
           </div>
-          <div className="gochat-composer-tool relative shrink-0"><button ref={emojiTrigger} data-gochat-emoji-trigger type="button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emojis" aria-describedby={emojiOpen ? undefined : "gochat-emoji-tooltip"} aria-expanded={emojiOpen} style={{
+          <div className="gochat-composer-tool gochat-composer-emoji-tool relative shrink-0"><button ref={emojiTrigger} data-gochat-emoji-trigger type="button" onMouseDown={() => { if (composerInput.current) composerRange.current = composerSelection(composerInput.current) }} onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Emojis" aria-describedby={emojiOpen ? undefined : "gochat-emoji-tooltip"} aria-expanded={emojiOpen} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, flexShrink: 0,
-          }}><Smile size={24} aria-hidden="true"/></button>
+          }}><Smile size={22} strokeWidth={2.18} aria-hidden="true"/></button>
             {!emojiOpen && <span id="gochat-emoji-tooltip" role="tooltip" className="gochat-composer-tooltip">Emojis</span>}
           </div>
-          {emojiOpen && <GoChatEditorEmojiPicker anchor={emojiTrigger.current} placement="top" onClose={() => setEmojiOpen(false)} onSelect={emoji => { setDraft(value => value + emoji); setEmojiOpen(false) }}/>}
-          <textarea ref={composerInput} rows={1} spellCheck={false} value={draft} onPaste={e => {
+          {emojiOpen && <GoChatEditorEmojiPicker anchor={emojiTrigger.current} placement="top" onClose={() => setEmojiOpen(false)} onSelect={emoji => {
+            const field = composerInput.current
+            if (field) {
+              const range = composerRange.current ?? composerSelection(field)
+              setDraft(insertComposerText(field, emoji, range))
+              composerRange.current = [range[0] + emoji.length, range[0] + emoji.length]
+              setMentionOpen(false)
+            }
+            setEmojiOpen(false)
+          }}/>}
+          <GoChatComposerInput fieldRef={composerInput} value={draft} onSelectionChange={range => { composerRange.current = range }} onPaste={e => {
             const images = goChatClipboardImages(e.clipboardData)
-            if (images.some(file => validateFileSelection(file, 'media'))) { e.preventDefault(); selectFiles(images, 'media') }
-          }} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}}
+            if (images.some(file => validateFileSelection(file, 'media'))) {
+              e.preventDefault()
+              const [start, end] = composerSelection(e.currentTarget)
+              const pastedText = e.clipboardData.getData('text/plain')
+              const caption = pastedText
+                ? draft.slice(0, start) + pastedText + draft.slice(end)
+                : draft
+              selectFiles(images, 'media', { text: draft, caption })
+            }
+          }} onChange={value => {setDraft(value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(value))}}
             onKeyDown={e => {if(e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {e.preventDefault(); void send()}}}
-            placeholder="Type a message" aria-label="Message" className={`${goChatReferenceFont.className} gochat-composer-input`}/>
+            />
           {mentionOpen && <div className="absolute bottom-14 left-16 z-20 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg">{active.members.filter(p => p.id !== me.id).map(p => <button key={p.id} className="block p-1" onClick={() => {setDraft(draft.replace(/@[^\s]*$/, '@' + p.name + ' '));setMentionOpen(false)}}>{p.name}</button>)}</div>}
           <button disabled={busy || !draft.trim()} onClick={() => void send()} aria-label="Send" style={{ flex: '0 0 auto' }} className="gochat-composer-send flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1d4b40] text-white disabled:opacity-40"><Send size={24}/></button>
         </div>
         </div>}
        </> : <div className="m-auto text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#e9ece7] text-[#66726c]"><MessageSquare aria-hidden="true" size={32} strokeWidth={1.8}/></div><h2 className="font-semibold">Select a conversation</h2><p className="mt-1 text-sm text-[#66726c]">Choose a chat or start a new one.</p></div>}
       {selection && active?.id === selection.conversationId && <GoChatFileComposer
-        initialFiles={selection.files} mode={selection.mode} onClose={() => {
+        initialFiles={selection.files} initialCaption={selection.initialCaption} mode={selection.mode} onClose={() => {
           const navigation = pendingFileNavigation.current
           pendingFileNavigation.current = null
           setSelection(null)
@@ -1662,7 +1766,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         receipt={receipts[message.id]} suspended={!!forwardId} onClose={closeMessageInfo}
         onForward={() => { setFileForwardError(null); setForwardId(message.id) }}/> : null
     })()}
-    {info && active && !selection && !pinPermissionsOpen && <aside className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar absolute inset-y-0 right-0 z-10 overflow-y-auto md:relative`}>
+    {info && active && !selection && !pinPermissionsOpen && <aside className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[302px] min-[768px]:flex-[0_0_302px]`}>
       <header className="mb-6 flex items-center gap-3">
         <button type="button" onClick={() => setInfo(false)} aria-label="Close info" className="gochat-info-close"><X size={19}/></button>
         <h2 className="font-semibold">{active.kind === 'group' ? 'Group info' : 'Contact info'}</h2>

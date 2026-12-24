@@ -1,3 +1,7 @@
-import { Roboto } from 'next/font/google'
+export const goChatReferenceFont = {
+  className: 'gochat-reference-font',
+  style: { fontFamily: 'Roboto, Arial, sans-serif' },
+}
 
-export const goChatReferenceFont = Roboto({ subsets: ['latin'], weight: 'variable', style: ['normal', 'italic'], display: 'swap' })
+// Keep the chat text face first and use Noto for emoji glyphs in editable fields.
+export const goChatInputFontFamily = `${goChatReferenceFont.style.fontFamily.split(',')[0]}, "Noto Color Emoji", ${goChatReferenceFont.style.fontFamily}`

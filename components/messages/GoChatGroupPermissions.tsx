@@ -11,7 +11,7 @@ export function GoChatGroupPermissions({ allowed, pending, error, onRetry, onBac
   onBack: () => void
   onChange: (allowed: boolean) => void
 }) {
-  return <aside className={`${goChatReferenceFont.className} gochat-pin-permissions gochat-info-panel absolute inset-y-0 right-0 z-10 overflow-y-auto md:relative`}>
+  return <aside className={`${goChatReferenceFont.className} gochat-pin-permissions gochat-info-panel absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[302px] min-[768px]:flex-[0_0_302px]`}>
     <header className="flex items-center gap-4 px-4 py-5">
       <button type="button" onClick={onBack} aria-label="Back to group info" className="gochat-permission-back"><ArrowLeft size={22}/></button>
       <h2 className="text-base font-medium">Group permissions</h2>

@@ -67,7 +67,7 @@ export function GoChatMessageInfo({ message, members, fileUrl, onRequestPdfUrl, 
       <div className="gochat-message-info-date">{receiptTime(time)}</div>
     </div>
   </div>
-  return <aside aria-label="Message info" className={`${goChatReferenceFont.className} gochat-info-panel gochat-message-info absolute inset-y-0 right-0 z-10 md:relative`}>
+  return <aside aria-label="Message info" className={`${goChatReferenceFont.className} gochat-info-panel gochat-message-info absolute inset-y-0 right-0 z-10 w-full md:relative min-[768px]:w-[302px] min-[768px]:flex-[0_0_302px]`}>
     <header className="gochat-message-info-header">
       <button ref={close} type="button" aria-label="Close message info" title="Close" onClick={onClose}><X size={24}/></button>
       <h2>Message info</h2>

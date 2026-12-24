@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { FileText, Image as ImageIcon, Video } from 'lucide-react'
 import type { Message } from './MessagesView'
+import { GoChatEmojiText } from './GoChatEmojiText'
 
 const pdfQuotePreviews = new Map<string, string>()
 
@@ -60,7 +61,7 @@ export function GoChatQuotedMessage({ source, label, text, thumbnail, onJump, na
         <span className="flex items-start gap-[3px] text-[13.2px] font-normal leading-5 text-black/60">
           {document ? <FileText aria-hidden="true" size={20} className="shrink-0"/>
             : media && !image ? source?.kind === 'video' ? <Video aria-hidden="true" size={20} className="shrink-0"/> : <ImageIcon aria-hidden="true" size={20} className="shrink-0"/> : null}
-          <span className="min-w-0 overflow-hidden [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow-wrap:anywhere]">{description}</span>
+          <span className="min-w-0 overflow-hidden [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow-wrap:anywhere]"><GoChatEmojiText text={description}/></span>
         </span>
       </span>
     </span>

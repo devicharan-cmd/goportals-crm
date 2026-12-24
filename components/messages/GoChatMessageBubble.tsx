@@ -1,7 +1,7 @@
 'use client'
 import { TbChecks } from 'react-icons/tb'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { goChatReferenceFont } from './gochat-reference-font'
 import { AlertCircle, Ban, Check, ChevronDown, Clock, Download, Pin, PinOff, Reply, SmilePlus } from 'lucide-react'
@@ -12,6 +12,7 @@ import { GoChatForwardIcon, GoChatMenuIcon } from './GoChatMenuIcon'
 import { showErrorToast } from '@/lib/ui-toast'
 import { downloadGoChatFile } from '@/lib/gochat/download'
 import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
+import { GoChatEmojiText } from './GoChatEmojiText'
 import { Avatar } from '@/components/ui/primitives'
 import { ROLE_STYLES } from '@/lib/constants'
 import type { AppRole } from '@/types/database'
@@ -42,6 +43,7 @@ type Props = {
   onForward: () => void
   onEdit: () => void
   onDelete: () => void
+  onSelectDelete?: () => void
   pinned: boolean
   onPin?: () => void
   onReact: (emoji: string) => void
@@ -63,12 +65,12 @@ export function getGoChatForwardLabel(message: Message) {
 
 function AttachmentCaption({ text, time, zip = false }: { text: string; time: React.ReactNode; zip?: boolean }) {
   if (zip) return <div className="relative w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
-    <span className="whitespace-pre-wrap [overflow-wrap:break-word]">{text}</span>{' '}
+    <span className="whitespace-pre-wrap [overflow-wrap:break-word]"><GoChatEmojiText text={text}/></span>{' '}
     <span aria-hidden="true" className="invisible inline-block align-bottom">{time}</span>
     <span className="absolute bottom-0 right-[4px]">{time}</span>
   </div>
   return <div className="w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
-    <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</span>{' '}
+    <span className="whitespace-pre-wrap [overflow-wrap:anywhere]"><GoChatEmojiText text={text}/></span>{' '}
     <span className="ml-1 inline-block align-bottom">{time}</span>
   </div>
 }
@@ -78,7 +80,7 @@ export function DoubleCheck({ read }: { read: boolean }) {
 }
 
 export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, replyLabel, replySource, replyThumbnail, replyPdfUrl, onJumpReply, fileUrl, onRequestPdfUrl, receipt, menuOpen,
-  onMenuChange, onMessageInfo, onPrefetchInfo, onReply, onReplyPrivately, onForward, onEdit, onDelete, pinned, onPin, onReact, onRetry, onCancelFile, onVote, onMessageSender, onHideDeleted }: Props) {
+  onMenuChange, onMessageInfo, onPrefetchInfo, onReply, onReplyPrivately, onForward, onEdit, onDelete, onSelectDelete, pinned, onPin, onReact, onRetry, onCancelFile, onVote, onMessageSender, onHideDeleted }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const bubble = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -108,17 +110,18 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     return () => document.removeEventListener('keydown', close)
   }, [deleteOpen])
 
-  function positionToolbar() {
+  const attachmentPath = m.attachmentPath
+  const positionToolbar = useCallback(() => {
     const anchor = bubble.current?.getBoundingClientRect()
     const viewport = bubble.current?.closest('[data-gochat-message-scroll]')?.getBoundingClientRect()
     if (!anchor || !viewport) return
-    if (m.attachmentPath) {
+    if (attachmentPath) {
       setToolbarAbove(anchor.top - viewport.top >= 36)
       return
     }
     const space = mine ? anchor.left - viewport.left : viewport.right - anchor.right
     setToolbarAbove(space < 112)
-  }
+  }, [mine, attachmentPath])
 
   useLayoutEffect(() => {
     if (!toolbarActive) return
@@ -131,7 +134,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       scroll?.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
     }
-  }, [toolbarActive, mine, m.attachmentPath])
+  }, [toolbarActive, positionToolbar])
 
   useLayoutEffect(() => {
     if (!menuOpen || !bubble.current || !trigger.current || !menu.current) return
@@ -259,7 +262,13 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     {group && !mine && <div className="mr-3 w-7 shrink-0 self-start">
       {showSender && <Avatar name={sender?.name || m.senderName} src={sender?.avatar} role={sender?.role as AppRole | undefined} size="sm" />}
     </div>}
-    <div ref={bubble} onMouseEnter={() => { setToolbarActive(true); positionToolbar(); onPrefetchInfo?.() }} onMouseLeave={() => { setToolbarActive(false); setPdfInteracted(false) }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setToolbarActive(false) }} onFocus={event => {
+    <div ref={bubble} onContextMenu={event => {
+      if (group || m.deletedAt || m.delivery) return
+      event.preventDefault()
+      setMenuPosition(null)
+      setPickerOpen(false)
+      onMenuChange(m.id)
+    }} onMouseEnter={() => { setToolbarActive(true); positionToolbar(); onPrefetchInfo?.() }} onMouseLeave={() => { setToolbarActive(false); setPdfInteracted(false) }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setToolbarActive(false) }} onFocus={event => {
       setToolbarActive(true)
       positionToolbar()
       if (event.target.matches(':focus-visible')) setPdfInteracted(false)
@@ -310,7 +319,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         {m.deletedAt ? <span className={`${mine ? 'flex' : 'inline-flex align-bottom'} items-center text-[14.2px] italic leading-[19px] text-black/60`}>
           <span className="-ml-[2px] mr-[7px] flex w-[24px] shrink-0 items-center"><Ban size={22}/></span>
           <span>{mine ? 'You deleted this message' : 'This message was deleted'}</span>
-        </span> : <span className="min-w-0 whitespace-pre-wrap break-words text-[14px] leading-5">{m.body}</span>}
+        </span> : <span className="min-w-0 whitespace-pre-wrap break-words text-[14px] leading-5"><GoChatEmojiText text={m.body}/></span>}
         {renderTime(false)}
       </div>}
       {!m.deletedAt && m.kind === 'poll' && m.pollOptions && <div className="mt-3 min-w-[180px]">
@@ -328,7 +337,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
           </button>
         })}
       </div>}
-      {!m.deletedAt && !!m.reactions?.length && <div className="mt-1 text-xs">{m.reactions.map(r => r.emoji).join(' ')}</div>}
+      {!m.deletedAt && !!m.reactions?.length && <div className="mt-1 text-xs"><GoChatEmojiText text={m.reactions.map(r => r.emoji).join(' ')}/></div>}
     </div>
     {menuOpen && createPortal(<div ref={menu} role="menu" className={`gochat-message-menu ${goChatReferenceFont.className}`} style={menuPosition ? {
       top: menuPosition.top, left: menuPosition.left, maxHeight: menuPosition.maxHeight,
@@ -351,8 +360,9 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         {mine && !m.deletedAt && !hasAttachment &&
           <button role="menuitem" className={menuItemClass} onClick={() => { onEdit(); onMenuChange(null) }}><span aria-hidden="true" className="flex w-10 shrink-0 justify-center"><HiOutlinePencil size={18}/></span>Edit</button>
         }
-        {(m.deletedAt || mine) && <>
-          <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); setDeleteOpen(true) }}><GoChatMenuIcon name="delete"/>Delete</button>
+        {mine && !m.deletedAt && !m.delivery && <>
+          <div role="separator" className="my-1 border-t border-black/10"/>
+          <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); if (onSelectDelete && !m.deletedAt && !m.delivery) onSelectDelete(); else setDeleteOpen(true) }}><GoChatMenuIcon name="delete"/>Delete</button>
         </>}
     </div>, document.body)}
     {deleteOpen && createPortal(<div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => setDeleteOpen(false)}>

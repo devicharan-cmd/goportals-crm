@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import Image from 'next/image'
 import { LoaderCircle, Smile, X } from 'lucide-react'
 import { GoChatFileIcon } from './GoChatFileIcon'
 import { GoChatSelectionIcon } from './GoChatSelectionIcon'
 import { GoChatPdfPreview } from './GoChatPdfPreview'
 import { GoChatImageEditor } from './GoChatImageEditor'
 import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
-import { goChatReferenceFont } from './gochat-reference-font'
+import { goChatInputFontFamily, goChatReferenceFont } from './gochat-reference-font'
 import { describeGoChatSelection, formatGoChatFileSize, goChatClipboardImages, GOCHAT_DOCUMENT_ACCEPT, GOCHAT_MEDIA_ACCEPT, type GoChatUploadMode } from '@/lib/gochat/files'
 import { pickGoChatFiles } from '@/lib/gochat/picker'
 import { validateFileSelection } from '@/lib/gochat/file-outbox'
@@ -24,10 +25,10 @@ function SelectionTile({ file, mode, thumbnail }: { file: File; mode: GoChatUplo
     setUrl(next)
     return () => URL.revokeObjectURL(next)
   }, [file, mode])
-  if (thumbnail) return <img src={thumbnail} alt="" className="h-full w-full object-cover"/>
+  if (thumbnail) return <Image src={thumbnail} alt="" width={85} height={85} unoptimized className="h-full w-full object-cover"/>
   if (!url || mode !== 'media') return <GoChatFileIcon name={file.name} selection/>
   return info?.kind === 'image'
-    ? <img src={url} alt="" className="h-full w-full rounded-sm object-cover"/>
+    ? <Image src={url} alt="" width={85} height={85} unoptimized className="h-full w-full rounded-sm object-cover"/>
     : <video src={url} muted preload="metadata" className="h-full w-full rounded-sm object-cover"/>
 }
 
@@ -65,18 +66,18 @@ function FileDisplay({ file, mode, onPreview }: { file: File; mode: GoChatUpload
   if (mode === 'media' && url && !mediaFailed) return <div className="relative flex h-full w-full items-center justify-center">
     {!mediaReady && <LoaderCircle role="status" aria-label="Loading media" className="absolute animate-spin text-[#8696a0]" size={36}/>}
     {info?.kind === 'image'
-      ? <img src={url} alt={file.name} onLoad={() => setMediaReady(true)} onError={() => setMediaFailed(true)} className={`max-h-full max-w-full object-contain ${mediaReady ? '' : 'invisible'}`}/>
+      ? <Image src={url} alt={file.name} width={1} height={1} unoptimized style={{ width: 'auto', height: 'auto' }} onLoad={() => setMediaReady(true)} onError={() => setMediaFailed(true)} className={`max-h-full max-w-full object-contain ${mediaReady ? '' : 'invisible'}`}/>
       : <video src={url} controls onLoadedMetadata={() => setMediaReady(true)} onError={() => setMediaFailed(true)} className={`max-h-full max-w-full ${mediaReady ? '' : 'invisible'}`}/>}
   </div>
   return fallback
 }
 
-export function GoChatFileComposer({ initialFiles, mode, onClose, onSend, onDiscardCancel }: {
-  initialFiles: File[]; mode: GoChatUploadMode; onClose: () => void
+export function GoChatFileComposer({ initialFiles, initialCaption = '', mode, onClose, onSend, onDiscardCancel }: {
+  initialFiles: File[]; initialCaption?: string; mode: GoChatUploadMode; onClose: () => void
   onSend: (items: { file: File; caption: string }[]) => Promise<boolean>
   onDiscardCancel?: () => void
 }) {
-  const [items, setItems] = useState<Selection[]>(() => initialFiles.map(file => ({ id: crypto.randomUUID(), file, caption: '' })))
+  const [items, setItems] = useState<Selection[]>(() => initialFiles.map((file, index) => ({ id: crypto.randomUUID(), file, caption: index === 0 ? initialCaption : '' })))
   const [selected, setSelected] = useState(0)
   const [discard, setDiscard] = useState(false)
   const [emoji, setEmoji] = useState(false)
@@ -180,7 +181,7 @@ export function GoChatFileComposer({ initialFiles, mode, onClose, onSend, onDisc
     if (mode !== 'media' || cropping || editing) return
     const images = goChatClipboardImages(e.clipboardData).filter(file => validateFileSelection(file, 'media'))
     if (images.length) { e.preventDefault(); add(images) }
-  }} className={`${goChatReferenceFont.className} gochat-file-composer absolute inset-x-0 bottom-0 top-[66px] z-30 flex min-h-0 flex-col bg-white text-[#0a0a0a]`}>
+  }} className={`${goChatReferenceFont.className} @container gochat-file-composer absolute inset-x-0 bottom-0 top-[66px] z-30 flex min-h-0 flex-col bg-white text-[#0a0a0a]`}>
     {editableImage ? <GoChatImageEditor key={current.id} file={current.file} original={current.history?.[0] ?? current.file}
       canUndo={(current.historyIndex ?? 0) > 0} canRedo={(current.historyIndex ?? 0) < (current.history?.length ?? 1) - 1}
       cropping={cropping} onCropping={setCropping} onEditing={setEditing} onCommit={commitImage} onUndo={() => stepImage(-1)}
@@ -195,6 +196,7 @@ export function GoChatFileComposer({ initialFiles, mode, onClose, onSend, onDisc
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto"><FileDisplay key={current.id} file={current.file} mode={mode} onPreview={onPreview}/></div></>}
     {!cropping && !editing && <div className="relative mx-auto my-[14px] flex w-[min(650px,calc(100%_-_160px))] shrink-0 items-center rounded-[8px] bg-[#f7f5f3] px-4 py-1 max-sm:w-[calc(100%_-_32px)]">
       <textarea ref={captionInput} rows={1} aria-label="Add a caption" placeholder="Add a caption" maxLength={10000} value={current.caption}
+        style={{ fontFamily: goChatInputFontFamily }}
         onChange={e => setItems(old => old.map(item => item.id === current.id ? { ...item, caption: e.target.value } : item))}
         className="my-[6px] max-h-[125px] min-w-0 flex-1 resize-none bg-transparent text-[17px] font-normal leading-[25px] outline-none placeholder:text-[#667781]"/>
       {current.caption && <button type="button" aria-label="Clear caption" className="gochat-selection-control rounded-full" onClick={() => setItems(old => old.map(item => item.id === current.id ? { ...item, caption: '' } : item))}><X size={20}/></button>}

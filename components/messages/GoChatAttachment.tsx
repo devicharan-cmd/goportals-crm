@@ -72,6 +72,7 @@ export function GoChatAttachment({ message, fileUrl, metadata, mine, onRequestPd
   const browserImage = message.kind === 'image' && /^image\/(jpeg|png|webp|avif|bmp)$/i.test(message.attachmentType ?? '')
   const visual = message.kind === 'video' ? message.attachmentThumbnail : browserImage ? (localUrl || fileUrl) : null
   const pdfThumbnail = isPdf && (message.attachmentThumbnail || pdfCard?.thumbnail)
+  const pdfPreviewPending = isPdf && !pdfThumbnail && pdfCard === null
   const pageCount = isPdf ? (message.attachmentPageCount ?? pdfCard?.pageCount) : null
   const detailLabels = [pageCount ? `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}` : '', extension, size].filter(Boolean)
 
@@ -92,9 +93,10 @@ export function GoChatAttachment({ message, fileUrl, metadata, mine, onRequestPd
     title={!media ? `View "${name}"` : undefined}
     aria-label={message.localFile ? name : `Download ${name}`}
     className={`group/file relative flex w-[330px] max-w-full flex-col overflow-hidden rounded-[6px] text-[#0a0a0a] focus-visible:outline-2 focus-visible:outline-[#1d4b40] ${message.localFile ? '' : 'cursor-pointer'} ${isPdf || (isTxt && mine) ? '' : 'bg-[rgba(194,189,184,.15)]'}`}>
+    {pdfPreviewPending && <span aria-hidden="true" className="block h-[100px] w-full bg-white"/>}
     {pdfThumbnail && !imageFailed && <Image src={pdfThumbnail} alt="" width={660} height={200} unoptimized
       onError={() => setImageFailed(true)} className="h-[100px] w-full bg-white object-cover object-top"/>}
-    <span className={`relative flex w-full ${isPdf || isExcel ? 'items-start' : 'items-center'} ${isPdf ? 'rounded-[6px] bg-[rgba(194,189,184,.15)]' : ''} ${pdfThumbnail && !imageFailed ? 'rounded-t-none' : ''} ${media ? '' : `${isPdf ? 'gap-[10px]' : textInsetFileCard ? '' : 'gap-[20px]'} px-[19px] py-[13px]`}`}>
+    <span className={`relative flex w-full ${isPdf || isExcel ? 'items-start' : 'items-center'} ${isPdf ? 'rounded-[6px] bg-[rgba(194,189,184,.15)]' : ''} ${(pdfThumbnail && !imageFailed) || pdfPreviewPending ? 'rounded-t-none' : ''} ${media ? '' : `${isPdf ? 'gap-[10px]' : textInsetFileCard ? '' : 'gap-[20px]'} px-[19px] py-[13px]`}`}>
     {media ? <span className="relative flex h-[85px] w-[85px] shrink-0 items-center justify-center overflow-hidden bg-black/10 text-[#54656f]">
       {message.localFile && message.kind === 'video' && localUrl ? <video src={localUrl} muted preload="metadata" className="h-full w-full object-cover"/> : visual && !imageFailed ? <Image src={visual} alt="" width={85} height={85} unoptimized
         onError={() => setImageFailed(true)} className="h-full w-full object-cover"/>
@@ -117,7 +119,7 @@ export function GoChatAttachment({ message, fileUrl, metadata, mine, onRequestPd
       <span className={`text-[14.2px] leading-[19px] ${compactFileCard ? 'block [display:flow-root] break-all' : 'block break-words [overflow-wrap:anywhere]'}`}><span className={compactFileCard ? '[word-break:break-word]' : undefined}>{name}</span></span>
       <span className="block py-[3px] text-[11px] leading-[15px] text-black/60">{detailLabels.map((label, index) => <span key={`${index}-${label}`}>{index > 0 && (isExcel ? <span className="mx-[4px]">•</span> : compactFileCard ? <span className="mr-[4px]">•</span> : ' • ')}<span title={message.localFile ? undefined : label} className={`inline-block overflow-hidden ${compactFileCard && index < detailLabels.length - 1 ? 'mr-[4px]' : ''}`}>{label}</span></span>)}</span>
     </span>}
-    {!media && (!compactFileCard || message.localFile) && (!isPdf || message.localFile || (!mine && !downloadRequested && !pdfThumbnail)) && <span className={`shrink-0 text-[#54656f] ${message.localFile ? 'ml-[6px] mr-[12px]' : isPdf ? 'ml-[10px]' : 'absolute right-[19px] opacity-0 group-hover/file:opacity-100 group-focus-visible/file:opacity-100'}`}>
+    {!media && (!compactFileCard || message.localFile) && (!isPdf || message.localFile || (!mine && !downloadRequested && !pdfThumbnail && !pdfPreviewPending)) && <span className={`shrink-0 text-[#54656f] ${message.localFile ? 'ml-[6px] mr-[12px]' : isPdf ? 'ml-[10px]' : 'absolute right-[19px] opacity-0 group-hover/file:opacity-100 group-focus-visible/file:opacity-100'}`}>
       {message.localFile
         ? message.filePhase === 'waiting' ? <Clock size={24} aria-label="Waiting for connection or upload"/>
           : message.filePhase === 'failed' ? null : <FileSpinner/>

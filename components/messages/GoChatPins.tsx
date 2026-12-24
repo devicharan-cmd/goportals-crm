@@ -14,7 +14,8 @@ export function GoChatPinBanner({ pins, viewerId, onJump, onUnpin, fileUrls }: {
 }) {
   const [index, setIndex] = useState(0)
   const [menu, setMenu] = useState(false)
-  useEffect(() => { setIndex(0); setMenu(false) }, [pins[0]?.message.id])
+  const firstPinId = pins[0]?.message.id
+  useEffect(() => { setIndex(0); setMenu(false) }, [firstPinId])
   useEffect(() => {
     if (!menu) return
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenu(false) }

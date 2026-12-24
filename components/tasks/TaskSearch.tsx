@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { searchTaskBoard, searchTasks, type TaskBoardCursors, type TaskBoardStatusCounts } from '@/app/actions/search'
 import { searchTaskBoardClient, searchTasksClient } from '@/lib/task-search-client'
 import { createClient } from '@/lib/supabase/client'
@@ -48,7 +48,6 @@ type TaskSearchContextValue = {
   hasMoreTasks: boolean
   loadingMoreTasks: boolean
   boardStatusCounts: TaskBoardStatusCounts
-  routeEntryKey: number
 }
 
 type TaskSearchFilters = {
@@ -146,9 +145,6 @@ export function TaskSearchProvider({
   children: React.ReactNode
 }) {
   const router = useRouter()
-  const pathname = usePathname()
-  const previousPathname = useRef(pathname)
-  const [routeEntryKey, setRouteEntryKey] = useState(0)
   const urlParams = useSearchParams()
   const urlQuery = urlParams.toString()
   const [query, setQuery] = useState('')
@@ -181,12 +177,6 @@ export function TaskSearchProvider({
   const activeBoardRef = useRef(activeBoard)
   const currentFiltersRef = useRef(currentFilters)
   const previousServerMineCount = useRef(initialScopeCounts.mine)
-  useEffect(() => {
-    if (pathname === '/tasks' && previousPathname.current !== '/tasks') {
-      setRouteEntryKey(key => key + 1)
-    }
-    previousPathname.current = pathname
-  }, [pathname])
   const { all: initialAllCount, assigned: initialAssignedCount, mine: initialMineCount } = initialScopeCounts
   const refreshScopeCounts = useCallback(async () => {
     const requestId = ++scopeCountRequestId.current
@@ -692,15 +682,14 @@ export function TaskSearchProvider({
   const value: TaskSearchContextValue = {
     tasks, names, taskAssigners, scopeCounts, scopeCountError, assignOptions, editableTaskActorId, editableTaskRole, query, scope: activeScope, scopeChanging,
     status: currentFilters.status, filters: currentFilters, board: activeBoard, searching, error, setQuery: handleSearch, changeFilters, changeScope, prefetchScope, changeView, prefetchView, adjustMyTaskCount, loadMoreTasks,
-    hasMoreTasks, loadingMoreTasks, boardStatusCounts, routeEntryKey,
+    hasMoreTasks, loadingMoreTasks, boardStatusCounts,
   }
 
   return <TaskSearchContext.Provider value={value}>{children}</TaskSearchContext.Provider>
 }
 
 export function TaskPageEntrance({ children }: { children: React.ReactNode }) {
-  const search = useTaskSearch()
-  return <div key={search.routeEntryKey} className="task-search-page task-page-entrance">{children}</div>
+  return <div className="task-search-page task-page-entrance">{children}</div>
 }
 
 export function TaskSearchField({

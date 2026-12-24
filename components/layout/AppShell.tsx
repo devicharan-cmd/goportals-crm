@@ -993,7 +993,7 @@ export function AppShell({
         )}
         <div className="app-main min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:#9aa8b8_transparent] [scrollbar-width:thin]">
           <main className={displayPathname === '/messages' || displayPathname === '/portal/messages' ? 'app-page-main w-full overflow-x-clip p-0' : 'app-page-main mx-auto w-full overflow-x-clip p-3 print:p-0 sm:p-4 lg:px-6 lg:pb-4 lg:pt-4'}>
-            {navigation?.from === pathname && navigation.to !== '/tasks' ? (
+            {navigation?.from === pathname ? (
               <Suspense fallback={<span role="status" className="sr-only">Loading page…</span>}>
                 <SidebarRouteLoading destination={navigation.to} isClient={isClient} />
               </Suspense>

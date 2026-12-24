@@ -361,6 +361,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
           <button role="menuitem" className={menuItemClass} onClick={() => { onEdit(); onMenuChange(null) }}><span aria-hidden="true" className="flex w-10 shrink-0 justify-center"><HiOutlinePencil size={18}/></span>Edit</button>
         }
         {mine && !m.deletedAt && !m.delivery && <>
+          <div role="separator" className="my-1 border-t border-black/10"/>
           <button role="menuitem" className={menuItemClass} onClick={() => { onMenuChange(null); if (onSelectDelete && !m.deletedAt && !m.delivery) onSelectDelete(); else setDeleteOpen(true) }}><GoChatMenuIcon name="delete"/>Delete</button>
         </>}
     </div>, document.body)}

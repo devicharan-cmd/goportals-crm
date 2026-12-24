@@ -1297,6 +1297,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     setMessageMenu(null)
   }
   function toggleDeleteSelection(id: string) {
+    if (!messagesRef.current.some(message => message.id === id && message.senderId === me.id &&
+      !message.deletedAt && !message.delivery && message.kind !== 'system')) return
     setDeleteSelection(current => current === null ? null :
       current.includes(id) ? current.filter(item => item !== id) : [...current, id])
   }
@@ -1497,13 +1499,13 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
 
   return <div className="relative flex h-[calc(100dvh-64px)] min-h-0 w-full touch-auto overflow-hidden bg-[#fdfdfa]">
     {deleteConfirm && deleteSelection && createPortal(
-      <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => { setDeleteConfirm(false); if (active?.kind === 'direct') setDeleteSelection(null) }}>
+      <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }}>
         <div role="dialog" aria-modal="true" aria-labelledby="gochat-delete-selected-title"
-          onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Escape') { setDeleteConfirm(false); if (active?.kind === 'direct') setDeleteSelection(null) } }}
-          className={active?.kind === 'direct' ? "w-full max-w-[280px] rounded-[24px] bg-white p-4 shadow-xl" : "w-full max-w-[350px] rounded-[24px] border border-[#d6dad0] bg-[#fdfdfa] p-5 shadow-xl"}>
-          <h2 id="gochat-delete-selected-title" className="mb-4 text-center text-xl font-medium text-[#15201c]">Delete {deleteSelection.length === 1 ? 'message' : 'messages'}?</h2>
-          <button type="button" onClick={() => void deleteSelectedMessages()} className="w-full rounded-full border border-[#d6dad0] px-4 py-2.5 text-sm font-medium text-[#b42318] hover:bg-[#FEF3F2]">Delete for everyone</button>
-          <button type="button" autoFocus onClick={() => { setDeleteConfirm(false); if (active?.kind === 'direct') setDeleteSelection(null) }} className="mt-2 w-full rounded-full px-4 py-2.5 text-sm font-medium text-[#1d4b40] hover:bg-[#f2f4ee]">Cancel</button>
+          onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Escape') { setDeleteConfirm(false); setDeleteSelection(null) } }}
+          className="w-full max-w-[280px] rounded-[28px] bg-white px-4 pb-4 pt-6 text-[#0a0a0a] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)]">
+          <h2 id="gochat-delete-selected-title" className="mb-6 text-center text-[22px] font-normal leading-7">Delete {deleteSelection.length === 1 ? 'message' : 'messages'}?</h2>
+          <button type="button" onClick={() => void deleteSelectedMessages()} className="h-10 w-full rounded-full border border-black/20 px-6 text-sm font-normal text-[#b80531] hover:bg-black/5">Delete for everyone</button>
+          <button type="button" autoFocus onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }} className="mt-2 h-10 w-full rounded-full px-4 text-sm font-semibold text-[var(--crm-review)] hover:bg-black/5">Cancel</button>
         </div>
       </div>, document.body)}
     <aside className={`gochat-scroll w-full shrink-0 border-r border-[#e5e8e0] md:w-[438px] ${active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
@@ -1631,11 +1633,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (!deleteSelection || (event.target as HTMLElement).closest('[data-delete-checkbox]')) return
     event.preventDefault(); event.stopPropagation()
     if (m.senderId === me.id && !m.deletedAt && !m.delivery && m.kind !== 'system') toggleDeleteSelection(m.id)
-  }} data-gochat-message-run-end={m.kind === 'system' || (index < displayMessages.length - 1 && (displayMessages[index + 1].kind === 'system' || displayMessages[index + 1].senderId !== m.senderId || new Date(displayMessages[index + 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString())) ? 'true' : undefined} className={`${highlighted === m.id ? 'gochat-message-jump-highlight' : ''} ${deleteSelection ? 'relative pl-10' : ''} ${deleteSelection && active.kind === 'direct' && deleteSelection.includes(m.id) ? 'bg-[color-mix(in_srgb,var(--crm-review)_10%,transparent)]' : ''} group flex ${m.kind === 'system' ? 'justify-center' : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>
-  {deleteSelection && m.kind !== 'system' && (active.kind === 'direct' || (m.senderId === me.id && !m.deletedAt && !m.delivery)) &&
-    <label data-delete-checkbox className="absolute left-2 top-1/2 flex -translate-y-1/2 cursor-pointer items-center p-1">
+  }} data-gochat-message-run-end={m.kind === 'system' || (index < displayMessages.length - 1 && (displayMessages[index + 1].kind === 'system' || displayMessages[index + 1].senderId !== m.senderId || new Date(displayMessages[index + 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString())) ? 'true' : undefined} className={`${highlighted === m.id ? 'gochat-message-jump-highlight' : ''} ${deleteSelection ? 'relative pl-[46px]' : ''} ${deleteSelection && deleteSelection.includes(m.id) ? 'bg-[color-mix(in_srgb,var(--crm-review)_8%,transparent)]' : ''} group flex ${m.kind === 'system' ? 'justify-center' : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>
+  {deleteSelection && m.senderId === me.id && m.kind !== 'system' && !m.deletedAt && !m.delivery &&
+    <label data-delete-checkbox className="absolute left-[22px] top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center">
       <input type="checkbox" aria-label={m.senderId === me.id ? "Select your message" : "Message cannot be deleted"} disabled={m.senderId !== me.id || !!m.deletedAt || !!m.delivery} checked={deleteSelection.includes(m.id)}
-        onChange={() => toggleDeleteSelection(m.id)} className="h-5 w-5 accent-[#1d4b40]"/>
+        onChange={() => toggleDeleteSelection(m.id)} className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"/>
+      <span aria-hidden="true" className="pointer-events-none flex h-6 w-6 items-center justify-center rounded-[4px] border-2 border-black/40 text-white peer-checked:border-[var(--crm-review)] peer-checked:bg-[var(--crm-review)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--crm-review)]">
+        {deleteSelection.includes(m.id) && <Check size={18} strokeWidth={2.5}/>}
+      </span>
     </label>}
   {m.kind === 'system' ? <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
   sender={active.members.find(member => member.id === m.senderId)}
@@ -1673,9 +1678,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   onVote={id => void vote(id)}/>}</div></Fragment>})}</div>)}</div> : loadedConversation === active.id && active.kind === 'direct'
           ? <EmptyDirectConversation/>
           : loadedConversation === active.id ? <div className="mt-auto pb-3 text-center text-sm text-[#66726c]">No messages yet.</div> : null}</div>
-        {deleteSelection && <div className={active.kind === 'direct' ? 'flex min-h-16 items-center gap-3 bg-white px-3' : 'mx-3 mb-3 flex min-h-14 items-center gap-3 rounded-full bg-white px-3 shadow-sm'}>
+        {deleteSelection && <div className="flex min-h-[62px] items-center gap-4 bg-[#f7f5f3] px-4 text-[#0a0a0a]">
           <button type="button" aria-label="Cancel selection" onClick={() => setDeleteSelection(null)} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-black/5"><X size={20}/></button>
-          <span className="flex-1 text-sm font-medium">{deleteSelection.length} selected</span>
+          <span className="flex-1 text-[14.5px] font-normal leading-[14.5px]">{deleteSelection.length} selected</span>
           <button type="button" aria-label="Delete selected messages" disabled={!deleteSelection.length || deletingSelection}
             onClick={() => setDeleteConfirm(true)} className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--crm-ink)] hover:bg-black/5 disabled:opacity-40"><Trash2 size={20}/></button>
         </div>}

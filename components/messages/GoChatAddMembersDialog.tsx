@@ -1,4 +1,5 @@
 'use client'
+import { TbSearch } from 'react-icons/tb'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check, X } from 'lucide-react'
@@ -138,9 +139,7 @@ export function GoChatAddMembersDialog({ candidates, recentIds, loading, loadErr
     <header><button type="button" aria-label="Close" onClick={requestClose} disabled={pending}><X size={24}/></button>
       <h2 id="gochat-add-members-title">Add member</h2></header>
     <div className="gochat-add-search">
-      <svg className="gochat-add-search-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
-        <path d="M9.5 16a6.27 6.27 0 0 1-4.61-1.89A6.27 6.27 0 0 1 3 9.5c0-1.82.63-3.35 1.89-4.61A6.27 6.27 0 0 1 9.5 3c1.82 0 3.35.63 4.61 1.89A6.27 6.27 0 0 1 16 9.5a6.1 6.1 0 0 1-1.3 3.8l5.6 5.6c.18.18.27.42.27.7 0 .28-.09.52-.27.7a.95.95 0 0 1-.7.27.95.95 0 0 1-.7-.27l-5.6-5.6A5.96 5.96 0 0 1 9.5 16Zm0-2c1.25 0 2.31-.44 3.19-1.31A4.34 4.34 0 0 0 14 9.5c0-1.25-.44-2.31-1.31-3.19A4.34 4.34 0 0 0 9.5 5c-1.25 0-2.31.44-3.19 1.31A4.34 4.34 0 0 0 5 9.5c0 1.25.44 2.31 1.31 3.19A4.34 4.34 0 0 0 9.5 14Z"/>
-      </svg>
+      <TbSearch aria-hidden="true" className="gochat-add-search-icon" size={20}/>
       <input ref={search} aria-label="Search members by name" placeholder="Search name" value={query}
         onChange={event => setQuery(event.target.value)}/>
       {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(''); search.current?.focus() }}><X size={16}/></button>}

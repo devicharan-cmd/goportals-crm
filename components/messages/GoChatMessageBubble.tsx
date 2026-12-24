@@ -1,4 +1,5 @@
 'use client'
+import { TbChecks } from 'react-icons/tb'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -60,7 +61,12 @@ export function getGoChatForwardLabel(message: Message) {
   return message.forwardedFrom ? 'Forwarded' : null
 }
 
-function PdfCaption({ text, time }: { text: string; time: React.ReactNode }) {
+function AttachmentCaption({ text, time, zip = false }: { text: string; time: React.ReactNode; zip?: boolean }) {
+  if (zip) return <div className="relative w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
+    <span className="whitespace-pre-wrap [overflow-wrap:break-word]">{text}</span>{' '}
+    <span aria-hidden="true" className="invisible inline-block align-bottom">{time}</span>
+    <span className="absolute bottom-0 right-[4px]">{time}</span>
+  </div>
   return <div className="w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
     <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</span>{' '}
     <span className="ml-1 inline-block align-bottom">{time}</span>
@@ -68,10 +74,7 @@ function PdfCaption({ text, time }: { text: string; time: React.ReactNode }) {
 }
 
 export function DoubleCheck({ read }: { read: boolean }) {
-  return <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" role="img"
-    aria-label={read ? 'Read' : 'Delivered'} className={read ? 'text-[#007bfc]' : 'text-[rgba(0,0,0,0.6)]'}>
-    <path d="M14.73 6.01a1 1 0 0 1 1.41-.15l.01.01a1 1 0 0 1 .15 1.41L7.6 18.01a1 1 0 0 1-.73.37h-.05c-.26 0-.52-.11-.71-.3l-4.03-4.09a.99.99 0 0 1 0-1.41.99.99 0 0 1 1.41 0l3.25 3.29 7.99-9.86Zm5.71.12a1 1 0 0 1 1.41-.15h-.01a1 1 0 0 1 .15 1.41l-8.41 10.45a1 1 0 0 1-.73.37h-.05a1 1 0 0 1-.71-.3l-1.36-1.26a.55.55 0 0 1-.02-.81l.56-.68c.21-.2.53-.21.75-.03l.71.58 7.71-9.58Z"/>
-  </svg>
+  return <TbChecks size={16} role="img" aria-label={read ? 'Read' : 'Delivered'} className={read ? 'text-[#007bfc]' : 'text-[rgba(0,0,0,0.6)]'}/>
 }
 
 export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, replyLabel, replySource, replyThumbnail, replyPdfUrl, onJumpReply, fileUrl, onRequestPdfUrl, receipt, menuOpen,
@@ -206,15 +209,18 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
   const delivered = !!receipt && receipt.delivered > 0
   const hasAttachment = !!m.attachmentPath && !m.deletedAt
   const isPdf = hasAttachment && /\.pdf$/i.test(m.attachmentName ?? '')
+  const isZip = hasAttachment && /\.zip$/i.test(m.attachmentName ?? '')
+  const isTxt = (hasAttachment || !!m.localFile) && /\.txt$/i.test(m.attachmentName ?? '')
+  const isCompactFileCard = isZip || isTxt
   const senderColor = sender?.role ? ROLE_STYLES[sender.role as AppRole]?.avatar.split(' ').find(value => value.startsWith('text-')) : undefined
   const timeLabel = new Date(m.createdAt).toLocaleTimeString('en-US', {
     hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata',
   }).replace(/[\u00a0\u202f]/g, ' ')
   if (m.localFile) return <div className="flex w-full min-w-0 justify-end">
     <div className={`${goChatReferenceFont.className} gochat-message-bubble gochat-message-bubble-outgoing relative mr-2 w-max max-w-[80%] rounded-[7.5px] rounded-tr-none p-[3px] shadow-sm`}>
-      <GoChatAttachment message={m} mine metadata={isPdf && !m.body ? () => <span className="inline-flex items-center gap-[2px] text-[12px] leading-[15px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</span> : undefined}/>
-      {isPdf && !!m.body ? <PdfCaption text={m.body} time={<span className="inline-flex items-center gap-[2px] text-[12px] leading-[15px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</span>}/>
-        : (!isPdf && <>{m.body && <div className="px-2 pt-1 text-sm break-words">{m.body}</div>}
+      <GoChatAttachment message={m} mine metadata={(isPdf || isCompactFileCard) && !m.body ? () => <span className="inline-flex items-center gap-[2px] text-[12px] leading-[15px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</span> : undefined}/>
+      {(isPdf || isCompactFileCard) && !!m.body ? <AttachmentCaption text={m.body} zip={isCompactFileCard} time={<span className="inline-flex items-center gap-[2px] text-[12px] leading-[15px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</span>}/>
+        : (!isPdf && !isCompactFileCard && <>{m.body && <div className="px-2 pt-1 text-sm break-words">{m.body}</div>}
           <div className="flex items-center justify-end gap-1 px-1.5 pb-1 text-[12px] text-black/60">{timeLabel}{m.filePhase !== 'failed' && <Clock size={14} aria-label="Pending"/>}</div></>)}
       {m.filePhase === 'failed' && <div ref={fileError} className="absolute left-full top-1/2 z-20 ml-2 -translate-y-1/2">
         <button type="button" aria-label="Message was not sent" aria-expanded={fileErrorOpen} onClick={() => setFileErrorOpen(!fileErrorOpen)}
@@ -258,7 +264,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         <path fill="var(--WDS-systems-bubble-surface-incoming)" d="M1.533,2.568L8,11.193V0L2.812,0C1.042,0,0.474,1.156,1.533,2.568z" />
       </svg>}
         {hasAttachment && !m.delivery && <button type="button" aria-label="Forward file" onClick={onForward}
-        className={`group/forward absolute top-1/2 z-[3] flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white text-[#0a0a0a] hover:bg-[#f0f2f5] focus-visible:outline-2 focus-visible:outline-[#1d4b40] ${mine ? 'right-full mr-2' : 'left-full ml-2'}`}>
+        className={`group/forward absolute top-1/2 z-[3] flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white text-[#0a0a0a] hover:bg-[#f0f2f5] focus-visible:outline-2 focus-visible:outline-[#1d4b40] [&>svg]:relative [&>svg]:left-[0.417px] [&>svg]:top-[0.417px] ${mine ? 'right-full mr-2' : 'left-full ml-2'}`}>
         <GoChatForwardIcon/>
         <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded bg-[#202c33] px-2 py-1 text-[12px] font-normal text-white opacity-0 transition-opacity delay-500 group-hover/forward:opacity-100 group-focus-visible/forward:opacity-100 motion-reduce:transition-none">Forward</span>
       </button>}
@@ -293,8 +299,8 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       {!m.deletedAt && m.attachmentPath && <div onClickCapture={() => { if (isPdf) setPdfInteracted(true) }}>
         <GoChatAttachment message={m} mine={mine} fileUrl={fileUrl} onRequestPdfUrl={onRequestPdfUrl} metadata={m.body ? undefined : renderTime}/>
       </div>}
-      {isPdf && !!m.body && <PdfCaption text={m.body} time={renderTime(false)}/>}
-      {(!hasAttachment || (!isPdf && !!m.body)) && <div className={`${mine || (m.replyTo && !m.deletedAt) ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
+      {(isPdf || isCompactFileCard) && !!m.body && <AttachmentCaption text={m.body} zip={isCompactFileCard} time={renderTime(false)}/>}
+      {(!hasAttachment || (!isPdf && !isCompactFileCard && !!m.body)) && <div className={`${mine || (m.replyTo && !m.deletedAt) ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
         {m.deletedAt ? <span className={`${mine ? 'flex' : 'inline-flex align-bottom'} items-center text-[14.2px] italic leading-[19px] text-black/60`}>
           <span className="-ml-[2px] mr-[7px] flex w-[24px] shrink-0 items-center"><Ban size={22}/></span>
           <span>{mine ? 'You deleted this message' : 'This message was deleted'}</span>

@@ -1,12 +1,11 @@
-export type ImageTool = 'filter' | 'paint' | 'text' | 'shapes' | 'blur' | 'emoji'
+export type ImageTool = 'filter' | 'paint' | 'shapes' | 'blur' | 'emoji'
 export type Shape = 'rectangle' | 'ellipse' | 'line' | 'arrow'
 export type Point = { x: number; y: number }
 export type Box = Point & { w: number; h: number }
 export type Stroke = { points: Point[]; color: string; width: number }
 export type Mark = {
   tool: ImageTool; box: Box; color: string; width: number; strokes: Stroke[]
-  shape: Shape; text: string; font: string; align: CanvasTextAlign
-  background: boolean; pixelate: boolean; strength: number; filter: string
+  shape: Shape; emoji: string; pixelate: boolean; strength: number; filter: string
   rotation?: number
 }
 
@@ -19,17 +18,9 @@ export const IMAGE_FILTERS = [
   { name: 'Film', css: 'sepia(.3) contrast(.9) saturate(.8)' },
 ] as const
 export const IMAGE_COLORS = ['#434343', '#9da0a9', '#ffffff', '#33ceff', '#64dc2f', '#bd73ff', '#f49226', '#ff4a4a']
-export const IMAGE_FONTS = [
-  { name: 'Sans Serif', css: 'Arial, sans-serif' },
-  { name: 'Serif', css: 'Georgia, serif' },
-  { name: 'Neon', css: '"Brush Script MT", cursive' },
-  { name: 'Bryndan Write', css: '"Comic Sans MS", cursive' },
-  { name: 'Oswald', css: '"Arial Narrow", sans-serif' },
-]
 export function createMark(tool: ImageTool): Mark {
   return { tool, box: { x: .35, y: .35, w: .3, h: .3 }, color: '#ffffff', width: 2,
-    strokes: [], shape: 'rectangle', text: '', font: IMAGE_FONTS[0].css, align: 'center',
-    background: false, pixelate: true, strength: 50, filter: 'none' }
+    strokes: [], shape: 'rectangle', emoji: '', pixelate: true, strength: 50, filter: 'none' }
 }
 
 export async function decodeMarkupImage(file: File) {
@@ -96,20 +87,12 @@ export function drawMarkup(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
       }
     }
     ctx.stroke()
-  } else if (mark.tool === 'text' || mark.tool === 'emoji') {
-    const value = mark.tool === 'emoji' ? mark.text : mark.text
-    const fontSize = Math.max(1, Math.min(height * .7, width / Math.max(1, mark.tool === 'emoji' ? 1 : Math.min(value.length * .55, 12))))
-    ctx.font = `${fontSize}px ${mark.tool === 'emoji' ? 'sans-serif' : mark.font}`
-    ctx.textAlign = mark.align
+  } else if (mark.tool === 'emoji') {
+    const fontSize = Math.max(1, Math.min(height * .7, width))
+    ctx.font = `${fontSize}px sans-serif`
+    ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    if (mark.background && value) {
-      ctx.fillStyle = mark.color
-      ctx.fillRect(left, top, width, height)
-      ctx.fillStyle = mark.color === '#ffffff' ? '#242626' : '#ffffff'
-    }
-    const tx = mark.align === 'left' ? left : mark.align === 'right' ? left + width : left + width / 2
-    const lines = value.split('\n')
-    lines.forEach((line, i) => ctx.fillText(line, tx, top + height / 2 + (i - (lines.length - 1) / 2) * fontSize * 1.1, width))
+    ctx.fillText(mark.emoji, left + width / 2, top + height / 2, width)
   } else if (mark.tool === 'blur') {
     const source = document.createElement('canvas')
     source.width = w

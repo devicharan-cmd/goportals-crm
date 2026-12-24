@@ -160,6 +160,10 @@ export function GoChatImageEditor({ file, canUndo, canRedo, cropping, onCropping
   }
   function selectTool(name: ImageTool | 'crop', shape?: Shape) {
     setShapeMenu(false)
+    if (name === 'emoji' && tools.mark?.tool === 'emoji') {
+      tools.toggleEmojiPicker()
+      return
+    }
     const active = !shape && (name === 'crop' ? cropping : name === 'filter' ? filterOpen : name === 'paint' && tools.mark?.tool === name)
     void run(async () => {
       if (tools.mark && name !== 'crop' && name !== 'filter' && !active) {
@@ -245,7 +249,7 @@ export function GoChatImageEditor({ file, canUndo, canRedo, cropping, onCropping
   const canStepForward = tools.mark ? tools.canRedo : filterStep ? filterIndex < filterHistory.length - 1 : canRedo || (cropping && cropIndex < cropHistory.length - 1)
   const editorTools: { name: ImageTool; label: string }[] = [
     { name: 'filter', label: 'Filter' }, { name: 'paint', label: 'Paint' },
-        { name: 'text', label: 'Text' }, { name: 'shapes', label: 'Shapes' },
+    { name: 'shapes', label: 'Shapes' },
     { name: 'blur', label: 'Blur' }, { name: 'emoji', label: 'Emoji' },
   ]
   const tool = 'gochat-image-action flex h-10 w-10 shrink-0 items-center justify-center disabled:opacity-40'
@@ -270,6 +274,7 @@ export function GoChatImageEditor({ file, canUndo, canRedo, cropping, onCropping
           </span>}
           <span className="gochat-image-tooltip" aria-hidden="true">Shapes</span>
           </span> : <span key={name} className="gochat-image-tooltip-wrap"><button type="button" aria-label={label}
+          data-gochat-emoji-trigger={name === 'emoji' ? true : undefined}
           aria-pressed={name === 'filter' ? filterOpen : tools.mark?.tool === name} disabled={busy} className={`${tool} !rounded-full`}
           onClick={() => selectTool(name)}><GoChatEditorIcon name={name}/></button>
           <span className="gochat-image-tooltip" aria-hidden="true">{label}</span></span>)}

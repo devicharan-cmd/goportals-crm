@@ -1,6 +1,6 @@
 'use client'
 
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { TaskPageSkeleton } from '@/components/tasks/TaskPageSkeleton'
 
 function Placeholder({ className = '' }: { className?: string }) {
@@ -861,9 +861,8 @@ function TaskDetailLoading() {
   )
 }
 
-export function StaffRouteLoading({ dashboard = false, destination }: { dashboard?: boolean; destination?: string }) {
-  const currentPathname = usePathname()
-  const pathname = destination ?? currentPathname
+export function StaffRouteLoading({ dashboard = false, destination, route }: { dashboard?: boolean; destination?: string; route?: string }) {
+  const pathname = destination ?? route ?? ''
   if (dashboard || pathname === '/dashboard') return <DashboardLoading />
   if (pathname === '/tasks') return <TaskLoading fresh={!!destination} />
   if (pathname !== '/tasks/new' && /^\/tasks\/[^/]+$/.test(pathname)) return <TaskDetailLoading />

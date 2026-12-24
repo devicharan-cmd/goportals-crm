@@ -1,9 +1,9 @@
 'use client'
+import { TbPaperclip, TbUserPlus, TbVideo, TbLock } from 'react-icons/tb'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Ban, Camera, Settings2, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X } from 'lucide-react'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
-import { GoChatForwardPicker } from './GoChatForwardPicker'
 import { GoChatFileForwardPicker, type FileForwardRecipient } from './GoChatFileForwardPicker'
 import { GoChatConversationHeader } from '@/components/messages/GoChatConversationHeader'
 import { createClient } from '@/lib/supabase/client'
@@ -105,7 +105,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       message.replyTo && !loaded.has(message.replyTo) && !message.deletedAt ? [message.replyTo] : []))].sort())
   }, [messages])
   const [privateReplies, setPrivateReplies] = useState<Record<string, ReplyContext>>({})
-  const composerInput = useRef<HTMLInputElement>(null)
+  const composerInput = useRef<HTMLTextAreaElement>(null)
   const privateReplyRequests = useMemo(() => {
     const ids = new Set(messages.map(message => message.id))
     return JSON.stringify(messages.filter(message => !message.delivery && message.replyTo && !ids.has(message.replyTo)).map(message => message.id).sort())
@@ -216,6 +216,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [forwardId, setForwardId] = useState<string | null>(null)
   const [forwardBusy, setForwardBusy] = useState(false)
   const [fileForwardError, setFileForwardError] = useState<string | null>(null)
+  const forwardedText = useRef(new Map<string, { captionId: string; captionSent: boolean }>())
+  useEffect(() => { forwardedText.current.clear() }, [forwardId])
   const [editId, setEditId] = useState<string | null>(null)
   const [signedUrls, setSignedUrls] = useState<Record<string,string>>({})
   const [mentionOpen, setMentionOpen] = useState(false)
@@ -393,6 +395,36 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   useLayoutEffect(() => {
     if (active?.id && !newPanel) composerInput.current?.focus({ preventScroll: true })
   }, [active?.id, newPanel])
+
+  useLayoutEffect(() => {
+    const field = composerInput.current
+    if (!field) return
+    function resize() {
+      if (!field) return
+      const scrollTop = field.scrollTop
+      field.style.overflowY = 'hidden'
+      if (!field.value) {
+        field.style.height = '22.05px'
+        field.scrollTop = 0
+        return
+      }
+      field.style.height = '0px'
+      const contentHeight = field.scrollHeight
+      field.style.height = `${Math.min(Math.max(contentHeight, 22.05), 176.4)}px`
+      if (contentHeight > 176.4) field.style.overflowY = 'auto'
+      field.scrollTop = scrollTop
+    }
+    resize()
+    let width = field.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (field.clientWidth !== width) {
+        width = field.clientWidth
+        resize()
+      }
+    })
+    observer.observe(field)
+    return () => observer.disconnect()
+  }, [draft, active?.id, newPanel])
 
   useLayoutEffect(() => {
     const element = messageScroll.current
@@ -952,23 +984,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     companyName: person.role === 'client' && person.clientId ? companyNames.get(person.clientId) ?? null : null,
   }), [companyNames, companyImages])
   const displayDirectory = useMemo(() => directory.map(withCompanyName), [directory, withCompanyName])
-  const forwardRecipients = useMemo(() => {
-    const direct = new Map(chats.filter(chat => chat.kind === 'direct').flatMap(chat =>
-      chat.members.filter(member => member.id !== me.id).map(member => [member.id, chat.id] as const)))
-    return [
-      ...chats.filter(chat => chat.kind === 'group').map(chat => ({
-        key: chat.id, chatId: chat.id, personId: null, name: chat.title,
-        avatar: null, group: true, subtitle: 'Group',
-      })),
-      ...displayDirectory.filter(person => person.id !== me.id).map(person => ({
-        key: person.id, chatId: direct.get(person.id) ?? null, personId: person.id,
-        name: person.name, avatar: person.avatar, role: person.role, group: false,
-        subtitle: person.companyName || person.role.replaceAll('_', ' '),
-      })),
-    ].sort((a, b) => a.name.localeCompare(b.name))
-  }, [chats, displayDirectory, me.id])
-
-  const forwardingFile = forwardId ? messages.find(message => message.id === forwardId && !!message.attachmentPath) : undefined
+  const forwardingMessage = forwardId ? messages.find(message => message.id === forwardId) : undefined
+  const forwardingFile = forwardingMessage?.attachmentPath ? forwardingMessage : undefined
   const fileForwardRecipients = useMemo<FileForwardRecipient[]>(() => {
     const seen = new Set<string>()
     const existing: FileForwardRecipient[] = []
@@ -1025,23 +1042,39 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     } finally { setForwardBusy(false) }
   }
 
-  async function forwardMessage(recipient: { chatId: string | null; personId: string | null }) {
-    if (!forwardId || forwardBusy) return
+  async function forwardMessage(recipients: FileForwardRecipient[], caption: string) {
+    if (!forwardId || forwardBusy || !recipients.length) return
     setForwardBusy(true)
+    setFileForwardError(null)
     try {
-      let chatId = recipient.chatId
-      if (!chatId && recipient.personId) {
-        const direct = await supabase.rpc('chat_start_direct', { p_other: recipient.personId })
-        if (direct.error) throw direct.error
-        chatId = direct.data as string
+      for (const recipient of recipients) {
+        let chatId = recipient.chatId
+        if (!chatId && recipient.personId) {
+          const direct = await supabase.rpc('chat_start_direct', { p_other: recipient.personId })
+          if (direct.error) throw direct.error
+          chatId = direct.data as string
+        }
+        if (!chatId) throw new Error('Recipient unavailable')
+        let progress = forwardedText.current.get(chatId)
+        if (!progress) {
+          const result = await supabase.rpc('chat_forward', { p_message_id: forwardId, p_to: chatId })
+          if (result.error) throw result.error
+          progress = { captionId: crypto.randomUUID(), captionSent: false }
+          forwardedText.current.set(chatId, progress)
+        }
+        if (caption.trim() && !progress.captionSent) {
+          const result = await supabase.rpc('chat_send_message', {
+            p_conversation_id: chatId, p_body: caption.trim(), p_reply_to: null, p_message_id: progress.captionId,
+          })
+          if (result.error) throw result.error
+          progress.captionSent = true
+        }
       }
-      if (!chatId) throw new Error('Recipient unavailable')
-      const result = await supabase.rpc('chat_forward', { p_message_id: forwardId, p_to: chatId })
-      if (result.error) throw result.error
       setForwardId(null)
       await loadInbox()
+      if (selected) await fetchLatest(selected)
     } catch (error) {
-      setError(error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error
+      setFileForwardError(error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error
         ? String(error.message) : 'Could not forward this message. Please try again.')
     } finally {
       setForwardBusy(false)
@@ -1356,6 +1389,13 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         ? 'waiting' : fileOutbox.state(entry.id)?.phase ?? 'waiting' }
   })
   const displayMessages = [...serverMessages, ...pendingFiles].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const messageDays: { date: string; indices: number[] }[] = []
+  displayMessages.forEach((message, index) => {
+    const date = new Date(message.createdAt).toDateString()
+    const lastDay = messageDays[messageDays.length - 1]
+    if (lastDay?.date === date) lastDay.indices.push(index)
+    else messageDays.push({ date, indices: [index] })
+  })
 
   useEffect(() => {
     let live = true
@@ -1477,10 +1517,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     <ChatAvatar list group={chat.kind === 'group'} person={chatAvatarPerson(chat, me.id, signedUrls)}/>
     <span className="min-w-0 flex-1">
       <span className="flex items-baseline justify-between gap-2">
-        <span className="truncate font-medium text-[#15201c]">{chatName(chat, me.id)}</span>
-        {last && <time dateTime={last.createdAt} className={`shrink-0 text-[11px] ${chat.kind === 'direct' && chat.unread > 0 ? 'text-[#1d4b40]' : 'text-[#66726c]'}`}>{chatListTime(last.createdAt)}</time>}
+        <span className="gochat-list-name truncate">{chatName(chat, me.id)}</span>
+        {last && <time dateTime={last.createdAt} className={`gochat-list-time shrink-0 ${chat.kind === 'direct' && chat.unread > 0 ? 'gochat-list-time-unread' : ''}`}>{chatListTime(last.createdAt)}</time>}
       </span>
-      <span className="flex min-w-0 items-center justify-between gap-2 text-sm text-[#66726c]">
+      <span className="gochat-list-preview flex min-w-0 items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1">
         {Object.values(typingActors).some(actor => actor.conversationId === chat.id)
           ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
@@ -1522,7 +1562,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         onMenu={() => setMenu(!menu)} onPreference={action => void preference(action)}
       />
         {!selection && <GoChatPinBanner pins={pins} viewerId={me.id} fileUrls={signedUrls} onJump={messageId => void jumpToPinned(messageId)} onUnpin={canPinMessages ? messageId => void setMessagePin(messageId, 'unpin') : undefined}/>}
-        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto py-3">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="gochat-message-list mt-auto">{displayMessages.map((m, index) => <Fragment key={m.id}>{(index === 0 || new Date(m.createdAt).toDateString() !== new Date(displayMessages[index - 1].createdAt).toDateString()) && <div className="sticky top-0 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(m.createdAt)}</span></div>}<div key={m.id} data-gochat-message-id={m.id} data-gochat-message-run-end={m.kind === 'system' || (index < displayMessages.length - 1 && (displayMessages[index + 1].kind === 'system' || displayMessages[index + 1].senderId !== m.senderId || new Date(displayMessages[index + 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString())) ? 'true' : undefined} className={`${highlighted === m.id ? 'gochat-message-jump-highlight' : ''} group flex ${m.kind === 'system' ? 'justify-center' : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>{m.kind === 'system' ? <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
+        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto pb-3">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="gochat-message-list mt-auto">{messageDays.map(day => <div key={day.date} className="gochat-message-day"><div className="sticky top-2 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>{day.indices.map(index => { const m = displayMessages[index]; return <Fragment key={m.id}><div key={m.id} data-gochat-message-id={m.id} data-gochat-message-run-end={m.kind === 'system' || (index < displayMessages.length - 1 && (displayMessages[index + 1].kind === 'system' || displayMessages[index + 1].senderId !== m.senderId || new Date(displayMessages[index + 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString())) ? 'true' : undefined} className={`${highlighted === m.id ? 'gochat-message-jump-highlight' : ''} group flex ${m.kind === 'system' ? 'justify-center' : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>{m.kind === 'system' ? <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
   sender={active.members.find(member => member.id === m.senderId)}
   showSender={index === 0 || displayMessages[index - 1].kind === 'system' || displayMessages[index - 1].senderId !== m.senderId || new Date(displayMessages[index - 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString()}
   replyText={privateReplies[m.id]?.text ?? replySourceFor(m)?.body}
@@ -1553,7 +1593,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   onReact={emoji => void messageAction(m.id, 'react', emoji)}
   onRetry={() => { const entry = fileEntries.find(item => item.id === m.id); if (entry) void fileOutbox.retry(entry).catch(() => setError('Could not retry this file.')); else void retryMessage(m) }}
   onCancelFile={() => void fileOutbox.remove(m.id).catch(() => setError('Could not cancel this file.'))}
-  onVote={id => void vote(id)}/>}</div></Fragment>)}</div> : loadedConversation === active.id && active.kind === 'direct'
+  onVote={id => void vote(id)}/>}</div></Fragment>})}</div>)}</div> : loadedConversation === active.id && active.kind === 'direct'
           ? <EmptyDirectConversation/>
           : loadedConversation === active.id ? <div className="mt-auto pb-3 text-center text-sm text-[#66726c]">No messages yet.</div> : null}</div>
         {<div className="gochat-composer" style={{
@@ -1574,9 +1614,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           </div>
         </div>}
         <div className="gochat-composer-row" style={{
-          position: 'relative', display: 'flex', alignItems: 'center', minHeight: 52, padding: 5,
+          position: 'relative', display: 'flex', alignItems: 'flex-end', padding: 5,
         }}>
-          <div ref={attachmentMenuRef} className="gochat-composer-tool relative shrink-0"><button ref={attachmentButtonRef} type="button" onClick={() => setAttachOpen(open => !open)} aria-label="Attach" aria-describedby={attachOpen ? undefined : "gochat-attach-tooltip"} aria-expanded={attachOpen} style={{ cursor: 'pointer' }} className="flex h-10 w-10 items-center justify-center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M18 15.75c0 1.73-.6 3.2-1.82 4.43A6.03 6.03 0 0 1 11.75 22a6 6 0 0 1-4.42-1.82 6.03 6.03 0 0 1-1.83-4.43V6.5c0-1.25.44-2.31 1.31-3.19A4.34 4.34 0 0 1 10 2c1.25 0 2.31.44 3.19 1.31A4.34 4.34 0 0 1 14.5 6.5v8.75c0 .77-.27 1.42-.8 1.95s-1.18.8-1.95.8-1.42-.27-1.95-.8a2.65 2.65 0 0 1-.8-1.95V7a1 1 0 0 1 2 0v8.25a.73.73 0 0 0 .75.75.73.73 0 0 0 .75-.75V6.5c-.02-.7-.26-1.3-.74-1.78A2.37 2.37 0 0 0 10 4c-.7 0-1.3.24-1.78.72A2.41 2.41 0 0 0 7.5 6.5v9.25a4 4 0 0 0 1.22 3.01A4.14 4.14 0 0 0 11.75 20c1.17 0 2.16-.41 2.97-1.24A4.3 4.3 0 0 0 16 15.75V7a1 1 0 1 1 2 0v8.75Z"/></svg></button>
+          <div ref={attachmentMenuRef} className="gochat-composer-tool relative shrink-0"><button ref={attachmentButtonRef} type="button" onClick={() => setAttachOpen(open => !open)} aria-label="Attach" aria-describedby={attachOpen ? undefined : "gochat-attach-tooltip"} aria-expanded={attachOpen} style={{ cursor: 'pointer' }} className="flex h-10 w-10 items-center justify-center"><TbPaperclip aria-hidden="true" size={24}/></button>
             {!attachOpen && <span id="gochat-attach-tooltip" role="tooltip" className="gochat-composer-tooltip">Attach</span>}
             {attachOpen && <div className="gochat-attachment-menu">
               <button type="button" className="gochat-attachment-item" onClick={() => void pickGoChatFiles('document', documentInputRef.current, files => selectFiles(files, 'document'))}><AttachmentMenuIcon name="document"/>Document</button>
@@ -1596,17 +1636,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
               {GOCHAT_PICKER_EMOJIS.map(e => <button key={e} type="button" aria-label={e} className="rounded p-1 text-lg hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee]" onClick={() => {setDraft(draft+e);setEmojiOpen(false)}}>{e}</button>)}
             </div>
           </div>}
-          <input ref={composerInput} value={draft} onPaste={e => {
+          <textarea ref={composerInput} rows={1} spellCheck={false} value={draft} onPaste={e => {
             const images = goChatClipboardImages(e.clipboardData)
             if (images.some(file => validateFileSelection(file, 'media'))) { e.preventDefault(); selectFiles(images, 'media') }
-          }} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}} onKeyDown={e => {if(e.key==='Enter' && !e.nativeEvent.isComposing) void send()}} placeholder="Type a message" aria-label="Message" className="gochat-composer-input" style={{
-            flex: '1 1 0%', width: 0, minWidth: 0, height: 40, marginInlineStart: 3, marginInlineEnd: 11,
-            padding: '0 16px', border: '1px solid var(--crm-border, #d6dad0)',
-            borderRadius: 9999, backgroundColor: 'var(--crm-surface, #fdfdfa)',
-            fontSize: 15, lineHeight: '22.05px', outline: 'none',
-          }}/>
+          }} onChange={e => {setDraft(e.target.value);setMentionOpen(active.kind === 'group' && /@[^\s]*$/.test(e.target.value))}}
+            onKeyDown={e => {if(e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {e.preventDefault(); void send()}}}
+            placeholder="Type a message" aria-label="Message" className={`${goChatReferenceFont.className} gochat-composer-input`}/>
           {mentionOpen && <div className="absolute bottom-14 left-16 z-20 rounded-xl border bg-[#fdfdfa] p-2 shadow-lg">{active.members.filter(p => p.id !== me.id).map(p => <button key={p.id} className="block p-1" onClick={() => {setDraft(draft.replace(/@[^\s]*$/, '@' + p.name + ' '));setMentionOpen(false)}}>{p.name}</button>)}</div>}
-          <button disabled={busy || !draft.trim()} onClick={() => void send()} aria-label="Send" style={{ flex: '0 0 auto' }} className="gochat-composer-send shrink-0 rounded-full bg-[#1d4b40] p-2.5 text-white disabled:opacity-40"><Send size={18}/></button>
+          <button disabled={busy || !draft.trim()} onClick={() => void send()} aria-label="Send" style={{ flex: '0 0 auto' }} className="gochat-composer-send flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1d4b40] text-white disabled:opacity-40"><Send size={24}/></button>
         </div>
         </div>}
        </> : <div className="m-auto text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#e9ece7] text-[#66726c]"><MessageSquare aria-hidden="true" size={32} strokeWidth={1.8}/></div><h2 className="font-semibold">Select a conversation</h2><p className="mt-1 text-sm text-[#66726c]">Choose a chat or start a new one.</p></div>}
@@ -1662,9 +1699,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         </div>
         {active.members.find(member => member.id === me.id)?.admin && <button type="button" onClick={() => setAddingMember(!addingMember)} className="gochat-info-permissions gochat-info-add">
           <span className="gochat-info-row-icon">
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-              <path d="M18 11h-2a.97.97 0 0 1-.71-.29A.97.97 0 0 1 15 10c0-.28.1-.52.29-.71.19-.2.43-.29.71-.29h2V7c0-.28.1-.52.29-.71.19-.2.43-.29.71-.29.28 0 .52.1.71.29.2.19.29.43.29.71v2h2c.28 0 .52.1.71.29.2.19.29.43.29.71 0 .28-.1.52-.29.71A.94.94 0 0 1 22 11h-2v2c0 .28-.1.52-.29.71A.94.94 0 0 1 19 14a.97.97 0 0 1-.71-.29A.97.97 0 0 1 18 13v-2Zm-9 1a3.9 3.9 0 0 1-2.83-1.18A3.85 3.85 0 0 1 5 8c0-1.1.4-2.04 1.17-2.83A3.85 3.85 0 0 1 9 4c1.1 0 2.04.4 2.82 1.17A3.85 3.85 0 0 1 13 8c0 1.1-.4 2.04-1.18 2.82A3.85 3.85 0 0 1 9 12Zm-8 6v-.8c0-.57.15-1.09.44-1.56a2.9 2.9 0 0 1 1.16-1.09 13.76 13.76 0 0 1 9.65-1.16c1.07.26 2.12.64 3.15 1.16.48.25.87.61 1.16 1.09.3.47.44 1 .44 1.56v.8c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H3c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41Z"/>
-            </svg>
+            <TbUserPlus aria-hidden="true" size={24}/>
           </span><span>Add member</span>
         </button>}
         {active.members.map(person => {
@@ -1749,13 +1784,11 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       onQuestion={setPollQuestion} onOptions={setPollOptions}
       onClose={() => { setPollOpen(false); setPollQuestion(''); setPollOptions(['', '']) }}
       onCreate={createPoll}/>}
-    {forwardId && forwardingFile && <GoChatFileForwardPicker recipients={fileForwardRecipients}
-      caption={forwardingFile.body} busy={forwardBusy} error={fileForwardError}
+    {forwardId && <GoChatFileForwardPicker recipients={fileForwardRecipients}
+      caption={forwardingFile?.body ?? ''} busy={forwardBusy} error={fileForwardError}
       onClose={() => { if (!forwardBusy) setForwardId(null) }}
-      onForward={(recipients, caption) => void forwardFile(recipients, caption)}/>}
-    {forwardId && !forwardingFile && <GoChatForwardPicker recipients={forwardRecipients} busy={forwardBusy}
-      onClose={() => { if (!forwardBusy) setForwardId(null) }}
-      onForward={recipient => void forwardMessage(recipient)}/>}
+      onForward={(recipients, caption) => void (forwardingFile
+        ? forwardFile(recipients, caption) : forwardMessage(recipients, caption))}/>}
   </div>
 }
 
@@ -1771,9 +1804,7 @@ function ChatVideoComingSoon({ disabled }: { disabled: boolean }) {
     <button type="button" disabled={disabled} aria-label="Video call, coming soon" aria-describedby={disabled ? undefined : 'gochat-video-tooltip'}
       onClick={() => setClicked(true)} onKeyDown={event => { if (event.key === 'Escape') setClicked(false) }}
       className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2">
-      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M4 20c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41V6c0-.55.2-1.02.59-1.41C2.98 4.19 3.45 4 4 4h12c.55 0 1.02.2 1.41.59.4.39.59.86.59 1.41v4.5l3.15-3.15c.17-.17.35-.2.55-.13.2.09.3.25.3.48v8.6c0 .23-.1.4-.3.47-.2.09-.38.05-.55-.12L18 13.5V18c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H4Zm0-2h12V6H4v12Z"/>
-      </svg>
+      <TbVideo aria-hidden="true" size={24}/>
     </button>
     {!disabled && <span id="gochat-video-tooltip" role="tooltip"
       className={`pointer-events-none absolute right-0 top-full z-30 mt-1 whitespace-nowrap rounded-md bg-black px-2 py-1 text-xs font-medium text-white ${clicked ? 'visible' : 'invisible group-hover:visible group-focus-visible:visible'}`}>
@@ -1795,9 +1826,7 @@ function EmptyDirectConversation() {
       fontSize: 12.5, lineHeight: '21px', color: 'rgba(0, 0, 0, 0.6)',
       boxShadow: '0 1px 0.5px rgba(11, 20, 26, 0.13)',
     }}>
-      <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style={{ display: 'inline-block', verticalAlign: '-1px', marginRight: 4 }}>
-        <path d="M6 22c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41V10c0-.55.2-1.02.59-1.41C4.98 8.19 5.45 8 6 8h1V6c0-1.38.49-2.56 1.46-3.54A4.82 4.82 0 0 1 12 1c1.38 0 2.56.49 3.54 1.46A4.82 4.82 0 0 1 17 6v2h1c.55 0 1.02.2 1.41.59.4.39.59.86.59 1.41v10c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H6Zm6-5c.55 0 1.02-.2 1.41-.59.4-.39.59-.86.59-1.41 0-.55-.2-1.02-.59-1.41-.39-.4-.86-.59-1.41-.59-.55 0-1.02.2-1.41.59-.4.39-.59.86-.59 1.41 0 .55.2 1.02.59 1.41.39.4.86.59 1.41.59ZM9 8h6V6c0-.83-.3-1.54-.88-2.13A2.9 2.9 0 0 0 12 3c-.83 0-1.54.3-2.13.87A2.9 2.9 0 0 0 9 6v2Z"/>
-      </svg>Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them.
+      <TbLock aria-hidden="true" size={12} style={{ display: 'inline-block', verticalAlign: '-1px', marginRight: 4 }}/>Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them.
     </div>
   </div>
 }

@@ -1,4 +1,6 @@
 'use client'
+import { TbSearch, TbUsers } from 'react-icons/tb'
+import { MdImage } from 'react-icons/md'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -196,9 +198,7 @@ export function NewChatPanel(props: Props) {
         {props.groupAudience === 'client' && <ClientGroupPicker clients={props.creatableClients} value={props.groupClient} onChange={id => { if (id !== props.groupClient) requestDiscard(() => { props.onClientChange(id); setSearch(''); setStep('members') }) }} />}
       </div>}
       <div className="px-[14px] py-3"><div className="gochat-member-search">
-        <svg aria-hidden="true" className="gochat-member-search-icon h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="#66726c" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" />
-        </svg>
+        <TbSearch aria-hidden="true" className="gochat-member-search-icon h-4 w-4" color="#66726c" strokeWidth={1.8}/>
         <div className="gochat-member-search-input">
           <input type="search" aria-label="Search group members" placeholder="Search people" value={search} onChange={event => setSearch(event.target.value)} />
           {selectedPeople.map(person => <button type="button" key={person.id} onClick={() => props.onMembersChange(props.groupMembers.filter(id => id !== person.id))} className="flex max-w-full items-center gap-1 rounded-full bg-[#e3ece8] px-3 py-1 text-xs text-[#1d4b40]">{directoryName(person)}<X size={13}/></button>)}
@@ -219,11 +219,9 @@ export function NewChatPanel(props: Props) {
         <div className="flex flex-col items-center gap-12">
           <div ref={photoControl} className="relative">
             <button type="button" aria-label={photoUrl ? 'Change group icon' : 'Add group icon'} aria-haspopup="menu" aria-expanded={photoMenu} onClick={() => setPhotoMenu(open => !open)} className="group/photo relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-full bg-[#f8f8f8] focus-visible:outline-2 focus-visible:outline-offset-2">
-              {photoUrl ? <Avatar name={props.groupTitle || 'Group'} src={photoUrl} size="lg" showTitle={false} className="h-full w-full"/> : <svg aria-hidden="true" viewBox="-8 -8 40 40" className="h-full w-full text-[#333333]" fill="currentColor">
-                <path d="M1 17.2c0-.57.15-1.09.44-1.56a2.9 2.9 0 0 1 1.16-1.09 13.76 13.76 0 0 1 9.65-1.16c1.07.26 2.12.64 3.15 1.16.48.25.87.61 1.16 1.09.3.47.44 1 .44 1.56v.8c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H3c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41v-.8ZM18.45 20a3.65 3.65 0 0 0 .55-2v-1a4 4 0 0 0-.61-2.11 5.4 5.4 0 0 0-1.74-1.74 12.61 12.61 0 0 1 4.5 1.4c.6.33 1.06.7 1.38 1.11.31.41.47.86.47 1.34v1c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59h-2.55ZM9 12a3.9 3.9 0 0 1-2.83-1.18A3.85 3.85 0 0 1 5 8c0-1.1.4-2.04 1.17-2.83A3.85 3.85 0 0 1 9 4c1.1 0 2.04.4 2.82 1.17A3.85 3.85 0 0 1 13 8c0 1.1-.4 2.04-1.18 2.82A3.85 3.85 0 0 1 9 12Zm10-4c0 1.1-.4 2.04-1.18 2.82a3.85 3.85 0 0 1-3.52 1.12 6.13 6.13 0 0 1-.7-.14A5.95 5.95 0 0 0 15 8a5.76 5.76 0 0 0-1.4-3.8c.23-.08.47-.14.7-.16.23-.03.47-.04.7-.04 1.1 0 2.04.4 2.82 1.17A3.85 3.85 0 0 1 19 8Z"/>
-              </svg>}
+              {photoUrl ? <Avatar name={props.groupTitle || 'Group'} src={photoUrl} size="lg" showTitle={false} className="h-full w-full"/> : <TbUsers aria-hidden="true" className="h-full w-full text-[#333333]" style={{ padding: '20%' }}/>}
               <span className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-full bg-black/55 text-white ${photoUrl ? 'opacity-0 transition-opacity group-hover/photo:opacity-100 group-focus-visible/photo:opacity-100' : ''}`}>
-                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path fillRule="evenodd" d="M4 1h16a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2Zm1 18h14l-4.5-6-3.5 4-2.5-3L5 19Z" clipRule="evenodd"/></svg>
+                <MdImage aria-hidden="true" size={22}/>
                 <span className="max-w-[72px] text-center text-[14px] leading-[17px]">{photoUrl ? 'Change group icon' : 'Add group icon'}</span>
               </span>
             </button>

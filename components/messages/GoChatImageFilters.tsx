@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import { Check } from 'lucide-react'
 import { IMAGE_FILTERS } from '@/lib/gochat/image-markup'
 
@@ -18,7 +19,7 @@ export function GoChatImageFilters({ file, value, onChange }: {
       {IMAGE_FILTERS.map(filter => <button key={filter.name} type="button" aria-label={filter.name + ' filter'}
         aria-pressed={value === filter.css} className="gochat-image-filter-option" onClick={() => onChange(filter.css)}>
         <span className="gochat-image-filter-thumb">
-          {url && <img src={url} alt="" draggable={false} style={{ filter: filter.css }}/>}
+          {url && <Image src={url} alt="" width={64} height={64} unoptimized draggable={false} style={{ filter: filter.css }}/>}
           {value === filter.css && <span className="gochat-image-filter-check"><Check size={24}/></span>}
         </span>
         <span>{filter.name}</span>

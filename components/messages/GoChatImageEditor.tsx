@@ -1,5 +1,7 @@
 'use client'
 
+import NextImage from 'next/image'
+
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { GoChatEditorIcon } from './GoChatEditorIcon'
 import { useGoChatImageTools } from './useGoChatImageTools'
@@ -253,15 +255,15 @@ export function GoChatImageEditor({ file, canUndo, canRedo, cropping, onCropping
     { name: 'shapes', label: 'Shapes' },
     { name: 'blur', label: 'Blur' }, { name: 'emoji', label: 'Emoji' },
   ]
-  const tool = 'gochat-image-action flex h-10 w-10 shrink-0 items-center justify-center disabled:opacity-40'
+  const tool = 'gochat-image-action flex h-10 w-10 shrink-0 items-center justify-center @max-[560px]:h-9 @max-[560px]:w-9 disabled:opacity-40'
   return <>
-    <div className="gochat-image-tools flex h-[60px] shrink-0 items-center justify-between px-4">
+    <div className="gochat-image-tools flex h-[60px] shrink-0 items-center justify-between px-4 @max-[560px]:h-auto @max-[560px]:min-h-[60px] @max-[560px]:flex-wrap @max-[560px]:py-1">
       <div className="flex items-center">
         <button type="button" aria-label="Close selection" className="gochat-image-action gochat-image-history-action flex h-8 w-8 items-center justify-center !rounded-full" onClick={onClose}><GoChatEditorIcon name="close" size={20}/></button>
         <button type="button" aria-label="Undo" disabled={!canStepBack || busy} onClick={() => step(-1)} className="gochat-image-action gochat-image-history-action flex h-8 w-8 items-center justify-center !rounded-full disabled:opacity-40"><GoChatEditorIcon name="undo" size={20}/></button>
         <button type="button" aria-label="Redo" disabled={!canStepForward || busy} onClick={() => step(1)} className="gochat-image-action gochat-image-history-action flex h-8 w-8 items-center justify-center !rounded-full disabled:opacity-40"><GoChatEditorIcon name="redo" size={20}/></button>
       </div>
-      <div className="gochat-image-tool-group flex min-w-0 items-center gap-2">
+      <div className="gochat-image-tool-group flex min-w-0 items-center gap-2 @max-[560px]:order-3 @max-[560px]:w-full @max-[560px]:justify-center @max-[560px]:gap-0.5">
         <span className="gochat-image-tooltip-wrap">
         <button type="button" aria-label="Crop and rotate" aria-pressed={cropping} disabled={busy}
           onClick={() => selectTool('crop')} className={`${tool} !rounded-full`}><GoChatEditorIcon name="crop"/></button>
@@ -300,7 +302,7 @@ export function GoChatImageEditor({ file, canUndo, canRedo, cropping, onCropping
     <div ref={stage} className="gochat-image-stage relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
       {url && <div ref={frame} className="gochat-image-frame relative shrink-0"
         style={{ width: width || undefined, height: height || undefined, '--gochat-preview-filter': filter } as CSSProperties}>
-        <img src={url} alt={file.name} draggable={false} onLoad={e => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+        <NextImage src={url} alt={file.name} width={width || 1} height={height || 1} unoptimized draggable={false} onLoad={e => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
           onError={() => setNotice('This image could not be opened for editing.')} className="block select-none" style={{ width: width || 1, height: height || 1, filter }}/>
         {!cropping && width > 0 && tools.overlay}
         {cropping && width > 0 && <>

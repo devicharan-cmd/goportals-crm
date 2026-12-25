@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, CalendarClock, Check, Globe2, LockKeyhole, X } from 'lucide-react'
+import { AlertTriangle, CalendarClock, Globe2, LockKeyhole, X } from 'lucide-react'
 import {
   DndContext, DragOverlay, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragMoveEvent, type DragStartEvent,
@@ -231,7 +231,7 @@ export function TaskBoard({
   )
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dropPreview, setDropPreview] = useState<TaskDropPreview | null>(null)
-  const [statusToast, setStatusToast] = useState<{ taskId: string; title: string; from: TaskStatus; to: TaskStatus; phase: 'enter' | 'exit'; busy: boolean } | null>(null)
+  const [statusToast, setStatusToast] = useState<{ taskId: string; code: string; from: TaskStatus; to: TaskStatus; phase: 'enter' | 'exit'; busy: boolean } | null>(null)
   const dragPointerOffsetYRef = useRef(0)
   const statusToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const statusToastExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -401,7 +401,7 @@ export function TaskBoard({
       setError('')
       if (statusToastTimerRef.current) clearTimeout(statusToastTimerRef.current)
       if (statusToastExitTimerRef.current) clearTimeout(statusToastExitTimerRef.current)
-      setStatusToast({ taskId: task.id, title: task.title, from: previousStatus, to, phase: 'enter', busy: false })
+      setStatusToast({ taskId: task.id, code: taskCode(task.task_number), from: previousStatus, to, phase: 'enter', busy: false })
       statusToastTimerRef.current = setTimeout(() => {
         setStatusToast(current => current ? { ...current, phase: 'exit' } : null)
         statusToastExitTimerRef.current = setTimeout(() => setStatusToast(null), 300)
@@ -558,8 +558,7 @@ export function TaskBoard({
       </DndContext>
       {statusToast && (
         <div key={`${statusToast.taskId}-${statusToast.to}`} role="status" aria-live="polite" aria-atomic="true" className={`task-status-toast task-status-toast--${statusToast.phase}`}>
-          <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[#95C12C]" strokeWidth={2.75} />
-          <span className="min-w-0 truncate">{statusToast.title} → {TASK_STATUS_LABELS[statusToast.to]}</span>
+          <span className="min-w-0 truncate">Moved {statusToast.code} to {TASK_STATUS_LABELS[statusToast.to]}.</span>
           <button type="button" disabled={statusToast.busy} onClick={() => void undoStatusChange()} className="task-status-toast-undo" aria-label={`Undo move to ${TASK_STATUS_LABELS[statusToast.to]}`}>
             {statusToast.busy ? 'Undoing…' : 'Undo'}
           </button>

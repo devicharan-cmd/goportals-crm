@@ -252,42 +252,28 @@
   width: fit-content;
   max-width: calc(100vw - 32px);
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   margin: 0 auto;
   border: 0;
   border-radius: 14px;
-  background: var(--crm-ink);
+  background: #15201c;
   padding: 12px 14px 12px 18px;
   color: var(--color-eef3ea);
-  box-shadow: 0 24px 60px -20px var(--color-15201c52);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-  pointer-events: none;
-}
-.task-status-toast-icon {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  border-radius: 9999px;
-  background: #eaf4d1;
-  color: #5f7d1a;
+  box-shadow: 0 24px 60px -20px #15201c52;
+  font-size: .8125rem;
+  font-weight: 500;
 }
 .task-status-toast-undo {
   flex: 0 0 auto;
   border: 0;
-  border-radius: 9999px;
-  background: #ffffff24;
-  padding: 6px 13px;
-  color: var(--color-eef3ea);
-  font-size: 12px;
+  border-radius: 8px;
+  background: #c9ec5e;
+  padding: 6px 10px;
+  color: #123229;
+  font-size: .75rem;
   font-weight: 700;
-  transition: background-color 150ms ease;
+  cursor: pointer;
 }
-.task-status-toast-undo:hover:not(:disabled) { background: #ffffff38; }
 .task-status-toast-undo:disabled { cursor: wait; opacity: .65; }
 .task-status-toast--enter { animation: client-star-toast-enter 360ms cubic-bezier(.22, 1, .36, 1) both; }
 .task-status-toast--exit { animation: client-star-toast-exit 300ms cubic-bezier(.55, .06, .68, .19) both; }

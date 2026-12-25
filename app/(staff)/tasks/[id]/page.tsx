@@ -298,7 +298,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
       <div className="mb-4 flex items-center justify-between gap-3">
         <TaskDetailBackLink href={tasksHref} taskCode={taskCode(task.task_number)} />
         <div className="flex items-center gap-2">
-          {canManageTask && <DeleteButton
+          {(isCurrentScheduleTask ? scheduleCanManage : createdByMe) && <DeleteButton
             table="tasks"
             id={task.id}
             redirectTo={tasksHref}

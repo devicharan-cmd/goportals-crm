@@ -141,7 +141,7 @@ export function SearchableSelect({
   const selected = options.find(option => option.value === value)
   const filteredOptions = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return query ? options.filter(option => `${option.label} ${option.value}`.toLowerCase().includes(query)) : options
+    return query ? options.filter(option => option.label.toLowerCase().includes(query)) : options
   }, [options, search])
   const visibleOptions = initialOptionLimit !== undefined && !search.trim()
     ? filteredOptions.slice(0, initialOptionLimit)

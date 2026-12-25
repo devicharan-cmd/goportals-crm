@@ -106,11 +106,11 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
     p_cursor_created_at: cursor?.created_at ?? null,
     p_page_size: TASK_PAGE_SIZE,
   })
-  const countRequest = filters.scope === 'all' && cursor === null
+  const countRequest = cursor === null
     ? supabase.rpc('staff_task_board_status_counts', {
-        p_scope: filters.scope,
+        p_scope: assignedAssignee ? 'all' : filters.scope,
         p_assignee_id: filters.assignee || null,
-        p_assigned_by: filters.assignedBy || null,
+        p_assigned_by: assigningActorId ?? (filters.scope === 'all' ? filters.assignedBy || null : null),
         p_client_id: filters.client || null,
         p_department_id: filters.department || null,
         p_due_date: filters.due || null,

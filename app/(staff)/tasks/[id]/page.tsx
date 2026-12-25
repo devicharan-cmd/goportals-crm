@@ -338,7 +338,6 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
               schedule={taskSchedule}
               canManageSchedule={scheduleCanManage}
               meId={me.id}
-              canMarkUrgent
               canEditAssignment={canManageTask}
               canEditAssignee={canManageTask}
               workflowAssigneeIds={task.task_group_id ? workflowAssigneeIds : undefined}
@@ -475,8 +474,7 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
               assignedAt={task.assigned_at}
               canChangeStatus={task.assignee_id === me.id && taskReleased}
               canRequestChanges={Boolean(taskReleased && task.task_group_id && (task.assignee_sequence ?? 1) > 1 && task.assignee_id === me.id && !isFormerAssignee)}
-              canEditPriority={canManageTask}
-              canEditUrgent={canManageTask}
+              canManageTask={canManageTask}
             />
           </Card>
           <Card>

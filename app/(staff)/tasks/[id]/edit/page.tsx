@@ -80,7 +80,7 @@ export default async function EditTaskPage(props: { params: Promise<{ id: string
         mode="edit"
         task={task}
         meId={me.id}
-        canMarkUrgent
+        canMarkUrgent={canManageTask}
         canEditAssignment={canManageTask}
         canEditAssignee={canReassignTask}
         clients={clients}

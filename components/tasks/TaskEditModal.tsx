@@ -13,7 +13,6 @@ export function TaskEditModal({
   schedule,
   canManageSchedule,
   meId,
-  canMarkUrgent,
   canEditAssignment,
   canEditAssignee,
   workflowAssigneeIds,
@@ -29,7 +28,6 @@ export function TaskEditModal({
   schedule?: NonNullable<TaskFormProps['schedule']> | null
   canManageSchedule?: boolean
   meId: string
-  canMarkUrgent: boolean
   canEditAssignment: boolean
   canEditAssignee?: boolean
   workflowAssigneeIds?: string[]
@@ -67,7 +65,7 @@ export function TaskEditModal({
           schedule={schedule}
           canManageSchedule={canManageSchedule}
           meId={meId}
-          canMarkUrgent={canMarkUrgent}
+          canMarkUrgent={canEditAssignment}
           canEditAssignment={canEditAssignment}
           canEditAssignee={canEditAssignee}
           workflowAssigneeIds={workflowAssigneeIds}

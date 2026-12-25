@@ -1502,7 +1502,7 @@ export function TaskForm(p: TaskFormProps) {
         </div>
       </>}
 
-      {p.canMarkUrgent && (
+      {(p.mode === 'edit' ? canEditAssignment : p.canMarkUrgent) && (
         <label className={cn('flex cursor-pointer items-center gap-3 rounded-lg border p-4 transition',
           !p.modalLayout && 'task-urgent-toggle',
           p.modalLayout && 'mt-3 border-0 p-0',

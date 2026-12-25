@@ -254,9 +254,11 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
   const canEditOrReassignRole = ['super_admin', 'manager', 'team_lead'].includes(me.role)
   const canManageTask = createdByMe
     || (!isFormerAssignee && canEditOrReassignRole && task.assignee_id === me.id)
+    || (canEditOrReassignRole && canViewThroughHierarchy)
     || (!isFormerAssignee && me.role === 'employee'
       && retainsSelfAssignmentControl && currentlySelfAssigned && task.assignee_id === me.id)
-  const canReassignTask = !task.task_group_id && canManageTask
+  const canReassignTask = canManageTask && (!task.task_group_id
+    || (taskReleased && !TASK_TERMINAL_STATUSES.includes(task.status)))
   const canEditChecklist = !isFormerAssignee && (canManageTask || task.assignee_id === me.id)
   const taskListParams = new URLSearchParams()
   if (scopedTasksContext) taskListParams.set('scope', searchParams.scope!)

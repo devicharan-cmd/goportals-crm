@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth'
-import { assignableFor, getClientProfileImageUrls, getStaffLookups, nameMap, taskAssigneeOptionsFor } from '@/lib/queries'
+import { assignableFor, getClientProfileImageUrls, getStaffLookups, nameMap, profileIdsReportingTo, taskAssigneeOptionsFor } from '@/lib/queries'
 import { ROLE_LABELS } from '@/lib/constants'
 import { PageHeader } from '@/components/ui/primitives'
 import { TaskForm } from '@/components/tasks/TaskForm'
@@ -29,6 +29,7 @@ export default async function EditTaskPage(props: { params: Promise<{ id: string
   const canEditOrReassignRole = ['super_admin', 'manager', 'team_lead'].includes(me.role)
   const canManageTask = task.created_by === me.id
     || (canEditOrReassignRole && task.assignee_id === me.id)
+    || (canEditOrReassignRole && task.assignee_id !== null && profileIdsReportingTo(me.id, lookups).has(task.assignee_id))
   const canReassignTask = canManageTask
   if (!canManageTask) {
     redirect(`/tasks/${task.id}${searchParams.scope ? `?scope=${searchParams.scope}` : ''}`)

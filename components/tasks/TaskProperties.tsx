@@ -16,7 +16,7 @@ export function TaskProperties({
   task, ticketLabel, assignees, assigneeName, assignedBy, assignedAt,
   workflowAssignees, activeAssigneeId,
   canChangeStatus = false,
-  canEditPriority = false, canEditUrgent = false,
+  canManageTask = false,
   canRequestChanges = false,
 }: {
   task: Task
@@ -28,8 +28,7 @@ export function TaskProperties({
   workflowAssignees?: { sequence: number; name: string; status: TaskStatus; isCurrent: boolean }[]
   activeAssigneeId?: string
   canChangeStatus?: boolean
-  canEditPriority?: boolean
-  canEditUrgent?: boolean
+  canManageTask?: boolean
   canRequestChanges?: boolean
 }) {
   const [statusWarning, setStatusWarning] = useState('')
@@ -75,7 +74,7 @@ export function TaskProperties({
 
       <div className={row}>
         <span className={label}>Priority</span>
-        {canEditPriority
+        {canManageTask
           ? <TaskPrioritySelect taskId={task.id} priority={task.priority} />
           : <span className={value}>{priorityLabel}</span>}
       </div>
@@ -178,7 +177,7 @@ export function TaskProperties({
 
       <div className={row}>
         <span className={label}>Urgent</span>
-        {canEditUrgent
+        {canManageTask
           ? <TaskUrgentToggle taskId={task.id} isUrgent={task.is_urgent} />
           : <span className="inline-flex items-center gap-2 text-sm text-slate-600">
               {task.is_urgent && <Flag className="h-3.5 w-3.5 text-red-600" />}

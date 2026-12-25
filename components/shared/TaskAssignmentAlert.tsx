@@ -53,7 +53,7 @@ const NOTICE_TONES = {
 
 export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: string; taskHref?: string }) {
   const pathname = usePathname()
-  const [successToast, setSuccessToast] = useState<{ param: SuccessParam; title: string; body: string } | null>(null)
+  const [successToast, setSuccessToast] = useState<{ param: SuccessParam; title: string } | null>(null)
   const [notices, setNotices] = useState<AssignmentAlertItem[]>([])
   const dismissedNoticeIds = useRef(new Set<string>())
   const taskNoticeIds = useRef(new Map<string, string[]>())
@@ -125,24 +125,21 @@ export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: s
     function showSaved(event: Event) {
       const { kind, count } = (event as CustomEvent<{ kind: TaskSaveKind; count: number }>).detail
       setSuccessToast(kind === 'scheduled'
-        ? { param: 'scheduled', title: count > 1 ? 'Schedules saved' : 'Schedule saved', body: 'The scheduled tasks will appear when they run.' }
+        ? { param: 'scheduled', title: count > 1 ? 'Schedules saved' : 'Schedule saved' }
         : kind === 'mixed'
-          ? { param: 'created', title: 'Tasks and schedules saved', body: 'Your task requests were saved.' }
-          : { param: 'created', title: count > 1 ? 'Tasks created' : 'Task created', body: count > 1 ? 'The tasks were saved.' : 'The task was saved.' })
+          ? { param: 'created', title: 'Tasks and schedules saved' }
+          : { param: 'created', title: count > 1 ? 'Tasks created' : 'Task created' })
       if (timer !== undefined) window.clearTimeout(timer)
-      timer = window.setTimeout(() => setSuccessToast(null), 5000)
+      timer = window.setTimeout(() => setSuccessToast(null), 3000)
     }
     function showReassigned(event: Event) {
       const detail = (event as CustomEvent<{ assigneeName?: string }>).detail
       setSuccessToast({
         param: 'reassigned',
-        title: 'Task reassigned',
-        body: detail?.assigneeName === 'Unassigned'
-          ? 'The task is now unassigned.'
-          : `The task is now assigned to ${detail?.assigneeName ?? 'the selected person'}.`,
+        title: detail?.assigneeName === 'Unassigned' ? 'Task unassigned' : 'Task reassigned',
       })
       if (timer !== undefined) window.clearTimeout(timer)
-      timer = window.setTimeout(() => setSuccessToast(current => current?.param === 'reassigned' ? null : current), 5000)
+      timer = window.setTimeout(() => setSuccessToast(current => current?.param === 'reassigned' ? null : current), 3000)
     }
     window.addEventListener('gp:task-reassigned', showReassigned)
     window.addEventListener('gp:task-saved', showSaved)
@@ -186,17 +183,16 @@ export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: s
   if (notices.length === 0 && !successToast) return null
 
   return (
-    <div aria-label="Task alerts" className="pointer-events-none fixed right-3 top-[4.75rem] z-40 flex max-h-[calc(100dvh-5.5rem)] w-[min(27rem,calc(100vw-1.5rem))] flex-col gap-2 overflow-y-auto sm:right-4">
+    <div aria-label="Task alerts" className="pointer-events-none fixed right-3 top-[4.75rem] z-40 flex max-h-[calc(100dvh-5.5rem)] w-[min(23rem,calc(100vw-1.5rem))] flex-col gap-2 overflow-y-auto p-1 sm:right-4">
       {successToast && (
         <div key={successToast.param} role="status" className={successToast.param === 'scheduled'
-          ? 'pointer-events-auto flex items-start gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-3 text-indigo-800 shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)]'
-          : 'pointer-events-auto flex items-start gap-3 rounded-xl border border-[#CFE39A] bg-[#F7FBEF] px-3.5 py-3 text-[#4D6519] shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)]'}>
+          ? 'pointer-events-auto flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-indigo-800 shadow-sm'
+          : 'pointer-events-auto flex items-center gap-2 rounded-lg border border-[#CFE39A] bg-[#F7FBEF] px-3 py-2 text-[#4D6519] shadow-sm'}>
           <span className={successToast.param === 'scheduled' ? 'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700' : 'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EAF4D1] text-[#5F7D1A]'}>
             {successToast.param === 'scheduled' ? <CalendarClock aria-hidden="true" className="h-4 w-4" /> : <CheckCircle2 aria-hidden="true" className="h-4 w-4" />}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold leading-5">{successToast.title}</span>
-            <span className="block text-xs leading-4 opacity-80">{successToast.body}</span>
           </span>
           <button type="button" onClick={() => setSuccessToast(null)} aria-label="Dismiss task confirmation" className={successToast.param === 'scheduled' ? 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-indigo-500 transition hover:bg-indigo-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400' : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6A812F] transition hover:bg-[#EAF4D1] hover:text-[#405612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#95C12C]'}>
             <X aria-hidden="true" className="h-4 w-4" />
@@ -207,12 +203,12 @@ export function TaskAssignmentAlert({ userId, taskHref = '/tasks' }: { userId: s
         const tone = NOTICE_TONES[notice.type as keyof typeof NOTICE_TONES] ?? NOTICE_TONES.assigned
         const Icon = tone.Icon
         return (
-          <div key={notice.id} role="status" className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-3.5 py-3 shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06)] ${tone.card}`}>
+          <div key={notice.id} role="status" className={`pointer-events-auto flex items-start gap-2 rounded-lg border px-3 py-2 shadow-sm ${tone.card}`}>
             <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tone.icon}`}><Icon aria-hidden="true" className="h-4 w-4" /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold leading-5">{notice.title.replace(/\b(?:GP|TK)-\d+\s*:?\s*/gi, '').trim() || 'Task update'}</span>
-              {notice.body && <span className="block text-xs leading-4 opacity-80">{notice.body.replace(/\b(?:GP|TK)-\d+\s*:?\s*/gi, '').trim()}</span>}
-              <Link href={`${taskHref}/${notice.task_id}`} prefetch={false} className={`mt-2 inline-flex rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${tone.action}`}>View task</Link>
+              {notice.body && <span className="block truncate text-xs leading-4 opacity-80">{notice.body.replace(/\b(?:GP|TK)-\d+\s*:?\s*/gi, '').trim()}</span>}
+              <Link href={`${taskHref}/${notice.task_id}`} prefetch={false} className={`mt-1 inline-flex rounded-md px-2 py-1 text-xs font-semibold transition-colors ${tone.action}`}>View task</Link>
             </span>
             <button type="button" onClick={() => dismiss(notice)} aria-label="Dismiss task assignment alert" className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current ${tone.close}`}>
               <X aria-hidden="true" className="h-4 w-4" />

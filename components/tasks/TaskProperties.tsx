@@ -14,7 +14,7 @@ import type { AppRole, Task, TaskStatus } from '@/types/database'
 /** Task properties and permitted inline controls shown in the task detail sidebar. */
 export function TaskProperties({
   task, ticketLabel, assignees, assigneeName, assignedBy, assignedAt,
-  workflowAssignees,
+  workflowAssignees, activeAssigneeId,
   canChangeStatus = false,
   canEditPriority = false, canEditUrgent = false,
   canRequestChanges = false,
@@ -26,6 +26,7 @@ export function TaskProperties({
   assignedBy?: { name: string; avatarUrl: string | null; role: AppRole } | null
   assignedAt?: string | null
   workflowAssignees?: { sequence: number; name: string; status: TaskStatus; isCurrent: boolean }[]
+  activeAssigneeId?: string
   canChangeStatus?: boolean
   canEditPriority?: boolean
   canEditUrgent?: boolean
@@ -35,7 +36,7 @@ export function TaskProperties({
   const row = 'grid grid-cols-[100px_1fr] items-center gap-3'
   const label = 'text-xs font-medium text-slate-500'
   const value = 'min-w-0 text-sm text-slate-800'
-  const currentAssignee = assignees.find(assignee => assignee.id === task.assignee_id)
+  const currentAssignee = assignees.find(assignee => assignee.id === (activeAssigneeId ?? task.assignee_id))
   const priorityLabel = PRIORITY_OPTIONS.find(option => option.value === task.priority)?.label ?? task.priority
   const visibilityLabel = task.visibility === 'public' ? 'Public' : task.visibility === 'private' ? 'Private' : '—'
   const ticketContext = task.ticket_id === null
@@ -115,7 +116,7 @@ export function TaskProperties({
       <div className={row}>
         <span className={label}>Current assignee</span>
         <div className="min-w-0">
-          {task.assignee_id
+          {activeAssigneeId || task.assignee_id
             ? <StaffIdentity
                 name={assigneeName}
                 src={currentAssignee?.avatarUrl}

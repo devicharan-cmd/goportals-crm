@@ -206,12 +206,19 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
     ...Object.fromEntries(lookups.people.map(person => [person.id, person.avatar_url])),
     ...Object.fromEntries(assigneeHistory.map(assignee => [assignee.profile_id, assignee.avatar_url])),
   }
+  const activeWorkflowRow = (groupedTaskRows ?? []).find(row => row.status === 'changes_requested')
+    ?? (groupedTaskRows ?? []).find(row => row.status !== 'completed' && row.status !== 'cancelled')
   const workflowAssignees = (groupedTaskRows ?? []).map(row => ({
     sequence: row.assignee_sequence ?? 0,
     name: names[row.assignee_id ?? ''] ?? activityNames[row.assignee_id ?? ''] ?? 'Staff member',
     status: row.status as TaskStatus,
-    isCurrent: row.id === task.id,
+    isCurrent: row.id === (activeWorkflowRow?.id ?? task.id),
   }))
+  const releaseResult = task.task_group_id
+    ? await supabase.rpc('task_workflow_released', { p_task_id: task.id })
+    : { data: true, error: null }
+  if (releaseResult.error) throw new Error(releaseResult.error.message)
+  const taskReleased = releaseResult.data === true
   const taskAssigner = task.assigned_by
     ? lookups.people.find(person => person.id === task.assigned_by)
     : undefined
@@ -441,9 +448,9 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
             </div>
           </Card>
 
-          {/* Each grouped assignee copy keeps its own status timeline. */}
+          {/* Show the events from every visible copy in the workflow timeline. */}
           <ActivityPanel
-            activity={currentTaskActivity}
+            activity={activityForWorkflow}
             names={taskActivityNames}
             taskCreation={taskCreationDetails(task, currentTaskActivity, workflowAssigneeIds)}
           />
@@ -453,9 +460,10 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
           <Card className="p-5">
             <TaskProperties
               task={task}
+              activeAssigneeId={activeWorkflowRow?.assignee_id ?? undefined}
               ticketLabel={task.ticket ? ticketCode(task.ticket.ticket_number) : null}
               assignees={editAssignees}
-              assigneeName={task.assignee_id ? assignees.find(person => person.id === task.assignee_id)?.name ?? taskActivityNames[task.assignee_id] ?? null : null}
+              assigneeName={(activeWorkflowRow?.assignee_id ?? task.assignee_id) ? taskActivityNames[(activeWorkflowRow?.assignee_id ?? task.assignee_id)!] ?? null : null}
             workflowAssignees={workflowAssignees}
               assignedBy={taskAssigner ? {
                 name: names[taskAssigner.id],
@@ -463,8 +471,8 @@ export default async function TaskDetailPage(props: { params: Promise<{ id: stri
                 role: taskAssigner.role,
               } : null}
               assignedAt={task.assigned_at}
-              canChangeStatus={task.assignee_id === me.id}
-              canRequestChanges={Boolean(task.task_group_id && (task.assignee_sequence ?? 1) > 1 && task.assignee_id === me.id && !isFormerAssignee)}
+              canChangeStatus={task.assignee_id === me.id && taskReleased}
+              canRequestChanges={Boolean(taskReleased && task.task_group_id && (task.assignee_sequence ?? 1) > 1 && task.assignee_id === me.id && !isFormerAssignee)}
               canEditPriority={canManageTask}
               canEditUrgent={canManageTask}
             />

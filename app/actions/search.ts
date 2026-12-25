@@ -161,7 +161,7 @@ export async function searchTasks(value: string, filters: TaskSearchFilters, cur
 
   if (cursor) query = query.or(taskCursorFilter(cursor))
 
-  if (filters.scope === 'mine') query = query.eq('assignee_id', me.id)
+  if (filters.scope === 'mine') query = query.eq('assignee_id', me.id).eq('task_released', true)
   else if (filters.scope === 'assigned') {
     query = query.eq('assigned_by', me.id)
     if (filters.assignee) query = query.eq('assignee_id', filters.assignee)
@@ -323,7 +323,7 @@ export async function searchTaskBoard(
       const cursor = cursors[status]
       if (cursor) query = query.or(taskCursorFilter(cursor))
 
-      if (filters.scope === 'mine') query = query.eq('assignee_id', me!.id)
+      if (filters.scope === 'mine') query = query.eq('assignee_id', me!.id).eq('task_released', true)
       else if (filters.scope === 'assigned') {
         query = query.eq('assigned_by', me!.id)
         if (filters.assignee) query = query.eq('assignee_id', filters.assignee)

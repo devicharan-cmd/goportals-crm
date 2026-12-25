@@ -282,7 +282,7 @@ export function TaskForm(p: TaskFormProps) {
   const canEditAssignee = p.canEditAssignee ?? canEditAssignment
   const multiAssigneeCreate = p.mode === 'create'
   const multiAssigneeEdit = p.mode === 'edit' && Boolean(t?.task_group_id) && !p.schedule
-  const multiAssigneeSelect = multiAssigneeCreate || multiAssigneeEdit
+  const multiAssigneeSelect = multiAssigneeCreate || multiAssigneeEdit || (p.mode === 'edit' && !p.schedule && !t?.is_scheduled && t?.status !== 'completed' && t?.status !== 'cancelled')
   const deadlineRequired = p.mode === 'create' || canEditAssignment
   const scheduleOwnsDeadline = p.mode === 'edit' && Boolean(p.schedule)
   const ticketLinked = Boolean(form.ticket_id) && form.ticket_id !== NO_TICKET_OPTION
@@ -615,7 +615,9 @@ export function TaskForm(p: TaskFormProps) {
       department_id:   form.department_id || null,
       platform_id:     form.platform_ids[0] ?? null,
       platform_ids:    form.platform_ids,
-      assignee_id:     form.assignee_id || null,
+      assignee_id:     p.mode === 'edit' && !p.schedule && !t?.task_group_id && form.assignee_ids.length > 1
+        ? t?.assignee_id ?? null
+        : form.assignee_id || null,
       due_date:        form.due_date || null,
       deadline_type:   form.deadline_type || null,
       estimated_hours: form.estimated_hours ? Number(form.estimated_hours) : null,
@@ -695,6 +697,18 @@ export function TaskForm(p: TaskFormProps) {
       }
       savedTaskId = data.id
       savedTaskIds = [savedTaskId]
+      if (!multiAssigneeEdit && !p.schedule && form.assignee_ids.length > 1) {
+        const { data: expanded, error: expandError } = await supabase.rpc('expand_task_assignees', {
+          p_task_id: t!.id,
+          p_assignee_ids: form.assignee_ids,
+        })
+        if (expandError || !expanded?.length) {
+          setError(`Task details were saved, but assignees could not be updated: ${errorMessage(expandError ?? new Error('No workflow returned.'))}`)
+          setSaving(false)
+          return
+        }
+        savedTaskIds = (expanded as { task_id: string }[]).map(row => row.task_id)
+      }
       if (multiAssigneeEdit) {
         const { data: expanded, error: expandError } = await supabase.rpc('update_task_workflow_assignees', {
           p_task_id: t!.id,

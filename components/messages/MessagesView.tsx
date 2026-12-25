@@ -1625,7 +1625,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
             {deleted && <Ban size={15} className="shrink-0" aria-hidden="true"/>}
             <span className={deleted ? "truncate italic" : "truncate"}>{groupFile ? (last?.kind === 'image' ? 'Photo' : attachmentName || 'Document') : directFile ? attachmentName || (last?.kind === 'image' ? 'Photo' : 'Document') : deleted ? (outgoing ? 'You deleted this message' : 'This message was deleted') : chatPreview(chat, me.id)}</span></>}
         </span>
-        {chat.unread > 0 && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#C9EC5E] px-1.5 text-xs font-bold text-[#011B26]">{chat.unread}</span>}
+        {chat.unread > 0 && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#1D4B40] px-1.5 text-xs font-bold text-[#C9EC5E]">{chat.unread}</span>}
       </span>
     </span>
   </button>

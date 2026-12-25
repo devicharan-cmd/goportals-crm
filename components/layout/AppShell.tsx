@@ -836,6 +836,7 @@ export function AppShell({
                         : <span className={cn('inline-flex aspect-square min-w-5 items-center justify-center rounded-full p-0.5 text-[11px] font-bold leading-none',
                             item.badge === 'urgent'
                               ? 'shrink-0 bg-gradient-to-r from-red-600 to-rose-500 text-white'
+                              : item.badge === 'messages' ? 'bg-[#95C12C] text-white'
                               : 'bg-[#95C12C] text-[#011B26]')}>{count}</span>)}
                     </Link>
                   </li>

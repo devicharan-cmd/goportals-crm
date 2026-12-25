@@ -50,7 +50,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
       || taskFilters.department
       || taskFilters.due,
   )
-  const needsExactPageCount = scope === 'all' && hasTaskFilters
+  const needsExactPageCount = !board && hasTaskFilters
 
   function taskQuery(actorId: string) {
     let query = supabase.from('tasks').select(
@@ -158,6 +158,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
   return (
     <TaskSearchProvider
       initialTasks={tasks}
+      initialListTotalCount={taskResult?.count ?? null}
       initialTaskCursor={initialTaskCursor}
       initialHasMoreTasks={hasMoreTasks}
       initialBoardState={board ? {

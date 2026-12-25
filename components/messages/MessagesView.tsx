@@ -1296,17 +1296,30 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     else await refreshMessages()
     setMessageMenu(null)
   }
+  function isFailedSend(message: Message) {
+    return message.delivery === 'failed' || message.filePhase === 'failed'
+  }
+  function canSelectForDelete(message: Message) {
+    return message.senderId === me.id && !message.deletedAt && message.kind !== 'system' &&
+      (!message.delivery || isFailedSend(message))
+  }
+  async function removeFailedSend(id: string, conversationId: string) {
+    if (fileEntries.some(entry => entry.id === id)) await fileOutbox.remove(id)
+    else await chatOutbox.remove(id)
+    pendingMessages.current[conversationId] = (pendingMessages.current[conversationId] ?? []).filter(item => item.id !== id)
+    if (selectedRef.current === conversationId) setMessages(current => current.filter(item => item.id !== id))
+  }
   function toggleDeleteSelection(id: string) {
-    if (!messagesRef.current.some(message => message.id === id && message.senderId === me.id &&
-      !message.deletedAt && !message.delivery && message.kind !== 'system')) return
+    if (!displayMessages.some(message => message.id === id && message.senderId === me.id &&
+      canSelectForDelete(message))) return
     setDeleteSelection(current => current === null ? null :
       current.includes(id) ? current.filter(item => item !== id) : [...current, id])
   }
   async function deleteSelectedMessages() {
     if (!active || !deleteSelection?.length || deletingSelection) return
     const conversationId = active.id
-    const ids = deleteSelection.filter(id => messagesRef.current.some(message =>
-      message.id === id && message.senderId === me.id && !message.deletedAt && !message.delivery && message.kind !== 'system'))
+    const ids = deleteSelection.filter(id => displayMessages.some(message =>
+      message.id === id && canSelectForDelete(message)))
     if (ids.length !== deleteSelection.length) {
       setDeleteConfirm(false)
       setDeleteSelection(null)
@@ -1314,20 +1327,34 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       return
     }
     setDeletingSelection(true)
-    applyDeletedMessages(ids)
-    setDeleteConfirm(false)
-    setDeleteSelection(null)
     try {
-      const result = await supabase.rpc(active.kind === 'group' ? 'chat_delete_own_group_messages' : 'chat_delete_own_direct_messages', {
-        p_conversation_id: conversationId, p_message_ids: ids,
-      })
-      if (result.error) throw new Error(result.error.message)
+      const failedIds = ids.filter(id => displayMessages.some(message => message.id === id && isFailedSend(message)))
+      // A lost acknowledgement can leave a saved message marked failed locally.
+      // Resolve those IDs before deciding whether to delete for everyone.
+      let savedFailedIds: string[] = []
+      if (failedIds.length && navigator.onLine) {
+        const saved = await supabase.from('chat_messages').select('id').eq('conversation_id', conversationId)
+          .eq('sender_id', me.id).in('id', failedIds)
+        if (saved.error) throw saved.error
+        savedFailedIds = (saved.data ?? []).map(row => row.id as string)
+      }
+      const localIds = failedIds.filter(id => !savedFailedIds.includes(id))
+      const serverIds = ids.filter(id => !localIds.includes(id))
+      if (serverIds.length) {
+        const result = await supabase.rpc(active.kind === 'group' ? 'chat_delete_own_group_messages' : 'chat_delete_own_direct_messages', {
+          p_conversation_id: conversationId, p_message_ids: serverIds,
+        })
+        if (result.error) throw result.error
+        applyDeletedMessages(serverIds)
+      }
+      for (const id of localIds) await removeFailedSend(id, conversationId)
+      setDeleteConfirm(false)
+      setDeleteSelection(null)
       void loadInbox(conversationId)
       void refreshPins(conversationId)
     } catch {
       if (selectedRef.current === conversationId) {
         setError('Could not delete the selected messages. Please try again.')
-        for (const id of ids) void fetchOne(conversationId, id)
       }
     } finally {
       setDeletingSelection(false)
@@ -1504,7 +1531,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Escape') { setDeleteConfirm(false); setDeleteSelection(null) } }}
           className="w-full max-w-[280px] rounded-[28px] bg-white px-4 pb-4 pt-6 text-[#0a0a0a] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)]">
           <h2 id="gochat-delete-selected-title" className="mb-6 text-center text-[22px] font-normal leading-7">Delete {deleteSelection.length === 1 ? 'message' : 'messages'}?</h2>
-          <button type="button" onClick={() => void deleteSelectedMessages()} className="h-10 w-full rounded-full border border-black/20 px-6 text-sm font-normal text-[#b80531] hover:bg-black/5">Delete for everyone</button>
+          <button type="button" disabled={deletingSelection} onClick={() => void deleteSelectedMessages()} className="h-10 w-full rounded-full border border-black/20 px-6 text-sm font-semibold text-[#b80531] hover:bg-black/5">{deleteSelection.every(id => displayMessages.some(message => message.id === id && isFailedSend(message))) ? 'Delete' : 'Delete for everyone'}</button>
           <button type="button" autoFocus onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }} className="mt-2 h-10 w-full rounded-full px-4 text-sm font-semibold text-[var(--crm-review)] hover:bg-black/5">Cancel</button>
         </div>
       </div>, document.body)}
@@ -1632,14 +1659,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   onClickCapture={event => {
     if (!deleteSelection || (event.target as HTMLElement).closest('[data-delete-checkbox]')) return
     event.preventDefault(); event.stopPropagation()
-    if (m.senderId === me.id && !m.deletedAt && !m.delivery && m.kind !== 'system') toggleDeleteSelection(m.id)
+    if (canSelectForDelete(m)) toggleDeleteSelection(m.id)
   }} data-gochat-message-run-end={m.kind === 'system' || (index < displayMessages.length - 1 && (displayMessages[index + 1].kind === 'system' || displayMessages[index + 1].senderId !== m.senderId || new Date(displayMessages[index + 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString())) ? 'true' : undefined} className={`${highlighted === m.id ? 'gochat-message-jump-highlight' : ''} ${deleteSelection ? 'relative pl-[46px]' : ''} ${deleteSelection && deleteSelection.includes(m.id) ? 'bg-[color-mix(in_srgb,var(--crm-review)_8%,transparent)]' : ''} group flex ${m.kind === 'system' ? 'justify-center' : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>
-  {deleteSelection && m.senderId === me.id && m.kind !== 'system' && !m.deletedAt && !m.delivery &&
+  {deleteSelection && canSelectForDelete(m) &&
     <label data-delete-checkbox className="absolute left-[22px] top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center">
-      <input type="checkbox" aria-label={m.senderId === me.id ? "Select your message" : "Message cannot be deleted"} disabled={m.senderId !== me.id || !!m.deletedAt || !!m.delivery} checked={deleteSelection.includes(m.id)}
+      <input type="checkbox" aria-label="Select your message" checked={deleteSelection.includes(m.id)}
         onChange={() => toggleDeleteSelection(m.id)} className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"/>
-      <span aria-hidden="true" className="pointer-events-none flex h-6 w-6 items-center justify-center rounded-[4px] border-2 border-black/40 text-white peer-checked:border-[var(--crm-review)] peer-checked:bg-[var(--crm-review)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--crm-review)]">
-        {deleteSelection.includes(m.id) && <Check size={18} strokeWidth={2.5}/>}
+      <span aria-hidden="true" className="pointer-events-none flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border-[1.6px] border-[#959393] text-white peer-checked:border-[var(--crm-review)] peer-checked:bg-[var(--crm-review)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--crm-review)]">
+        {deleteSelection.includes(m.id) && <Check size={14} strokeWidth={2.5}/>}
       </span>
     </label>}
   {m.kind === 'system' ? <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
@@ -1667,14 +1694,13 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (pins.some(pin => pin.message.id === m.id)) void setMessagePin(m.id, 'unpin')
     else setPinDialog(m.id)
   } : undefined}
-  onSelectDelete={m.senderId === me.id && !m.deletedAt && !m.delivery
+  onSelectDelete={canSelectForDelete(m)
     ? () => { setDeleteSelection([m.id]); setDeleteConfirm(false); setEmojiOpen(false); setAttachOpen(false) } : undefined}
   onDelete={() => void messageAction(m.id, 'delete')}
   onHideDeleted={() => hideDeletedMessage(m.id)}
   onMessageSender={active.kind === 'group' && m.senderId !== me.id && active.members.some(member => member.id === m.senderId) ? (() => { const person = active.members.find(member => member.id === m.senderId); if (person) void startDirect(person) }) : undefined}
   onReact={emoji => void messageAction(m.id, 'react', emoji)}
   onRetry={() => { const entry = fileEntries.find(item => item.id === m.id); if (entry) void fileOutbox.retry(entry).catch(() => setError('Could not retry this file.')); else void retryMessage(m) }}
-  onCancelFile={() => void fileOutbox.remove(m.id).catch(() => setError('Could not cancel this file.'))}
   onVote={id => void vote(id)}/>}</div></Fragment>})}</div>)}</div> : loadedConversation === active.id && active.kind === 'direct'
           ? <EmptyDirectConversation/>
           : loadedConversation === active.id ? <div className="mt-auto pb-3 text-center text-sm text-[#66726c]">No messages yet.</div> : null}</div>

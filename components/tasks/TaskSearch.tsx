@@ -97,6 +97,7 @@ const emptyBoardStatusCounts = Object.fromEntries(TASK_STATUS_OPTIONS.map(option
 
 export function TaskSearchProvider({
   initialTasks,
+  initialListTotalCount,
   initialNames,
   initialTaskAssigners,
   initialHasMoreTasks,
@@ -119,6 +120,7 @@ export function TaskSearchProvider({
   children,
 }: {
   initialTasks: TaskSummary[]
+  initialListTotalCount: number | null
   initialNames: Record<string, string>
   initialTaskAssigners: Record<string, TaskAssignerInfo>
   initialHasMoreTasks: boolean
@@ -160,7 +162,7 @@ export function TaskSearchProvider({
   const [boardHasMoreByStatus, setBoardHasMoreByStatus] = useState<Record<TaskStatus, boolean>>(initialBoardState?.hasMoreByStatus ?? emptyBoardHasMore)
   const [boardCursorsByStatus, setBoardCursorsByStatus] = useState<TaskBoardCursors>(initialBoardState?.cursorsByStatus ?? {})
   const [boardStatusCounts, setBoardStatusCounts] = useState<TaskBoardStatusCounts>(initialBoardState?.statusCounts ?? emptyBoardStatusCounts)
-  const [listTotalCount, setListTotalCount] = useState<number | null>(null)
+  const [listTotalCount, setListTotalCount] = useState<number | null>(initialListTotalCount)
   const [loadingMoreTasks, setLoadingMoreTasks] = useState(false)
   const [serverScopeCounts, setServerScopeCounts] = useState(initialScopeCounts)
   const [pendingMyTaskCountDelta, setPendingMyTaskCountDelta] = useState(0)
@@ -281,7 +283,7 @@ export function TaskSearchProvider({
         boardHasMoreByStatus: initialBoardState?.hasMoreByStatus ?? emptyBoardHasMore,
         boardCursorsByStatus: initialBoardState?.cursorsByStatus ?? {},
         boardStatusCounts: initialBoardState?.statusCounts ?? emptyBoardStatusCounts,
-        listTotalCount: null,
+        listTotalCount: initialListTotalCount,
       }
       scopeCache.current.set(cacheKey, snapshot)
       setTasks(snapshot.tasks)
@@ -412,7 +414,7 @@ export function TaskSearchProvider({
       active = false
       if (taskRequestId.current === requestId) taskRequestId.current += 1
     }
-  }, [activeBoard, activeScope, assignee, assignedBy, board, client, currentFilters, dateBy, department, due, editableTaskActorId, initialBoardState, initialHasMoreTasks, initialNames, initialTaskAssigners, initialTaskCursor, initialTasks, query, scope, scopeFilterOverrides, status])
+  }, [activeBoard, activeScope, assignee, assignedBy, board, client, currentFilters, dateBy, department, due, editableTaskActorId, initialBoardState, initialHasMoreTasks, initialListTotalCount, initialNames, initialTaskAssigners, initialTaskCursor, initialTasks, query, scope, scopeFilterOverrides, status])
 
   const handleSearch = useCallback((value: string) => setQuery(value), [])
   const changeFilters = useCallback((nextFilters: Omit<TaskSearchFilters, 'scope' | 'board'>) => {
@@ -666,7 +668,7 @@ export function TaskSearchProvider({
       })
   }, [activeBoard, activeScope, boardCursorsByStatus, boardHasMoreByStatus, currentFilters, hasMoreTasks, loadingMoreTasks, nextTaskCursor, query, scopeFilterOverrides, searching])
   const hasBoardFilters = Boolean(
-    query.trim() || currentFilters.client || currentFilters.assignee
+    query.trim() || (!activeBoard && currentFilters.status !== 'all') || currentFilters.client || currentFilters.assignee
     || currentFilters.assignedBy || currentFilters.department || currentFilters.due,
   )
   const filteredBoardTaskCount = Object.values(boardStatusCounts).reduce((total, count) => total + count, 0)
@@ -675,7 +677,12 @@ export function TaskSearchProvider({
     all: activeScope === 'all' && hasBoardFilters
       ? activeBoard ? filteredBoardTaskCount : listTotalCount
       : serverScopeCounts.all,
-    mine: serverScopeCounts.mine === null
+    assigned: activeScope === 'assigned' && hasBoardFilters
+      ? activeBoard ? filteredBoardTaskCount : listTotalCount
+      : serverScopeCounts.assigned,
+    mine: activeScope === 'mine' && hasBoardFilters
+      ? activeBoard ? filteredBoardTaskCount : listTotalCount
+      : serverScopeCounts.mine === null
       ? null
       : Math.max(0, serverScopeCounts.mine + pendingMyTaskCountDelta),
   }

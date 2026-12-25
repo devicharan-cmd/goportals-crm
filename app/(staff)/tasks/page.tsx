@@ -64,7 +64,7 @@ export default async function TasksPage(props: { searchParams: Promise<SP> }) {
       .range(0, TASK_PAGE_SIZE)
 
     if (scope === 'mine') {
-      query = query.eq('assignee_id', actorId)
+      query = query.eq('assignee_id', actorId).eq('task_released', true)
     } else if (scope === 'assigned') {
       query = query.eq('assigned_by', actorId)
       if (searchParams.assignee) query = query.eq('assignee_id', searchParams.assignee)

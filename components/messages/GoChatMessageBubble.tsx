@@ -311,7 +311,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       setToolbarActive(true)
       positionToolbar()
       if (event.target.matches(':focus-visible')) setPdfInteracted(false)
-    }} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max ${m.replyTo && !m.deletedAt ? 'max-w-[65%]' : 'max-w-[80%]'} rounded-[7.5px] ${hasAttachment ? 'p-[3px]' : 'pl-[9px] pr-[7px] pt-[6px] pb-[8px]'} shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : 'gochat-message-bubble-incoming'} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
+    }} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max ${m.replyTo && !m.deletedAt ? 'max-w-[65%]' : 'max-w-[80%]'} rounded-[7.5px] ${hasAttachment ? 'p-[3px]' : 'pl-[9px] pr-[7px] pt-[6px] pb-[8px]'} shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : `${group ? '' : 'ml-3'} gochat-message-bubble-incoming`} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
       {!m.deletedAt && mine && <span aria-hidden="true" className="pointer-events-none absolute -right-2 top-0 h-2.5 w-2 [clip-path:path('M0_0H8C4_2_2.5_5.5_0_10Z')] gochat-message-bubble-outgoing" />}
       {!m.deletedAt && !mine && showSender && <svg aria-hidden="true" width="8" height="13" viewBox="0 0 8 13" className="pointer-events-none absolute -left-2 top-0">
         <path fill="#00000020" d="M1.533,3.568L8,12.193V1H2.812 C1.042,1,0.474,2.156,1.533,3.568z" />
@@ -322,7 +322,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         <GoChatForwardIcon/>
         <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded bg-[#202c33] px-2 py-1 text-[12px] font-normal text-white opacity-0 transition-opacity delay-500 group-hover/forward:opacity-100 group-focus-visible/forward:opacity-100 motion-reduce:transition-none">Forward</span>
       </button>}
-      {(!pdfInteracted || menuOpen || pickerOpen) && <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100 ${hasAttachment ? (toolbarAbove ? 'bottom-full left-0 pb-1' : 'top-0 left-0') : toolbarAbove ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-0 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-has-[:focus-visible]/message:pointer-events-auto'}`}>
+      {(!pdfInteracted || menuOpen || pickerOpen) && <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100 ${hasAttachment ? (toolbarAbove ? `bottom-full pb-1 ${mine ? 'left-0' : 'right-0'}` : `top-0 ${mine ? 'left-0' : 'right-0'}`) : toolbarAbove ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-0 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-has-[:focus-visible]/message:pointer-events-auto'}`}>
         <div className="flex items-center gap-0.5 rounded-full border border-[#d6dad0] bg-[#fdfdfa] px-1 py-0.5 text-[#66726c] shadow-sm">
           {!m.deletedAt && <>
             <span className="gochat-message-tool">

@@ -438,6 +438,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       element.scrollTop = top + element.scrollHeight - height
       scrollAnchor.current = null
     } else if (nearBottom.current) element.scrollTop = element.scrollHeight
+    const keepLatestMessageInView = () => {
+      if (nearBottom.current && !scrollAnchor.current) element.scrollTop = element.scrollHeight
+    }
+    const observer = new ResizeObserver(keepLatestMessageInView)
+    observer.observe(element)
+    const list = element.querySelector('.gochat-message-list')
+    if (list) observer.observe(list)
+    return () => observer.disconnect()
   }, [messages, selected])
 
   const signFiles = useCallback(async (paths: string[]) => {
@@ -1655,7 +1663,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         onMenu={() => setMenu(!menu)} onPreference={action => void preference(action)}
       />
         {!selection && <GoChatPinBanner pins={pins} viewerId={me.id} fileUrls={signedUrls} onJump={messageId => void jumpToPinned(messageId)} onUnpin={canPinMessages ? messageId => void setMessagePin(messageId, 'unpin') : undefined}/>}
-        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto pb-3">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="gochat-message-list mt-auto">{messageDays.map(day => <div key={day.date} className="gochat-message-day"><div className="sticky top-2 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>{day.indices.map(index => { const m = displayMessages[index]; return <Fragment key={m.id}><div key={m.id} data-gochat-message-id={m.id}
+        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="gochat-message-list mt-auto">{messageDays.map(day => <div key={day.date} className="gochat-message-day"><div className="sticky top-2 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>{day.indices.map(index => { const m = displayMessages[index]; return <Fragment key={m.id}><div key={m.id} data-gochat-message-id={m.id}
   onClickCapture={event => {
     if (!deleteSelection || (event.target as HTMLElement).closest('[data-delete-checkbox]')) return
     event.preventDefault(); event.stopPropagation()

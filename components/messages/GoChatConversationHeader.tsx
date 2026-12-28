@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
-import { BellOff, ChevronLeft, Info, MoreVertical, Pin, X } from 'lucide-react'
+import { Fragment, useEffect, useRef, type ReactNode } from 'react'
+import { BellOff, ChevronLeft, CircleMinus, CircleX, Download, Info, LogOut, MoreVertical, Palette, Pin, UserPlus } from 'lucide-react'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
 
-export function GoChatConversationHeader({ person, group, title, subtitle, videoAction, menuOpen, pinned, muted, disabled = false, onBack, onInfo, onMenu, onPreference }: {
+export function GoChatConversationHeader({ person, group, title, subtitle, videoAction, menuOpen, pinned, canAddMember, muted, disabled = false, onBack, onInfo, onMenu, onPreference }: {
   person: { name: string; avatar: string | null; role?: string }
   group: boolean
   title: string
@@ -10,6 +10,7 @@ export function GoChatConversationHeader({ person, group, title, subtitle, video
   videoAction: ReactNode
   menuOpen: boolean
   pinned: boolean
+  canAddMember: boolean
   muted: boolean
   disabled?: boolean
   onBack: () => void
@@ -17,10 +18,27 @@ export function GoChatConversationHeader({ person, group, title, subtitle, video
   onMenu: () => void
   onPreference: (action: string) => void
 }) {
+  const menuRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (event: Event) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) onMenu()
+    }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') onMenu() }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape) }
+  }, [menuOpen, onMenu])
   const actions = [
-    { action: pinned ? 'unpin' : 'pin', Icon: Pin },
-    { action: muted ? 'unmute' : 'mute', Icon: BellOff },
-    { action: 'clear', Icon: X },
+    ...(group && canAddMember ? [{ action: 'add-member', label: 'Add member', Icon: UserPlus }] : []),
+    { action: 'info', label: group ? 'Group info' : 'Contact info', Icon: Info },
+    { action: muted ? 'unmute' : 'mute', label: muted ? 'Unmute notifications' : 'Mute notifications', Icon: BellOff },
+    { action: 'theme', label: 'Chat theme', Icon: Palette },
+    { action: pinned ? 'unpin' : 'pin', label: pinned ? 'Unpin chat' : 'Pin chat', Icon: Pin },
+    { action: 'export', label: 'Export chat', Icon: Download },
+    { action: 'close', label: 'Close chat', Icon: CircleX },
+    { action: 'clear', label: 'Clear chat', Icon: CircleMinus },
+    ...(group ? [{ action: 'leave', label: 'Exit group', Icon: LogOut }] : []),
   ]
   const identity = <>
     <ChatAvatar group={group} person={person}/>
@@ -34,13 +52,18 @@ export function GoChatConversationHeader({ person, group, title, subtitle, video
     <button disabled={disabled} className="md:hidden disabled:cursor-not-allowed" onClick={onBack} aria-label="Back"><ChevronLeft/></button>
     {disabled
       ? <div className={`${identityClass} cursor-pointer`}>{identity}</div>
-      : <button className={identityClass} onClick={onInfo}>{identity}</button>}
+      : <div className={`${identityClass} relative self-stretch`}>
+          {identity}
+          <button type="button" className="absolute inset-y-0 -left-4 w-[calc(100%_+_1rem)] cursor-pointer" aria-label={group ? 'Group info' : 'Contact info'} onClick={onInfo}/>
+        </div>}
     {videoAction}
-    <button disabled={disabled} className="gochat-header-action" onClick={onInfo} aria-label="Chat info"><Info size={19}/></button>
-    <div className="relative">
+    <div className="relative ml-1" ref={menuRef}>
       <button disabled={disabled} onClick={onMenu} aria-label="Chat menu" className="gochat-header-action"><MoreVertical size={19}/></button>
-      {menuOpen && !disabled && <div className="absolute right-0 top-10 z-20 w-44 rounded-xl border bg-[#fdfdfa] p-1 shadow-lg">
-        {actions.map(({ action, Icon }) => <button key={action} onClick={() => onPreference(action)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-[#f2f4ee]"><Icon size={15}/>{action}</button>)}
+      {menuOpen && !disabled && <div role="menu" style={{ fontFamily: '"Roboto Variable", Roboto, "Helvetica Neue", Helvetica, sans-serif' }} className="absolute right-0 top-full z-30 mt-1 max-h-[min(70vh,520px)] w-[212px] overflow-y-auto rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] p-1 shadow-[0_3px_12px_rgba(0,0,0,0.14)]">
+        {actions.map(({ action, label, Icon }) => <Fragment key={action}>
+          {action === 'clear' && <div role="separator" className="mx-2 my-1 border-t border-black/10"/>}
+          <button type="button" role="menuitem" onClick={() => onPreference(action)} className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[14px] font-normal leading-5 tracking-[0.16px] ${action === 'clear' ? 'text-[#a33434] hover:bg-[#FEF3F2] focus-visible:bg-[#FEF3F2]' : `hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee] ${action === 'leave' ? 'text-[#a33434]' : 'text-[#0a0a0a]'}`}`}><span className="flex w-6 shrink-0 justify-center"><Icon size={18} strokeWidth={2}/></span>{label}</button>
+        </Fragment>)}
       </div>}
     </div>
   </header>

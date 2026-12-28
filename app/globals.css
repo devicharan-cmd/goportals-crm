@@ -1536,6 +1536,26 @@ button[aria-haspopup="listbox"]:focus {
 .gochat-message-day > [data-gochat-message-id] {
   padding-block-end: 2px;
 }
+.gochat-message-day > :is([data-forward-selection="true"], [data-delete-selection="true"]) {
+  position: relative;
+}
+.gochat-message-day > :is([data-forward-selected="true"], [data-delete-selected="true"])::before {
+  content: "";
+  position: absolute;
+  inset: 0 -12px;
+  background: rgba(0, 128, 105, 0.08);
+  pointer-events: none;
+}
+:is([data-forward-selection="true"] > [data-forward-select], [data-delete-selection="true"] > [data-delete-checkbox]) {
+  left: 10px;
+  width: 24px;
+}
+[data-forward-personal-incoming="true"] {
+  padding-inline-start: 32px;
+}
+[data-forward-group-incoming="true"] [data-gochat-sender-avatar] {
+  visibility: hidden;
+}
 .gochat-message-day > [data-gochat-message-run-end="true"] {
   padding-block-end: 12px;
 }
@@ -2402,6 +2422,18 @@ button[aria-haspopup="listbox"]:focus {
   line-height: 21px;
   text-align: center;
   box-shadow: 0 1px 0.5px var(--color-0b141a-a13);
+}
+
+.gochat-notice-history-link {
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gochat-notice-history-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 .gochat-pin-permissions {

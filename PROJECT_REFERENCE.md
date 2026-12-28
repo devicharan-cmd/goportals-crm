@@ -175,6 +175,7 @@ The staff Tasks board and client portal Tasks board both render the shared `Task
 - Migration `305_gochat_message_pins.sql` adds shared conversation message pins. Migration `306_gochat_pin_permissions_and_notices.sql` adds an admin-controlled group settings switch for member name, image, and pin changes and publishes pin notices as message events. Apply it manually before using message pinning. Participants can pin messages for 24 hours, 7 days, or always. Up to four active pins are retained, with the oldest removed when a fifth is added. Deleted and expired messages no longer appear in the banner. Pinning a conversation in the inbox remains a separate preference.
 - Migration `307_gochat_member_history.sql` adds explicit history sharing when group admins add members. Apply it manually after 306. New members receive future messages by default. Admins can share the last 25 or 40 visible messages and all available visible pins. Existing memberships retain their current history.
 - Migration `308_gochat_file_forwarding.sql` adds forwarding a file to multiple accessible conversations with an optional caption. Apply it manually after 307. The picker includes the source group and excludes the current user as a direct recipient. Text forwarding remains unchanged.
+- Migration `319_gochat_message_mentions.sql` stores group text mentions using existing profile IDs and text positions. Apply it manually after earlier pending migrations. Mention notifications are not implemented.
 
 ## Notifications and realtime
 

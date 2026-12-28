@@ -2,7 +2,6 @@
 
 import { useLayoutEffect, useRef, type ClipboardEventHandler, type KeyboardEventHandler, type RefObject } from 'react'
 import { emojiSequence } from './GoChatEmojiText'
-import { goChatReferenceFont } from './gochat-reference-font'
 
 function selectionOffsets(field: HTMLElement) {
   const selection = window.getSelection()
@@ -130,7 +129,7 @@ export function GoChatComposerInput({ fieldRef, value, onChange, onPaste, onKeyD
     onChange(next)
   }
 
-  return <div className="gochat-composer-field" style={{ fontFamily: `"Roboto Variable", ${goChatReferenceFont.style.fontFamily}, "Helvetica Neue", Helvetica, sans-serif` }}>
+  return <div className="gochat-composer-field" style={{ fontFamily: 'Roboto, "Helvetica Neue", Helvetica, sans-serif' }}>
     <div ref={fieldRef} contentEditable suppressContentEditableWarning role="textbox" aria-label="Message" aria-placeholder="Type a message"
     aria-multiline="true" data-empty={!value || undefined} data-trailing-line={value.endsWith('\n') || undefined} spellCheck={false}
     className="gochat-composer-input"

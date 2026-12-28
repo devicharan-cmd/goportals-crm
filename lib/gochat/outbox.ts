@@ -1,13 +1,24 @@
 'use client'
+import type { GoChatMention } from './mentions'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 export type OutboxEntry = {
   id: string
   profileId: string
   conversationId: string
   body: string
+  mentions?: GoChatMention[]
   replyTo: string | null
   createdAt: string
   failed?: boolean
+}
+
+export function sendGoChatText(client: SupabaseClient, entry: Pick<OutboxEntry, 'id' | 'conversationId' | 'body' | 'replyTo' | 'mentions'>) {
+  const args = { p_conversation_id: entry.conversationId, p_body: entry.body,
+    p_reply_to: entry.replyTo, p_message_id: entry.id }
+  return entry.mentions?.length
+    ? client.rpc('chat_send_with_mentions', { ...args, p_mentions: entry.mentions })
+    : client.rpc('chat_send_message', args)
 }
 
 function openOutbox(): Promise<IDBDatabase> {

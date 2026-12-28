@@ -57,7 +57,7 @@ export function GoChatQuotedMessage({ source, label, text, thumbnail, onJump, na
     <span aria-hidden="true" className={`w-1 shrink-0 self-stretch rounded-l-[7.5px] ${accentClass ? `${accentClass} bg-current` : 'bg-[#1b8755]'}`}/>
     <span className="flex min-w-0 flex-1 overflow-hidden py-[4px] pr-3 pb-2 pl-2">
       <span className="min-w-0 flex-1 overflow-hidden">
-        <span className={`block truncate text-[12.8px] font-medium leading-[22px] ${label !== 'You' ? '-ml-[2px]' : ''} ${nameClass ?? 'text-[#1b8755]'}`}>{label}</span>
+        <span className={`block truncate text-[12.8px] font-medium leading-[22px] ${nameClass ?? 'text-[#1b8755]'}`}>{label}</span>
         <span className="flex items-start gap-[3px] text-[13.2px] font-normal leading-5 text-black/60">
           {document ? <FileText aria-hidden="true" size={20} className="shrink-0"/>
             : media && !image ? source?.kind === 'video' ? <Video aria-hidden="true" size={20} className="shrink-0"/> : <ImageIcon aria-hidden="true" size={20} className="shrink-0"/> : null}

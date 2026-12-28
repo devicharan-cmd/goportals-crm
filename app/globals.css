@@ -5031,6 +5031,9 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
 }
 .gochat-clear-dialog button { border-radius: 9999px; }
 .gochat-clear-dialog button:last-child { color: #1b8755; }
+.gochat-clear-dialog button:first-child { color: #008069; }
+.gochat-clear-dialog button.gochat-clear-everyone { color: #b80531; border: 1px solid #d1d7db; }
+.gochat-clear-dialog button:disabled { opacity: .6; cursor: wait; }
 
 /* WhatsApp's captured sidebar is 460.8 CSS px wide. Scale its dimensions
    to the 302px desktop sidebar without stretching text or icons. */

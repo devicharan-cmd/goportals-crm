@@ -1009,6 +1009,16 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       void loadInbox(id)
       return
     }
+    if (event.event_kind === 'group_history_cleared') {
+      if (id === selectedRef.current) {
+        setMessages([])
+        setOlderAvailable(false)
+        void fetchLatest(id)
+        void refreshPins(id)
+      }
+      void loadInbox(id)
+      return
+    }
     if (event.event_kind === 'membership' && id === selectedRef.current) {
       void supabase.rpc('chat_inbox_item', { p_conversation_id: id }).then(result => {
         if (!result.error && !result.data && selectedRef.current === id) {
@@ -2239,12 +2249,25 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       onAdminsChanged={async () => { await loadInbox(); await fetchLatest(active.id) }}
       allowed={groupSettingsAllowed} postingAllowed={postingAllowed} onPostingChange={allowed => void updateGroupPostingPermission(allowed)} error={groupSettingsError} onRetry={() => void retryGroupSettings()}
       pending={pinPermissionPending} onBack={() => setPinPermissionsOpen(false)} onChange={allowed => void updateGroupPinPermission(allowed)}/>}
-    {clearChatId && active?.id === clearChatId && <GoChatClearChatDialog title={active.title} onClose={() => setClearChatId(null)}
-      onConfirm={async () => {
+    {clearChatId && active?.id === clearChatId && <GoChatClearChatDialog title={active.title} isGroup={active.kind === 'group'} onClose={() => setClearChatId(null)}
+      onConfirm={async scope => {
         if (active.kind === 'group' && !active.members.find(member => member.id === me.id)?.admin) return 'Group admin required.'
-        const result = await supabase.rpc('chat_set_preference', { p_conversation_id: clearChatId, p_action: 'clear' })
-        if (result.error) return result.error.message
-        if (selectedRef.current === clearChatId) setMessages([])
+        if (scope === 'everyone') {
+          if (active.kind !== 'group') return 'Group unavailable.'
+          const response = await fetch('/api/gochat/groups/clear', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: clearChatId })
+          })
+          const body = await response.json()
+          if (!response.ok) return body.error || 'Could not clear this group chat.'
+        } else {
+          const result = await supabase.rpc('chat_set_preference', { p_conversation_id: clearChatId, p_action: 'clear' })
+          if (result.error) return result.error.message
+        }
+        if (selectedRef.current === clearChatId) {
+          setMessages([])
+          if (scope === 'everyone') void fetchLatest(clearChatId)
+          void refreshPins(clearChatId)
+        }
         await loadInbox()
         return null
       }}/>}

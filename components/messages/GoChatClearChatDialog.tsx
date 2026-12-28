@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-export function GoChatClearChatDialog({ title, onClose, onConfirm }: {
+export function GoChatClearChatDialog({ title, isGroup, onClose, onConfirm }: {
   title: string
+  isGroup: boolean
   onClose: () => void
-  onConfirm: () => Promise<string | null>
+  onConfirm: (scope: 'me' | 'everyone') => Promise<string | null>
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -18,11 +19,11 @@ export function GoChatClearChatDialog({ title, onClose, onConfirm }: {
     cancel.current?.focus()
     return () => element.close()
   }, [])
-  async function confirm() {
+  async function confirm(scope: 'me' | 'everyone') {
     if (pending) return
     setPending(true)
     try {
-      const message = await onConfirm()
+      const message = await onConfirm(scope)
       if (message) setError(message)
       else onClose()
     } catch { setError('Could not clear this chat. Please try again.') }
@@ -31,9 +32,11 @@ export function GoChatClearChatDialog({ title, onClose, onConfirm }: {
   return <dialog ref={dialog} className="gochat-clear-dialog gochat-reference-font" aria-labelledby="gochat-clear-title"
     onCancel={event => { event.preventDefault(); if (!pending) onClose() }}>
     <h2 id="gochat-clear-title">Clear chat “{title}”?</h2>
-    <p>This clears the messages for you. Other members will still have their messages.</p>
+    <p>{isGroup ? 'Clear the messages for yourself or permanently for everyone in this group.' : 'This clears the messages for you. The other person will still have their messages.'}</p>
+    {isGroup && <p>Clear for everyone permanently deletes the group’s messages and cannot be undone.</p>}
     {error && <p role="alert">{error}</p>}
-    <div><button type="button" disabled={pending} onClick={() => void confirm()}>Clear chat</button>
+    <div><button type="button" disabled={pending} onClick={() => void confirm('me')}>{isGroup ? 'Clear for me' : 'Clear chat'}</button>
+      {isGroup && <button className="gochat-clear-everyone" type="button" disabled={pending} onClick={() => void confirm('everyone')}>Clear for everyone</button>}
       <button ref={cancel} type="button" disabled={pending} onClick={onClose}>Cancel</button></div>
   </dialog>
 }

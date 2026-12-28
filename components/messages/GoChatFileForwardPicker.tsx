@@ -19,9 +19,10 @@ export type FileForwardRecipient = {
   recent: boolean
 }
 
-export function GoChatFileForwardPicker({ recipients, caption, busy, error, onClose, onForward }: {
+export function GoChatFileForwardPicker({ recipients, caption, messageCount = 1, busy, error, onClose, onForward }: {
   recipients: FileForwardRecipient[]
   caption: string
+  messageCount?: number
   busy: boolean
   error: string | null
   onClose: () => void
@@ -71,7 +72,7 @@ export function GoChatFileForwardPicker({ recipients, caption, busy, error, onCl
     }}>
     <header className={styles.header}>
       <button type="button" aria-label="Close" disabled={busy} onClick={onClose}><X size={20}/></button>
-      <h2 id="gochat-file-forward-title">Forward message to</h2>
+      <h2 id="gochat-file-forward-title">Forward {messageCount === 1 ? 'message' : 'messages'} to</h2>
     </header>
     <div className={styles.searchArea}>
       <div className={styles.search}>
@@ -95,10 +96,10 @@ export function GoChatFileForwardPicker({ recipients, caption, busy, error, onCl
       {!matches.length && <p className={styles.empty}>No chats found</p>}
     </div>
     {!!chosen.length && <footer className={styles.footer}>
-      <div className={styles.caption}>
+      {messageCount === 1 && <div className={styles.caption}>
         <textarea ref={captionInput} aria-label="Add a message" placeholder="Add a message" value={message} maxLength={10000}
           rows={1} disabled={busy} onChange={event => setMessage(event.target.value)}/>
-      </div>
+      </div>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <div className={styles.actions}>
         <span title={chosen.map(item => item.name).join(', ')}>{chosen.map(item => item.name).join(', ')}</span>

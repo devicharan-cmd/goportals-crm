@@ -11,6 +11,48 @@ import type { AppRole } from '@/types/database'
 
 type HistoryCount = 0 | 25 | 40
 
+export function GoChatShareHistoryDialog({ available, onClose, onShare }: {
+  available: number
+  onClose: () => void
+  onShare: (count: number | null) => Promise<string | null>
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [choice, setChoice] = useState<number | null>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    const element = dialog.current
+    if (!element) return
+    element.showModal()
+    return () => element.close()
+  }, [])
+  async function submit() {
+    setPending(true)
+    setError(null)
+    try {
+      const message = await onShare(choice)
+      if (message) setError(message)
+      else onClose()
+    } catch { setError('Unable to share message history. Please try again.') }
+    finally { setPending(false) }
+  }
+  return <dialog ref={dialog} className={`${goChatReferenceFont.className} gochat-history-dialog`}
+    aria-labelledby="gochat-share-history-title"
+    onCancel={event => { event.preventDefault(); if (!pending) onClose() }}>
+    <header><button type="button" aria-label="Back" disabled={pending} onClick={onClose}><ArrowLeft size={24}/></button>
+      <h2 id="gochat-share-history-title">Send messages</h2></header>
+    <fieldset><legend className="sr-only">Number of recent messages</legend>
+      {([null, ...(available > 50 ? [50] : []), ...(available > 25 ? [25] : [])] as (number | null)[]).map(value =>
+        <label key={value ?? 'all'}><input type="radio" name="share-history-count" checked={choice === value}
+          onChange={() => setChoice(value)}/><span>{value === null ? `Last ${available} (all)` : `Last ${value}`}</span></label>)}
+    </fieldset>
+    <p>All available pinned messages will be included.</p>
+    {error && <p role="alert">{error}</p>}
+    <footer><button type="button" className="gochat-pin-cancel" disabled={pending} onClick={onClose}>Cancel</button>
+      <button type="button" className="gochat-pin-confirm" disabled={pending} onClick={() => void submit()}>{pending ? 'Sending…' : 'Done'}</button></footer>
+  </dialog>
+}
+
 function DiscardMembersDialog({ onCancel, onDiscard }: { onCancel: () => void; onDiscard: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)

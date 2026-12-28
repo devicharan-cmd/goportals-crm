@@ -1,0 +1,136 @@
+.picker[role='listbox'] {
+  position: absolute;
+  bottom: calc(100% - 6px);
+  left: 91px;
+  z-index: 20;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  max-width: calc(100% - 99px);
+  max-height: min(280px, 45vh);
+  margin-bottom: 0;
+  padding: 10px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: #fff;
+  color: #0a0a0a;
+  font-family: Roboto, "Helvetica Neue", Helvetica, sans-serif;
+  font-weight: 400;
+  letter-spacing: normal;
+  box-shadow: 0 2px 10px rgba(11, 20, 26, .16), 0 2px 5px rgba(11, 20, 26, .26);
+  animation: none;
+}
+
+.option {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px;
+  border-radius: 8px;
+}
+
+.option[aria-selected='true'] .row {
+  background: rgba(194, 189, 184, .15);
+}
+
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: 0 0 32px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.avatar > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.allAvatar {
+  position: relative;
+  background: #f7f5f3;
+  color: rgba(0, 0, 0, .6);
+  border: 0;
+}
+
+.allAvatar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(0, 0, 0, .12);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.allAvatar svg {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: #f7f5f3;
+}
+
+.label {
+  display: block;
+  min-width: 0;
+}
+
+.name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  letter-spacing: .16px;
+}
+
+.personName {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: normal;
+}
+
+.description {
+  display: block;
+  color: rgba(0, 0, 0, .6);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  letter-spacing: normal;
+}

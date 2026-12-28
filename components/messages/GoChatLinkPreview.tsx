@@ -43,6 +43,8 @@ export function GoChatLinkPreview({ url, preview, onDismiss }: {
   url: string; preview: Preview; onDismiss?: () => void
 }) {
   const inner = <>
+    {/* Preview images are already size-limited data URLs from the server. */}
+    {/* eslint-disable-next-line @next/next/no-img-element */}
     {preview.image && <img className="gochat-preview-image" src={preview.image} alt=""/>}
     <span className="gochat-preview-copy">
       <strong>{preview.title}</strong>

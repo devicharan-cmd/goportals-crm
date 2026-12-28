@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, CircleMinus, History, Info, MessageSquareText, MoreVertical, Search, Shield, UserRoundPlus, UserMinus, UserPlus, UsersRound, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, MessageSquareText, UsersRound, X } from 'lucide-react'
+import { GoChatMemberIcon } from './GoChatMemberIcon'
 import { createClient } from '@/lib/supabase/client'
 import { ChatAvatar } from './ChatAvatar'
 import type { Person } from './MessagesView'
@@ -46,7 +47,7 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
   onOpenGroup: (id: string) => void
 }) {
   const supabase = useMemo(() => createClient(), [])
-  const dialog = useRef<HTMLElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const [members, setMembers] = useState<Member[]>([])
   const [loading, setLoading] = useState(true)
@@ -72,17 +73,11 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
   const [revision, setRevision] = useState(0)
 
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
-      event.preventDefault()
-      if (screen !== 'members') { if (startChanges) onClose(); else setScreen('members') }
-      else if (commonMember || menu || filterOpen) { setCommonMember(null); setMenu(null); setFilterOpen(false) }
-      else if (selected.length || searchOpen) { setSelected([]); setSearchOpen(false); setQuery('') }
-      else onClose()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [screen, startChanges, onClose, commonMember, menu, filterOpen, selected.length, searchOpen])
+    const element = dialog.current
+    if (!element) return
+    element.showModal()
+    return () => element.close()
+  }, [])
   useEffect(() => { if (searchOpen) searchInput.current?.focus() }, [searchOpen])
   useEffect(() => {
     if (!notice) return
@@ -112,12 +107,14 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
   }, [supabase, conversationId, membershipKey, revision])
 
   const isAdmin = !!members.find(member => member.id === meId)?.admin
-  const creatorIsAdmin = !!members.find(member => member.id === creatorId)?.admin
+  function commonGroups(member: Member) {
+    if (member.id === meId) return []
+    return member.commonGroups.filter(group => group.id !== conversationId)
+  }
   function allowed(member: Member, action: Action) {
     if (!isAdmin || member.id === meId) return false
     if (action === 'remove') return !member.admin
-    return !(action === 'demote' && member.id === creatorId) && (!creatorIsAdmin || creatorId === meId)
-      && (action === 'promote' ? !member.admin : !!member.admin)
+    return action === 'promote' ? !member.admin : !!member.admin
   }
   const visible = members.filter(member => (filter === 'all' || member.admin)
     && member.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
@@ -126,7 +123,7 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
       switch (sort.column) {
         case 'name': return member.name
         case 'role': return member.admin ? 1 : 0
-        case 'groups': return member.commonGroups.length
+        case 'groups': return commonGroups(member).length
         case 'joined': return Date.parse(member.joinedAt) || 0
         case 'adder': return member.addedByName ?? ''
       }
@@ -143,13 +140,14 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
   }
   function openHistory(member: Member) {
     setMenu(null)
-    if (member.historyNoticeId) setHistoryMember(member)
-    else setNotice('Message history is not available for this member.')
+    setHistoryMember(member)
   }
   function openMenu(id: string, element: HTMLButtonElement) {
     const rect = element.getBoundingClientRect()
     const bounds = dialog.current?.getBoundingClientRect()
-    const height = 216
+    const target = members.find(member => member.id === id)
+    const actionCount = target ? (["promote", "demote", "remove"] as Action[]).filter(action => allowed(target, action)).length : 0
+    const height = 12 + 40 * (2 + actionCount + (isAdmin ? 1 : 0))
     setMenuPosition({ left: Math.max(bounds?.left ?? 0, Math.min(rect.right - 236, window.innerWidth - 236)),
       top: rect.bottom + height <= (bounds?.bottom ?? window.innerHeight) ? rect.bottom : Math.max(bounds?.top ?? 0, rect.top - height) })
     setMenu(current => current === id ? null : id)
@@ -233,60 +231,63 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
     else if (searchOpen) { setSearchOpen(false); setQuery('') }
     else onClose()
   }
+  const adminCount = members.filter(member => member.admin).length
   const bulkActions = (['promote', 'demote', 'remove'] as Action[])
-    .filter(action => selectedMembers.length > 0 && selectedMembers.every(member => allowed(member, action)))
-  return <aside ref={dialog} className="gochat-manage-dialog gochat-manage-sidebar gochat-reference-font" aria-labelledby="gochat-manage-title">
+    .map(action => ({ action, targets: selectedMembers.filter(member => allowed(member, action)) }))
+    .filter(({ targets }) => targets.length > 0)
+  return <dialog ref={dialog} className={`gochat-manage-dialog gochat-reference-font ${screen === 'members' ? '' : 'gochat-manage-detail'}`} aria-labelledby="gochat-manage-title"
+    onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); event.stopPropagation(); close() }}
+    onClick={event => {
+      if (event.target !== event.currentTarget) return
+      const rect = event.currentTarget.getBoundingClientRect()
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) close()
+    }}>
     <header className="gochat-manage-header">
-      <button type="button" aria-label="Back to group info" onClick={screen === 'members' ? onClose : back}><ArrowLeft size={20}/></button>
+      {screen !== 'members' && <button type="button" aria-label="Back" onClick={back}><ArrowLeft size={20}/></button>}
       <div className="gochat-manage-heading"><h2 id="gochat-manage-title">
         {screen === 'members' ? 'Manage members' : screen === 'changes' ? 'Member changes' : 'Groups in common'}
-      </h2>{screen === 'members' && <p>{title} · {members.length} members</p>}</div>
+      </h2>{screen === 'members' && <p>{`${title} · ${members.length} members · ${adminCount} admin${adminCount === 1 ? '' : 's'}`}</p>}</div>
       {screen === 'members' && <>
         {searchOpen ? <div className="gochat-manage-search">
-          <Search size={20}/><input ref={searchInput} value={query} placeholder="Search members" aria-label="Search members"
+          <GoChatMemberIcon name="search" size={20}/><input ref={searchInput} value={query} placeholder="Search members" aria-label="Search members"
             onChange={event => { setQuery(event.target.value); setSelected([]) }}/>
           {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(''); searchInput.current?.focus() }}><X size={18}/></button>}
         </div> : <>
-          <button type="button" aria-label="Search members" onClick={() => { setSearchOpen(true); setFilterOpen(false) }}><Search size={24}/></button>
-          {isAdmin && <button type="button" aria-label="Add member" onClick={onAdd}><UserPlus size={24}/></button>}
+          <button type="button" aria-label="Search members" data-tooltip="Search" onClick={() => { setSearchOpen(true); setFilterOpen(false) }}><GoChatMemberIcon name="search"/></button>
+          {isAdmin && <button type="button" aria-label="Add member" data-tooltip="Add member" onClick={onAdd}><GoChatMemberIcon name="add"/></button>}
         </>}
         <div className="gochat-manage-menu-wrap">
-          <button type="button" aria-label="Filter members" aria-expanded={filterOpen}
+          <button type="button" aria-label="Filter members" data-tooltip="Filter members" aria-expanded={filterOpen}
             className={filter === 'admins' ? 'is-active' : ''} onClick={() => { setFilterOpen(value => !value); setMenu(null) }}>
-            {filter === 'admins' ? <>Admins <ChevronDown size={16}/></> : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 6h18M7 12h10M10 18h4"/></svg>}
+            <GoChatMemberIcon name="filter"/>
           </button>
           {filterOpen && <div className="gochat-manage-popover">
             {(['all', 'admins'] as const).map(value => <button key={value} type="button" onClick={() => {
               setFilter(value); setFilterOpen(false); setSelected([])
-            }}>{filter === value && <Check size={16}/>} {value === 'all' ? 'All' : 'Admins'}</button>)}
+            }}><span className="gochat-manage-filter-check">{filter === value && <Check size={18}/>}</span>
+              {value === 'all' ? 'All' : 'Admins'}</button>)}
           </div>}
         </div>
       </>}
-      {screen === 'members' && (searchOpen || selected.length > 0) &&
-        <button type="button" className="gochat-manage-cancel" onClick={() => {
+      {screen === 'members' && (selected.length > 0
+        ? <button type="button" className="gochat-manage-cancel" onClick={() => {
           setSearchOpen(false); setQuery(''); setSelected([]); setFilterOpen(false); setMenu(null)
-        }}>Cancel</button>}
+        }}>Cancel</button>
+        : <button type="button" aria-label={searchOpen ? 'Close search' : 'Close manage members'} data-tooltip="Close"
+          onClick={() => { if (searchOpen) { setSearchOpen(false); setQuery('') } else onClose() }}>
+          <GoChatMemberIcon name="close"/></button>)}
     </header>
     {error && <p role="alert" className="gochat-manage-error">{error} <button type="button" onClick={() => {
       setError(''); if (screen === 'changes') void loadChanges(0); else setRevision(value => value + 1)
     }}>Retry</button></p>}
     {screen === 'members' ? <div className="gochat-manage-body" onScroll={() => { setMenu(null); setCommonMember(null) }}>
-      <div className="gochat-manage-sidebar-tools">
-        <label><input type="checkbox" checked={allSelected} disabled={!selectable.length} onChange={toggleAll}/> Select all</label>
-        <select aria-label="Sort members" value={sort?.column ?? 'name'} onChange={event => changeSort(event.target.value as SortColumn)}>
-          {(['name', 'role', 'groups', 'joined', 'adder'] as SortColumn[]).map((column, index) =>
-            <option key={column} value={column}>{['Name', 'Role', 'Groups in common', 'Joined', 'Added by'][index]}</option>)}
-        </select>
-        <button type="button" aria-label="Reverse sort order" onClick={() => changeSort(sort?.column ?? 'name')}>
-          {sort && !sort.ascending ? <ArrowDown size={16}/> : <ArrowUp size={16}/>}
-        </button>
-      </div>
       {loading ? <p className="gochat-manage-empty">Loading members…</p> : <>
         <div className="gochat-manage-table" role="table" aria-label="Group members">
           <div className="gochat-manage-columns" role="row">
             {(['name', 'role', 'groups', 'joined', 'adder'] as SortColumn[]).map((column, index) => <span key={column}
               role="columnheader" aria-sort={sort?.column === column ? sort.ascending ? 'ascending' : 'descending' : 'none'}>
               {column === 'name' && <input type="checkbox" aria-label="Select all available members" checked={allSelected}
+                ref={element => { if (element) element.indeterminate = !allSelected && selectable.some(member => selected.includes(member.id)) }}
                 disabled={!selectable.length} onChange={toggleAll}/>}
               <button type="button" onClick={() => changeSort(column)}>
                 {['Member', 'Role', 'Groups in common', 'Joined', 'Added by'][index]}
@@ -301,47 +302,46 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
               <div className="gochat-manage-person">
                 <span className="gochat-manage-check">{canSelect && <input type="checkbox" aria-label={`Select ${member.name}`}
                   checked={selected.includes(member.id)} onChange={() => toggle(member.id)}/>}</span>
-                <ChatAvatar person={member}/><span className="gochat-manage-name">{member.id === meId ? 'You' : member.name}
-                  <small>{member.admin ? 'Admin' : 'Member'} · {member.id === creatorId ? 'Created group' : dateLabel(member.joinedAt)}
-                    {member.addedByName && member.id !== creatorId ? ` · Added by ${member.addedByName}` : ''}</small>
-                </span>
+                <ChatAvatar person={member}/><span className="gochat-manage-name">{member.id === meId ? 'You' : member.name}</span>
               </div>
               <span>{member.admin ? 'Admin' : 'Member'}</span>
-              <span className="gochat-manage-common-wrap">{member.commonGroups.length ? <>
-                <button type="button" className="gochat-manage-common" aria-label={`${member.commonGroups.length} groups in common`}
+              <span className="gochat-manage-common-wrap">{commonGroups(member).length ? <>
+                  <button type="button" className="gochat-manage-common" data-tooltip="Groups in common" aria-label={`${commonGroups(member).length} groups in common`}
                   aria-expanded={commonMember === member.id} onClick={event => {
                     const rect = event.currentTarget.getBoundingClientRect()
                     const bottom = dialog.current?.getBoundingClientRect().bottom ?? window.innerHeight
-                    const height = Math.min(240, 42 + member.commonGroups.length * 40)
+                    const height = Math.min(240, 44 + commonGroups(member).length * 36)
                     setCommonPosition({ top: rect.bottom + height + 6 <= bottom ? rect.bottom + 6 : Math.max(0, rect.top - height - 6),
                       left: Math.max(0, Math.min(rect.left, window.innerWidth - 270)) })
                     setCommonMember(current => current === member.id ? null : member.id); setMenu(null)
-                  }}><UsersRound size={15}/></button>
+                  }}><GoChatMemberIcon name="group" size={24}/></button>
                 {commonMember === member.id && commonPosition && <span className="gochat-manage-common-popover" style={commonPosition}>
-                  <span>{member.commonGroups.length} group{member.commonGroups.length === 1 ? '' : 's'} in common</span>
-                  {member.commonGroups.map(group => <button key={group.id} type="button" onClick={() => onOpenGroup(group.id)}>
-                    <UsersRound size={17}/>{group.title}</button>)}
+                  <span>{commonGroups(member).length} group{commonGroups(member).length === 1 ? '' : 's'} in common</span>
+                  {commonGroups(member).map(group => <button key={group.id} type="button" onClick={() => onOpenGroup(group.id)}>
+                    <GoChatMemberIcon name="group" size={24}/>{group.title}</button>)}
                 </span>}
               </> : '—'}</span>
               <span>{member.id === creatorId ? 'Created group' : dateLabel(member.joinedAt)}</span>
               <span>{member.id === creatorId ? '—' : member.addedByName ?? '—'}</span>
               <div className="gochat-manage-row-actions">
-                {member.id !== meId && <button type="button" aria-label={`Message ${member.name}`} title="Message" onClick={() => onMessage(member)}><MessageSquareText size={19}/></button>}
-                {actions.includes('promote') && <button type="button" aria-label={`Make ${member.name} admin`} title="Make admin"
-                  onClick={() => requestAction('promote', [member])}><Shield size={19}/></button>}
-                {actions.includes('remove') && <button type="button" aria-label={`Remove ${member.name}`} title="Remove from group"
-                  onClick={() => requestAction('remove', [member])}><UserMinus size={19}/></button>}
+                {member.id !== meId && <button type="button" aria-label={`Message ${member.name}`} data-tooltip="Message" onClick={() => onMessage(member)}><GoChatMemberIcon name="message" size={20}/></button>}
+                {actions.includes('promote') && <button type="button" aria-label={`Make ${member.name} admin`} data-tooltip="Make admin"
+                  onClick={() => requestAction('promote', [member])}><GoChatMemberIcon name="promote" size={20}/></button>}
+                {actions.includes('remove') && <button type="button" aria-label={`Remove ${member.name}`} data-tooltip="Remove"
+                  onClick={() => requestAction('remove', [member])}><GoChatMemberIcon name="remove" size={20}/></button>}
+                {actions.includes('demote') && <button type="button" aria-label={`Dismiss ${member.name} as admin`} data-tooltip="Dismiss as admin"
+                  onClick={() => requestAction('demote', [member])}><GoChatMemberIcon name="dismiss" size={20}/></button>}
                 {member.id !== meId && <div className="gochat-manage-menu-wrap">
-                  <button type="button" aria-label={`Actions for ${member.name}`} aria-expanded={menu === member.id}
-                    onClick={event => openMenu(member.id, event.currentTarget)}><MoreVertical size={19}/></button>
+                  <button type="button" aria-label={`Actions for ${member.name}`} data-tooltip="More options" aria-expanded={menu === member.id}
+                    onClick={event => openMenu(member.id, event.currentTarget)}><GoChatMemberIcon name="more" size={20}/></button>
                   {menu === member.id && menuPosition && <div className="gochat-manage-popover gochat-manage-action-menu" style={menuPosition}>
-                    <button type="button" onClick={() => { setMenu(null); onMessage(member) }}><MessageSquareText/>Message</button>
+                    <button type="button" onClick={() => { setMenu(null); onMessage(member) }}><GoChatMemberIcon name="message"/>Message</button>
                     {actions.map(action => <button key={action} type="button"
                       onClick={() => requestAction(action, [member])}>
-                      {action === 'remove' ? <CircleMinus/> : action === 'promote' ? <UserRoundPlus/> : <Shield/>}
+                      {action === 'remove' ? <GoChatMemberIcon name="remove"/> : action === 'promote' ? <GoChatMemberIcon name="promote"/> : <GoChatMemberIcon name="adminMenu"/>}
                       {action === 'promote' ? 'Make group admin' : action === 'remove' ? 'Remove' : actionLabels[action]}</button>)}
-                    <button type="button" onClick={() => { setMenu(null); onContact(member) }}><Info/>Contact info</button>
-                    {isAdmin && <button type="button" onClick={() => openHistory(member)}><History/>Send message history</button>}
+                    <button type="button" onClick={() => { setMenu(null); onContact(member) }}><GoChatMemberIcon name="contact"/>Contact info</button>
+                    {isAdmin && <button type="button" onClick={() => openHistory(member)}><GoChatMemberIcon name="history"/>Send message history</button>}
                   </div>}
                 </div>}
               </div>
@@ -362,9 +362,9 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
     </div>}
     {screen === 'members' && !loading && <footer className="gochat-manage-footer">
       {selected.length ? <><span>{selectedMembers.length} selected</span><div className="gochat-manage-bulk">
-        {bulkActions.map(action => <button key={action} type="button" className={action === 'remove' ? 'is-danger' : ''}
-          onClick={() => requestAction(action, selectedMembers)}>{action === 'remove' ? `Remove ${selectedMembers.length} from group`
-            : action === 'promote' ? `Make admin ${selectedMembers.length}` : 'Dismiss as admin'}</button>)}
+        {bulkActions.map(({ action, targets }) => <button key={action} type="button" className={action === 'remove' ? 'is-danger' : ''}
+          onClick={() => requestAction(action, targets)}>{action === 'remove' ? `Remove ${targets.length} from group`
+            : action === 'promote' ? `Make admin (${targets.length})` : `Dismiss as admin (${targets.length})`}</button>)}
       </div></> : filter !== 'all' || query ? <span>Showing {visible.length} of {members.length} members</span> : null}
     </footer>}
     {confirm && <MemberPrompt title={`${actionLabels[confirm.action]}?`}
@@ -374,17 +374,21 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
       <p>{confirm.members.map(member => member.name).join(', ')}</p>
       {error && <p role="alert" className="gochat-manage-error">{error}</p>}
     </MemberPrompt>}
-    {historyMember?.historyNoticeId && <GoChatShareHistoryDialog available={historyMember.historyAvailable ?? 0}
+    {historyMember && <GoChatShareHistoryDialog available={historyMember.historyAvailable ?? 0} confirmLabel="Share"
       onClose={() => setHistoryMember(null)} onShare={async count => {
-        const result = await supabase.rpc('chat_share_member_history', { p_notice_id: historyMember.historyNoticeId, p_count: count })
+        const result = historyMember.historyNoticeId
+          ? await supabase.rpc('chat_share_member_history', { p_notice_id: historyMember.historyNoticeId, p_count: count })
+          : await supabase.rpc('chat_share_existing_member_history', {
+            p_conversation_id: conversationId, p_member_id: historyMember.id, p_count: count
+          })
         if (result.error) return result.error.message
-        onHistoryShared(historyMember.historyNoticeId!)
+        if (historyMember.historyNoticeId) onHistoryShared(historyMember.historyNoticeId)
         setHistoryMember(null); setRevision(value => value + 1)
         try { await onChanged() } catch { setNotice('History sent. Refresh the group to see the latest changes.') }
         return null
       }}/>}
     {notice && <div role="status" className="gochat-manage-toast">{notice}</div>}
-  </aside>
+  </dialog>
 }
 
 export function GoChatMemberContactInfo({ member, isSelf, viewerId, directConversationId, directUpdatedAt, onBack, onMessage, onOpenGroup }: {

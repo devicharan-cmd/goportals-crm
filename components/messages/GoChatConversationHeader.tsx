@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react'
 import { BellOff, ChevronLeft, CircleMinus, CircleX, Download, Info, LogOut, MoreVertical, Palette, Pin, UserPlus } from 'lucide-react'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
 
-export function GoChatConversationHeader({ person, group, title, subtitle, videoAction, menuOpen, pinned, canAddMember, muted, disabled = false, onBack, onInfo, onMenu, onPreference }: {
+export function GoChatConversationHeader({ person, group, title, subtitle, videoAction, menuOpen, pinned, canAddMember, canClearChat, muted, disabled = false, onBack, onInfo, onMenu, onPreference }: {
   person: { name: string; avatar: string | null; role?: string }
   group: boolean
   title: string
@@ -11,6 +11,7 @@ export function GoChatConversationHeader({ person, group, title, subtitle, video
   menuOpen: boolean
   pinned: boolean
   canAddMember: boolean
+  canClearChat: boolean
   muted: boolean
   disabled?: boolean
   onBack: () => void
@@ -37,7 +38,7 @@ export function GoChatConversationHeader({ person, group, title, subtitle, video
     { action: pinned ? 'unpin' : 'pin', label: pinned ? 'Unpin chat' : 'Pin chat', Icon: Pin },
     { action: 'export', label: 'Export chat', Icon: Download },
     { action: 'close', label: 'Close chat', Icon: CircleX },
-    { action: 'clear', label: 'Clear chat', Icon: CircleMinus },
+    ...(canClearChat ? [{ action: 'clear', label: 'Clear chat', Icon: CircleMinus }] : []),
     ...(group ? [{ action: 'leave', label: 'Exit group', Icon: LogOut }] : []),
   ]
   const identity = <>

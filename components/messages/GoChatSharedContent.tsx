@@ -1,18 +1,84 @@
 'use client'
 
 import Image from 'next/image'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Bell, Download, Image as ImageIcon, Images, Link2, Video, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowLeft, Bell, Check, ChevronRight, Download, Forward, Image as ImageIcon, Images, Video, X } from 'lucide-react'
+import { DoubleCheck } from './GoChatMessageBubble'
 import { createClient } from '@/lib/supabase/client'
 import { downloadedGoChatFiles, downloadGoChatFile, subscribeGoChatDownloads } from '@/lib/gochat/download'
 import { sharedGoChatContent } from '@/lib/gochat/shared-content'
-import { formatGoChatFileSize } from '@/lib/gochat/files'
-import { GoChatFileIcon } from './GoChatFileIcon'
+import { GoChatSharedDocument } from './GoChatSharedDocument'
+import { GoChatSharedLink } from './GoChatSharedLink'
+import { GoChatLinkedText } from './GoChatLinkedText'
 import type { Message } from './MessagesView'
 
 type Tab = 'media' | 'docs' | 'links'
 
-export function GoChatSharedContent({ conversationId, viewerId, refreshKey }: { conversationId: string | null; viewerId: string; refreshKey?: string }) {
+function SharedDocumentTarget({ message }: { message: Message }) {
+  const anchor = useRef<HTMLAnchorElement>(null)
+  const tip = useRef<HTMLSpanElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [point, setPoint] = useState<{ x: number; y: number; left: number; right: number; scale: number } | null>(null)
+  const label = `View '${message.attachmentName || 'Document'}'`
+  function hide() {
+    if (timer.current) clearTimeout(timer.current)
+    setPoint(null)
+  }
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  useEffect(() => {
+    if (!point) return
+    const dismiss = () => setPoint(null)
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('resize', dismiss)
+    return () => {
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', dismiss)
+    }
+  }, [point])
+  function show(x: number, y: number) {
+    if (!anchor.current) return
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      const panel = anchor.current?.closest('.gochat-shared-panel')?.getBoundingClientRect()
+      const bounds = panel ?? { left: 0, right: window.innerWidth, width: window.innerWidth }
+      timer.current = null
+      setPoint({ x, y, left: bounds.left, right: bounds.right, scale: Math.min(1, bounds.width / 576) })
+    }, 500)
+  }
+  useLayoutEffect(() => {
+    if (!point || !tip.current) return
+    const element = tip.current
+    const inset = 4 * point.scale
+    const width = element.getBoundingClientRect().width
+    const preferredLeft = point.x + 10 * point.scale
+    const left = preferredLeft + width <= point.right - inset
+      ? preferredLeft
+      : Math.min(point.left + 54 * point.scale, point.right - inset - width)
+    element.style.left = `${Math.max(point.left + inset, left)}px`
+    const height = element.getBoundingClientRect().height
+    element.style.top = `${point.y + 18 * point.scale + height < window.innerHeight ? point.y + 18 * point.scale : point.y - height - 4 * point.scale}px`
+    element.style.visibility = 'visible'
+  }, [point])
+  return <>
+    <a ref={anchor} href={`/api/gochat/files/${message.id}?format=view`} target="_blank" rel="noopener noreferrer"
+      aria-label={label} className="gochat-shared-file-target"
+      onMouseEnter={event => show(event.clientX, event.clientY)}
+      onMouseMove={event => { if (!point) show(event.clientX, event.clientY) }}
+      onMouseLeave={hide} onBlur={hide}
+      onFocus={event => { if (event.currentTarget.matches(':focus-visible')) {
+        const rect = event.currentTarget.getBoundingClientRect()
+        show(rect.left + rect.width / 2, rect.bottom)
+      } }}><GoChatSharedDocument message={message}/></a>
+    {point && createPortal(<span ref={tip} aria-hidden="true" className="gochat-shared-document-tooltip"
+      style={{ fontSize: 14 * point.scale, lineHeight: `${20 * point.scale}px`, borderWidth: 2 * point.scale,
+        padding: `${4 * point.scale}px ${8 * point.scale}px`, maxWidth: point.right - point.left - 62 * point.scale }}>
+      {label}
+    </span>, document.body)}
+  </>
+}
+
+export function GoChatSharedContent({ conversationId, viewerId, refreshKey, group = false, onForward }: { conversationId: string | null; viewerId: string; refreshKey?: string; group?: boolean; onForward?: (ids: string[]) => void }) {
   const client = useMemo(() => createClient(), [])
   const section = useRef<HTMLElement>(null)
   const panelHeader = useRef<HTMLButtonElement>(null)
@@ -26,14 +92,17 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey }: { 
   const [downloaded, setDownloaded] = useState<Set<string>>(new Set())
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [preview, setPreview] = useState<Message | null>(null)
-  const [notify, setNotify] = useState(false)
+  const [selected, setSelected] = useState<string[]>([])
+  const [receipts, setReceipts] = useState<Record<string, { delivered: number; read_count: number; recipients: number }>>({})
+  const [actionError, setActionError] = useState('')
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
     const refresh = () => setDownloaded(downloadedGoChatFiles())
     refresh()
     return subscribeGoChatDownloads(refresh)
   }, [])
   useEffect(() => {
-    setTab(null); setPreview(null); setUrls({}); setLimit(48)
+    setTab(null); setPreview(null); setUrls({}); setLimit(48); setSelected([]); setReceipts({}); setActionError('')
   }, [conversationId])
   useEffect(() => {
     if (tab) panelHeader.current?.focus({ preventScroll: true })
@@ -65,6 +134,31 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey }: { 
     return () => { live = false }
   }, [client, conversationId, refreshKey, revision])
   const content = useMemo(() => sharedGoChatContent(messages), [messages])
+  const receiptIds = useMemo(() => {
+    const items = tab === 'docs' ? content.docs : tab === 'links' ? content.links.map(link => link.message) : []
+    return [...new Set(items.slice(0, limit).filter(message => message.senderId === viewerId).map(message => message.id))]
+  }, [tab, content, limit, viewerId])
+  useEffect(() => {
+    if (!conversationId || !receiptIds.length) return
+    let live = true
+    void client.rpc('chat_receipt_summary', { p_conversation_id: conversationId, p_message_ids: receiptIds })
+      .then(({ data, error }) => {
+        if (!live || error || !Array.isArray(data)) return
+        const next: typeof receipts = {}
+        for (const row of data) next[row.message_id] = {
+          delivered: Number(row.delivered), read_count: Number(row.read_count), recipients: Number(row.recipients),
+        }
+        setReceipts(next)
+      })
+    return () => { live = false }
+  }, [client, conversationId, receiptIds])
+  function receiptTick(id: string) {
+    const receipt = receipts[id]
+    if (receipt && receipt.recipients > 0 && receipt.delivered > 0) {
+      return <DoubleCheck read={receipt.read_count === receipt.recipients}/>
+    }
+    return <Check size={16} aria-label="Sent"/>
+  }
   const imagePaths = useMemo(() => {
     const visible = content.media.slice(0, tab === 'media' ? limit : 4)
     return visible.flatMap(m => m.kind === 'image' && m.attachmentPath ? [m.attachmentPath] : []).join('\n')
@@ -86,16 +180,48 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey }: { 
     setLimit(48); setTab(next)
   }
   function closePanel() {
-    setTab(null); setPreview(null)
+    setTab(null); setPreview(null); setSelected([]); setActionError('')
     requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
   }
   function thumb(message: Message) {
     return message.kind === 'video' ? message.attachmentThumbnail : message.attachmentPath ? urls[message.attachmentPath] : undefined
   }
   const month = (value: string) => new Date(value).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+  const dayLabel = (value: string) => {
+    const date = new Date(value)
+    const today = new Date()
+    const yesterday = new Date(today)
+    yesterday.setDate(today.getDate() - 1)
+    if (date.toDateString() === today.toDateString()) return 'Today'
+    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday'
+    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  }
   const rows = tab === 'media' ? content.media : tab === 'docs' ? content.docs : []
   const total = content.media.length + content.docs.length + content.links.length
+  function toggle(id: string) {
+    setActionError('')
+    setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])
+  }
+  const selectedMessages = messages.filter(message => selected.includes(message.id))
+  async function downloadSelected() {
+    if (busy) return
+    setBusy(true); setActionError('')
+    let failed = false
+    for (const message of selectedMessages) {
+      if (message.attachmentPath && !(await downloadGoChatFile(message.id))) failed = true
+    }
+    setBusy(false)
+    if (failed) setActionError('Some files couldn’t be downloaded.')
+    else setSelected([])
+  }
+  function checkControl(message: Message) {
+    return <label className="gochat-shared-check" onClick={event => event.stopPropagation()}>
+      <input type="checkbox" aria-label={`Select ${message.attachmentName || 'message'}`}
+        checked={selected.includes(message.id)} onChange={() => toggle(message.id)}/>
+    </label>
+  }
   return <section ref={section} className="gochat-shared-section">
+    {group && <h4 className="gochat-shared-section-label">Media</h4>}
     <button ref={heading} type="button" className="gochat-shared-heading" onClick={() => open('media')}>
       <Images size={22} aria-hidden="true"/><span>Media, links and docs</span>
       {!loading && !error && <small>{total}</small>}
@@ -107,28 +233,40 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey }: { 
           {thumb(m) ? <Image src={thumb(m)!} alt="" fill unoptimized/> : <ImageIcon size={22}/>}
           {m.kind === 'video' && <Video className="gochat-shared-video" size={18}/>}
         </button>)}
-      </div> : <p className="gochat-shared-muted">{content.docs.length || content.links.length ? 'No photos or videos' : 'No media, links or docs yet'}</p>}
-    <div className="gochat-shared-notifications"><Bell size={18}/><span>Notifications</span>
-      <button type="button" role="switch" aria-label="Notifications (preview only)" aria-checked={notify} onClick={() => setNotify(v => !v)} className={notify ? 'is-on' : ''}><span/></button>
-    </div>
+      </div> : <p className="gochat-shared-muted">No photos or videos</p>}
     {tab && <div className="gochat-shared-panel" onKeyDown={event => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
       if (preview) setPreview(null)
+      else if (selected.length) setSelected([])
       else closePanel()
     }}>
-      <header><button ref={panelHeader} type="button" onClick={closePanel} aria-label="Back"><ArrowLeft size={21}/></button><h2>Media, links and docs</h2></header>
+      <header>{selected.length ? <>
+        <button ref={panelHeader} type="button" onClick={() => setSelected([])} aria-label="Cancel selection"><X size={21}/></button>
+        <span className="gochat-shared-selection-count" role="status">{selected.length} selected</span>
+        {onForward && <button type="button" disabled={busy} onClick={() => onForward(selected)} aria-label="Forward selected" title="Forward"><Forward size={21}/></button>}
+        {selectedMessages.some(message => message.attachmentPath) && <button type="button" disabled={busy} onClick={() => void downloadSelected()} aria-label="Download selected" title="Download"><Download size={21}/></button>}
+      </> : <>
+        <button ref={panelHeader} type="button" onClick={closePanel} aria-label="Back" title="Back"><ArrowLeft size={21}/></button>
+        <h2>Media, links and docs</h2>
+      </>}</header>
       <nav aria-label="Shared content">{(['media', 'docs', 'links'] as const).map(t => <button type="button" key={t}
         aria-current={tab === t ? 'page' : undefined} className={tab === t ? 'is-active' : ''} onClick={() => { setTab(t); setLimit(48); setPreview(null) }}>{t}</button>)}</nav>
+      {actionError && <p role="alert" className="gochat-shared-action-error">{actionError}</p>}
       {loading ? <p className="gochat-shared-muted">Loading…</p> : error ?
         <button className="gochat-shared-muted" onClick={() => setRevision(v => v + 1)}>Couldn’t load. Retry</button> :
         tab === 'links' ? <div className="gochat-shared-list">
           {!content.links.length && <p className="gochat-shared-muted">No links shared</p>}
           {content.links.slice(0, limit).map(({ message: m, url }, index) => <div key={m.id + url}>
             {(index === 0 || month(content.links[index - 1].message.createdAt) !== month(m.createdAt)) && <h3>{month(m.createdAt)}</h3>}
-            <div className={`gochat-shared-message ${m.senderId === viewerId ? 'is-mine' : ''}`}>
-            {m.senderId !== viewerId && <small className="gochat-shared-sender">{m.senderName || 'Member'}</small>}
-            <a className="gochat-shared-link-card" href={url} target="_blank" rel="noopener noreferrer"><Link2 size={20}/><span><strong>{new URL(url).hostname}</strong><small>{url}</small></span></a>
+            <div className={`gochat-shared-entry is-link ${selected.length ? 'is-selecting' : ''}`} onClick={event => { if (selected.length) { event.preventDefault(); toggle(m.id) } }}>
+              {checkControl(m)}
+              <div className={`gochat-shared-bubble ${m.senderId === viewerId ? 'is-mine' : ''}`}>
+                {group && m.senderId !== viewerId && <small className="gochat-shared-sender">{m.senderName || 'Member'}</small>}
+                <a href={url} target="_blank" rel="noopener noreferrer" className="gochat-shared-link-target"><GoChatSharedLink url={url}/></a>
+                <div className="gochat-shared-caption"><GoChatLinkedText text={m.body || url} mine={m.senderId === viewerId} expandable={false}/></div>
+                <span className="gochat-shared-stamp">{dayLabel(m.createdAt)} {m.senderId === viewerId && receiptTick(m.id)}</span>
+              </div>
             </div>
           </div>)}
         </div> : tab === 'media' ? <div className="gochat-shared-list">
@@ -136,27 +274,26 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey }: { 
           {Array.from(new Set(rows.slice(0, limit).map(m => month(m.createdAt)))).map(group => <div key={group}>
             <h3>{group}</h3><div className="gochat-shared-grid">
               {rows.slice(0, limit).filter(m => month(m.createdAt) === group).map(m => <div className="gochat-shared-tile" key={m.id}>
-                <button type="button" onClick={() => setPreview(m)} aria-label={m.kind === 'video' ? 'View video details' : 'View photo'}>
+                <button type="button" onClick={() => selected.length ? toggle(m.id) : setPreview(m)} aria-label={m.kind === 'video' ? 'View video details' : 'View photo'}>
                   {thumb(m) ? <Image src={thumb(m)!} alt="" fill unoptimized/> : <ImageIcon size={23}/>}
                   {m.kind === 'video' && <Video className="gochat-shared-video" size={18}/>}
                 </button>
-                {!downloaded.has(m.id) && <button className="gochat-shared-tile-download" type="button" aria-label="Download media"
-                  onClick={() => void downloadGoChatFile(m.id)}><Download size={16}/></button>}
-                <small className={m.senderId === viewerId ? 'is-mine' : ''}>{m.senderId === viewerId ? 'You' : m.senderName || 'Member'}</small>
+                {checkControl(m)}
               </div>)}
             </div>
           </div>)}
-        </div> : <div className="gochat-shared-list">
+        </div> : <div className="gochat-shared-list gochat-shared-doc-list">
           {!rows.length && <p className="gochat-shared-muted">No documents shared</p>}
           {rows.slice(0, limit).map((m, index) => <div key={m.id}>
             {(index === 0 || month(rows[index - 1].createdAt) !== month(m.createdAt)) && <h3>{month(m.createdAt)}</h3>}
-            <div className={`gochat-shared-message ${m.senderId === viewerId ? 'is-mine' : ''}`}>
-              {m.senderId !== viewerId && <small className="gochat-shared-sender">{m.senderName || 'Member'}</small>}
-            <div className="gochat-shared-doc-row"><GoChatFileIcon name={m.attachmentName || 'File'}/>
-              <span><a href={`/api/gochat/files/${m.id}?format=view`} target="_blank" rel="noopener noreferrer"><strong>{m.attachmentName || 'Document'}</strong></a>
-                <small>{[m.attachmentName?.split('.').pop()?.toUpperCase(), m.attachmentSize != null ? formatGoChatFileSize(m.attachmentSize) : ''].filter(Boolean).join(' · ')}</small></span>
-              {!downloaded.has(m.id) && <button type="button" aria-label="Download document" onClick={() => void downloadGoChatFile(m.id)}><Download size={20}/></button>}
-            </div>
+            <div className={`gochat-shared-entry is-doc ${selected.length ? 'is-selecting' : ''}`} onClick={event => { if (selected.length) { event.preventDefault(); toggle(m.id) } }}>
+              {checkControl(m)}
+              <div className={`gochat-shared-bubble ${m.senderId === viewerId ? 'is-mine' : ''}`}>
+                {group && m.senderId !== viewerId && <small className="gochat-shared-sender">{m.senderName || 'Member'}</small>}
+                <SharedDocumentTarget message={m}/>
+                {m.body && <div className="gochat-shared-caption"><GoChatLinkedText text={m.body} mine={m.senderId === viewerId} expandable={false}/></div>}
+                <span className="gochat-shared-stamp">{dayLabel(m.createdAt)} {m.senderId === viewerId && receiptTick(m.id)}</span>
+              </div>
             </div>
           </div>)}
         </div>}
@@ -170,4 +307,14 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey }: { 
       </div>}
     </div>}
   </section>
+}
+
+export function GoChatNotificationPreview({ settingsRow = false }: { settingsRow?: boolean }) {
+  if (settingsRow) return <button type="button" className="gochat-info-permissions gochat-info-notification-row" disabled>
+    <span className="gochat-info-row-icon"><Bell size={20} aria-hidden="true"/></span>
+    <span className="flex-1 text-left">Notification settings</span><ChevronRight size={18} aria-hidden="true"/>
+  </button>
+  return <div className="gochat-shared-notifications"><Bell size={20} aria-hidden="true"/><span>Notifications</span>
+    <button type="button" role="switch" aria-label="Notifications (preview only)" aria-checked={false} disabled><span/></button>
+  </div>
 }

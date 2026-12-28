@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowDown, ArrowLeft, ArrowUp, Check, MessageSquareText, UsersRound, X } from 'lucide-react'
 import { GoChatMemberIcon } from './GoChatMemberIcon'
 import { createClient } from '@/lib/supabase/client'
@@ -235,7 +236,7 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
   const bulkActions = (['promote', 'demote', 'remove'] as Action[])
     .map(action => ({ action, targets: selectedMembers.filter(member => allowed(member, action)) }))
     .filter(({ targets }) => targets.length > 0)
-  return <dialog ref={dialog} className={`gochat-manage-dialog gochat-reference-font ${screen === 'members' ? '' : 'gochat-manage-detail'}`} aria-labelledby="gochat-manage-title"
+  return createPortal(<dialog ref={dialog} className={`gochat-manage-dialog gochat-reference-font ${screen === 'members' ? '' : 'gochat-manage-detail'}`} aria-labelledby="gochat-manage-title"
     onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); event.stopPropagation(); close() }}
     onClick={event => {
       if (event.target !== event.currentTarget) return
@@ -388,10 +389,10 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
         return null
       }}/>}
     {notice && <div role="status" className="gochat-manage-toast">{notice}</div>}
-  </dialog>
+  </dialog>, document.body)
 }
 
-export function GoChatMemberContactInfo({ member, isSelf, viewerId, directConversationId, directUpdatedAt, onBack, onMessage, onOpenGroup }: {
+export function GoChatMemberContactInfo({ member, isSelf, viewerId, directConversationId, directUpdatedAt, onBack, onMessage, onOpenGroup, onForward }: {
   member: GoChatManagedMember
   isSelf: boolean
   viewerId: string
@@ -400,6 +401,7 @@ export function GoChatMemberContactInfo({ member, isSelf, viewerId, directConver
   onBack: () => void
   onMessage: () => void
   onOpenGroup: (id: string) => void
+  onForward: (ids: string[]) => void
 }) {
   return <aside className="gochat-info-panel gochat-info-sidebar gochat-reference-font gochat-member-contact absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[302px] min-[768px]:flex-[0_0_302px]">
     <header>
@@ -413,7 +415,7 @@ export function GoChatMemberContactInfo({ member, isSelf, viewerId, directConver
         <span><MessageSquareText size={22}/></span>Message
       </button>}
     </div>
-    <GoChatSharedContent conversationId={directConversationId} viewerId={viewerId} refreshKey={directUpdatedAt}/>
+    <GoChatSharedContent conversationId={directConversationId} viewerId={viewerId} refreshKey={directUpdatedAt} onForward={onForward}/>
     {!!member.commonGroups.length && <section className="gochat-member-contact-groups">
       <h3>{member.commonGroups.length} group{member.commonGroups.length === 1 ? '' : 's'} in common</h3>
       {member.commonGroups.map(group => <button type="button" key={group.id} onClick={() => onOpenGroup(group.id)}>

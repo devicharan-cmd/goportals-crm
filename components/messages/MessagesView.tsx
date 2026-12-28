@@ -4,7 +4,7 @@ import { LuPaperclip } from 'react-icons/lu'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, Camera, Settings2, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, List, ChevronRight } from 'lucide-react'
+import { Ban, Camera, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, List, ChevronRight } from 'lucide-react'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
 import { GoChatMentionPicker } from './GoChatMentionPicker'
 import { mentionOffset, trimMentionText, updateMentionOffsets, type GoChatMention } from '@/lib/gochat/mentions'
@@ -13,6 +13,7 @@ import { GoChatForwardIcon } from './GoChatMenuIcon'
 import { GoChatConversationHeader } from '@/components/messages/GoChatConversationHeader'
 import { GoChatMenuDialog } from './GoChatMenuDialog'
 import { GoChatExitGroupDialog } from './GoChatExitGroupDialog'
+import { GoChatClearChatDialog } from './GoChatClearChatDialog'
 import { createClient } from '@/lib/supabase/client'
 import { NewChatPanel } from '@/components/messages/NewChatPanel'
 import { GoChatInboxSkeleton } from '@/components/messages/GoChatSkeleton'
@@ -27,7 +28,7 @@ import { GoChatGroupPermissions } from './GoChatGroupPermissions'
 import { GoChatGroupNameDialog } from './GoChatGroupNameDialog'
 import { GoChatAddMembersDialog, GoChatShareHistoryDialog } from './GoChatAddMembersDialog'
 import { GoChatManageMembers, GoChatMemberContactInfo, type GoChatManagedMember } from './GoChatManageMembers'
-import { GoChatSharedContent } from './GoChatSharedContent'
+import { GoChatNotificationPreview, GoChatSharedContent } from './GoChatSharedContent'
 import { goChatReferenceFont } from './gochat-reference-font'
 import { GoChatComposerInput, composerSelection, insertComposerText } from './GoChatComposerInput'
 import { GoChatLinkPreview, useGoChatPreview } from './GoChatLinkPreview'
@@ -220,6 +221,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [emojiOpen, setEmojiOpen] = useState(false)
   const [addingMember, setAddingMember] = useState(false)
   const [manageMembers, setManageMembers] = useState<'members' | 'changes' | null>(null)
+  const [clearChatId, setClearChatId] = useState<string | null>(null)
   const [manageContact, setManageContact] = useState<GoChatManagedMember | null>(null)
   const [groupNameEditor, setGroupNameEditor] = useState<{ id: string; name: string } | null>(null)
   const [attachOpen, setAttachOpen] = useState(false)
@@ -271,6 +273,13 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [forwardId, setForwardId] = useState<string | null>(null)
   const [forwardSelection, setForwardSelection] = useState<string[] | null>(null)
   const [forwardBatch, setForwardBatch] = useState<string[]>([])
+  const sharedForward = useRef(false)
+  useEffect(() => { if (!forwardId) sharedForward.current = false }, [forwardId])
+  function forwardShared(ids: string[]) {
+    if (!ids.length) return
+    sharedForward.current = true
+    setForwardBatch(ids); setForwardId(ids[0]); setFileForwardError(null)
+  }
   const [forwardBusy, setForwardBusy] = useState(false)
   const [fileForwardError, setFileForwardError] = useState<string | null>(null)
   const forwardedText = useRef(new Map<string, { captionId: string; captionSent: boolean }>())
@@ -1524,8 +1533,11 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       setExitGroup({ id: active.id, title: active.title })
       return
     }
-    if (action === 'clear' && !window.confirm('Clear this chat for you?')) return
-    if (action === 'mute' || action === 'unmute' || action === 'pin' || action === 'unpin' || action === 'clear') await preference(action)
+    if (action === 'clear') {
+      if (active.kind !== 'group' || active.members.find(member => member.id === me.id)?.admin) setClearChatId(active.id)
+      return
+    }
+    if (action === 'mute' || action === 'unmute' || action === 'pin' || action === 'unpin') await preference(action)
   }
   async function confirmExitGroup(group: { id: string; title: string }) {
     const response = await fetch('/api/gochat/groups/leave', {
@@ -1919,7 +1931,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         subtitle={typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? groupMemberNames(active, me.id) : 'Contact info'}
         videoAction={<><ChatCallComingSoon kind="video" disabled={!!selection}/><ChatCallComingSoon kind="voice" disabled={!!selection}/></>}
         disabled={!!selection || forwardSelection !== null}
-        menuOpen={menu} pinned={!!active.pinnedAt} canAddMember={!!active.members.find(member => member.id === me.id)?.admin} muted={!!active.mutedUntil}
+        menuOpen={menu} pinned={!!active.pinnedAt} canAddMember={!!active.members.find(member => member.id === me.id)?.admin}
+        canClearChat={active.kind !== 'group' || !!active.members.find(member => member.id === me.id)?.admin} muted={!!active.mutedUntil}
         onBack={() => openConversation(null)} onInfo={() => { setMessageInfoId(null); setInfo(true) }}
         onMenu={() => setMenu(value => !value)} onPreference={action => void handleChatMenu(action)}
       />
@@ -2119,7 +2132,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         receipt={receipts[message.id]} suspended={!!forwardId} onClose={closeMessageInfo}
         onForward={() => { setFileForwardError(null); setForwardId(message.id) }}/> : null
     })()}
-    {info && active && !selection && !pinPermissionsOpen && !manageContact && !manageMembers && <aside className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[302px] min-[768px]:flex-[0_0_302px]`}>
+    {info && active && !selection && !pinPermissionsOpen && !manageContact && !manageMembers && <aside className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar ${active.kind === 'group' ? 'gochat-group-info' : ''} absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[302px] min-[768px]:flex-[0_0_302px]`}>
       <header className="mb-6 flex items-center gap-3">
         <button type="button" onClick={() => setInfo(false)} aria-label="Close info" className="gochat-info-close"><X size={19}/></button>
         <h2 className="font-semibold">{active.kind === 'group' ? 'Group info' : 'Contact info'}</h2>
@@ -2150,7 +2163,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           <span><Search size={22}/></span>Search
         </button>}
       </div>
-      <GoChatSharedContent conversationId={active.id} viewerId={me.id} refreshKey={active.updatedAt}/>
+      {active.kind === 'direct' && <>
+        <GoChatSharedContent conversationId={active.id} viewerId={me.id} refreshKey={active.updatedAt} onForward={forwardShared}/>
+        <GoChatNotificationPreview/>
+      </>}
       {active.kind === 'direct' && (() => {
         const contact = active.members.find(member => member.id !== me.id)
         const groups = contact ? chats.filter(chat => chat.kind === 'group' &&
@@ -2175,7 +2191,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         {active.members.map(person => <button type="button" key={person.id} className="gochat-info-member"
           onClick={() => void openGroupMemberContact(person.id)}>
             <ChatAvatar person={person}/>
-            <span className="gochat-info-member-name">{person.name}{person.id === me.id ? ' (You)' : ''}</span>
+            <span className="gochat-info-member-name" title={person.name}>{person.name}{person.id === me.id ? ' (You)' : ''}</span>
             {person.admin && <span className="gochat-info-admin">Group admin</span>}
         </button>)}
         {active.members.find(member => member.id === me.id)?.admin && <button type="button" className="gochat-info-permissions gochat-info-manage" onClick={() => setManageMembers('members')}>
@@ -2184,18 +2200,25 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         <button type="button" className="gochat-info-permissions" onClick={() => setManageMembers('changes')}>
           <span className="gochat-info-row-icon"><List size={24}/></span><span className="flex-1 text-left">View member changes</span><ChevronRight size={18} aria-hidden="true"/>
         </button>
-        {active.members.find(member => member.id === me.id)?.admin && <button type="button" onClick={() => setPinPermissionsOpen(true)} className="gochat-info-permissions">
-          <span className="gochat-info-row-icon"><Settings2 size={21}/></span><span className="flex-1 text-left">Group permissions</span><ChevronRight size={18} aria-hidden="true"/>
-        </button>}
-        <button type="button" onClick={() => void handleChatMenu('leave')} className="gochat-info-danger"><span className="gochat-info-row-icon"><LogOut size={21}/></span>Exit group</button>
       </div>}
+      {active.kind === 'group' && <>
+        <GoChatSharedContent conversationId={active.id} viewerId={me.id} refreshKey={active.updatedAt} group onForward={forwardShared}/>
+        <div className="gochat-info-group-settings">
+        <h4>Settings</h4>
+        {active.members.find(member => member.id === me.id)?.admin && <button type="button" onClick={() => setPinPermissionsOpen(true)} className="gochat-info-permissions">
+          <span className="gochat-info-row-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M10.13 22a1 1 0 0 1-.98-.88l-.3-2.32a3.79 3.79 0 0 1-.61-.3c-.2-.12-.38-.24-.57-.38l-2.17.9a.98.98 0 0 1-1.25-.4L2.4 15.4a.94.94 0 0 1-.13-.7.96.96 0 0 1 .38-.6l1.87-1.42a2.39 2.39 0 0 1-.02-.34v-.68c0-.1 0-.22.02-.34L2.65 9.9a.96.96 0 0 1-.38-.6.94.94 0 0 1 .13-.7l1.85-3.22a.98.98 0 0 1 1.25-.4l2.17.9a6.82 6.82 0 0 1 1.18-.68l.3-2.33a1 1 0 0 1 .97-.87h3.76a1 1 0 0 1 .97.88l.3 2.32a5.5 5.5 0 0 1 1.17.68l2.18-.9a.98.98 0 0 1 1.25.4L21.6 8.6c.13.22.17.45.13.7a.96.96 0 0 1-.38.6l-1.88 1.42.03.34v.68c0 .1-.02.22-.05.34l1.88 1.42c.2.15.32.35.37.6.05.25 0 .48-.13.7l-1.84 3.2a1.04 1.04 0 0 1-1.28.42l-2.13-.9a6.84 6.84 0 0 1-1.17.68l-.3 2.32a1 1 0 0 1-.97.88h-3.76Zm.87-2h1.97l.35-2.65a5.6 5.6 0 0 0 2.65-1.53l2.48 1.03.98-1.7-2.16-1.63c.09-.23.15-.47.18-.73a6.15 6.15 0 0 0 0-1.58c-.03-.26-.1-.5-.18-.74l2.16-1.62-.98-1.7-2.47 1.05a5.56 5.56 0 0 0-2.66-1.55L13 4h-1.97l-.35 2.65a5.6 5.6 0 0 0-2.66 1.53L5.55 7.15l-.98 1.7 2.15 1.6a6.06 6.06 0 0 0 0 3.08l-2.15 1.62.98 1.7 2.47-1.05a5.55 5.55 0 0 0 2.66 1.55L11 20Zm1.05-4.5c.97 0 1.8-.34 2.47-1.03A3.37 3.37 0 0 0 15.55 12c0-.97-.34-1.8-1.03-2.47a3.37 3.37 0 0 0-2.47-1.03c-.98 0-1.81.34-2.49 1.03A3.4 3.4 0 0 0 8.55 12c0 .97.34 1.8 1.01 2.47.68.69 1.5 1.03 2.49 1.03Z"/></svg></span><span className="flex-1 text-left">Group permissions</span><ChevronRight size={18} aria-hidden="true"/>
+        </button>}
+        <GoChatNotificationPreview settingsRow/>
+        <button type="button" onClick={() => void handleChatMenu('leave')} className="gochat-info-danger"><span className="gochat-info-row-icon"><LogOut size={21}/></span>Exit group</button>
+        </div>
+      </>}
     </aside>}
     {manageContact && active?.kind === 'group' && <GoChatMemberContactInfo member={manageContact} isSelf={manageContact.id === me.id}
       viewerId={me.id} directConversationId={manageContact.id === me.id ? null :
         chats.find(chat => chat.kind === 'direct' && chat.members.some(m => m.id === manageContact.id))?.id ?? null}
       directUpdatedAt={manageContact.id === me.id ? undefined :
         chats.find(chat => chat.kind === 'direct' && chat.members.some(m => m.id === manageContact.id))?.updatedAt}
-      onBack={() => setManageContact(null)}
+      onBack={() => setManageContact(null)} onForward={forwardShared}
       onMessage={() => { const person = manageContact; setManageContact(null); setManageMembers(null); setInfo(false); void startDirect(person) }}
       onOpenGroup={id => { setManageContact(null); setManageMembers(null); setInfo(false); openConversation(id) }}/>}
     {manageMembers && !manageContact && active?.kind === 'group' &&
@@ -2212,8 +2235,19 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       onContact={setManageContact}
       onOpenGroup={id => { setManageMembers(null); setInfo(false); openConversation(id) }}/>}
     {info && active?.kind === 'group' && pinPermissionsOpen && !selection && <GoChatGroupPermissions
+      conversationId={active.id} members={active.members} meId={me.id}
+      onAdminsChanged={async () => { await loadInbox(); await fetchLatest(active.id) }}
       allowed={groupSettingsAllowed} postingAllowed={postingAllowed} onPostingChange={allowed => void updateGroupPostingPermission(allowed)} error={groupSettingsError} onRetry={() => void retryGroupSettings()}
       pending={pinPermissionPending} onBack={() => setPinPermissionsOpen(false)} onChange={allowed => void updateGroupPinPermission(allowed)}/>}
+    {clearChatId && active?.id === clearChatId && <GoChatClearChatDialog title={active.title} onClose={() => setClearChatId(null)}
+      onConfirm={async () => {
+        if (active.kind === 'group' && !active.members.find(member => member.id === me.id)?.admin) return 'Group admin required.'
+        const result = await supabase.rpc('chat_set_preference', { p_conversation_id: clearChatId, p_action: 'clear' })
+        if (result.error) return result.error.message
+        if (selectedRef.current === clearChatId) setMessages([])
+        await loadInbox()
+        return null
+      }}/>}
     {exitGroup && <GoChatExitGroupDialog title={exitGroup.title}
       lastMember={active?.id === exitGroup.id && active.members.length === 1} onClose={() => setExitGroup(null)}
       onConfirm={() => confirmExitGroup(exitGroup)}/>}
@@ -2279,7 +2313,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       caption={forwardingFile?.body ?? ''} busy={forwardBusy} error={fileForwardError}
       onClose={() => {
         if (forwardBusy) return
-        if (forwardBatch.length) setForwardSelection(forwardBatch)
+        if (forwardBatch.length && !sharedForward.current) setForwardSelection(forwardBatch)
         setForwardId(null); setForwardBatch([])
       }}
       onForward={(recipients, caption) => void (forwardingFile && forwardBatch.length <= 1

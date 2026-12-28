@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-export function GoChatExitGroupDialog({ title, onClose, onConfirm }: {
+export function GoChatExitGroupDialog({ title, lastMember, onClose, onConfirm }: {
   title: string
+  lastMember: boolean
   onClose: () => void
   onConfirm: () => Promise<string | null>
 }) {
@@ -42,6 +43,7 @@ export function GoChatExitGroupDialog({ title, onClose, onConfirm }: {
     {error && <p role="alert" className="gochat-exit-error">{error}</p>}
     <div className="gochat-exit-actions">
       <button type="button" disabled={pending} onClick={() => void confirm()}>Exit and delete for me</button>
+      {lastMember && <small>(This will permanently delete the group and all its chat data.)</small>}
       <button ref={cancel} type="button" disabled={pending} onClick={onClose}>Cancel</button>
     </div>
   </dialog>

@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import Image from 'next/image'
 import { Clock, Image as ImageIcon, Video } from 'lucide-react'
 import { GoChatFileIcon } from './GoChatFileIcon'
+import { GoChatVideoStill } from './GoChatVideoStill'
 import { formatGoChatFileSize } from '@/lib/gochat/files'
-import { downloadGoChatFile } from '@/lib/gochat/download'
+import { downloadedGoChatFiles, downloadGoChatFile, subscribeGoChatDownloads } from '@/lib/gochat/download'
 import type { Message } from './MessagesView'
 
 function DownloadIcon({ pdf }: { pdf: boolean }) {
@@ -32,10 +33,15 @@ export function GoChatAttachment({ message, fileUrl, metadata, mine, onRequestPd
   const [pdfCard, setPdfCard] = useState<{ thumbnail: string | null; pageCount: number | null } | null>(null)
   const cardRef = useRef<HTMLAnchorElement>(null)
   const signingDownload = useRef(false)
+  useEffect(() => {
+    const refresh = () => setDownloadRequested(downloadedGoChatFiles().has(message.id))
+    refresh()
+    return subscribeGoChatDownloads(refresh)
+  }, [message.id])
   const [visible, setVisible] = useState(false)
   const isPdf = /\.pdf$/i.test(message.attachmentName ?? '') || message.attachmentType === 'application/pdf'
   useEffect(() => {
-    if (!message.localFile || (message.kind !== 'image' && message.kind !== 'video')) return
+    if (!message.localFile || message.kind !== 'image') return
     const url = URL.createObjectURL(message.localFile); setLocalUrl(url)
     return () => URL.revokeObjectURL(url)
   }, [message.localFile, message.kind])
@@ -98,7 +104,7 @@ export function GoChatAttachment({ message, fileUrl, metadata, mine, onRequestPd
       onError={() => setImageFailed(true)} className="h-[100px] w-full bg-white object-cover object-top"/>}
     <span className={`relative flex w-full ${isPdf || isExcel ? 'items-start' : 'items-center'} ${isPdf ? 'rounded-[6px] bg-[rgba(194,189,184,.15)]' : ''} ${(pdfThumbnail && !imageFailed) || pdfPreviewPending ? 'rounded-t-none' : ''} ${media ? '' : `${isPdf ? 'gap-[10px]' : textInsetFileCard ? '' : 'gap-[20px]'} px-[19px] py-[13px]`}`}>
     {media ? <span className="relative flex h-[85px] w-[85px] shrink-0 items-center justify-center overflow-hidden bg-black/10 text-[#54656f]">
-      {message.localFile && message.kind === 'video' && localUrl ? <video src={localUrl} muted preload="metadata" className="h-full w-full object-cover"/> : visual && !imageFailed ? <Image src={visual} alt="" width={85} height={85} unoptimized
+      {message.localFile && message.kind === 'video' ? <GoChatVideoStill file={message.localFile} compact/> : visual && !imageFailed ? <Image src={visual} alt="" width={85} height={85} unoptimized
         onError={() => setImageFailed(true)} className="h-full w-full object-cover"/>
         : message.kind === 'video' ? <Video size={24}/> : <ImageIcon size={24}/>}
       {message.kind === 'video' && <VideoMark/>}

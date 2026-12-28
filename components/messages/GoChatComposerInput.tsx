@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type ClipboardEventHandler, type KeyboardEventHandler, type RefObject } from 'react'
 import { emojiSequence } from './GoChatEmojiText'
+import { goChatLinkParts } from '@/lib/gochat/links'
 
 function selectionOffsets(field: HTMLElement) {
   const selection = window.getSelection()
@@ -60,7 +61,16 @@ function renderText(field: HTMLElement, value: string) {
       emoji.contentEditable = 'false'
       emoji.textContent = part
       fragment.append(emoji)
-    } else fragment.append(document.createTextNode(part))
+    } else {
+      for (const token of goChatLinkParts(part)) {
+        if (token.href) {
+          const link = document.createElement('span')
+          link.className = 'gochat-composer-link'
+          link.textContent = token.text
+          fragment.append(link)
+        } else fragment.append(document.createTextNode(token.text))
+      }
+    }
   }
   field.replaceChildren(fragment)
   if (offsets) restoreSelection(field, offsets)
@@ -124,7 +134,7 @@ export function GoChatComposerInput({ fieldRef, value, onChange, onPaste, onKeyD
         break
       }
     }
-    if (field.querySelector('div, p, br') || unwrappedEmoji) renderText(field, next)
+    if (field.querySelector('div, p, br, .gochat-composer-link') || unwrappedEmoji || goChatLinkParts(next).some(part => part.href)) renderText(field, next)
     rendered.current = next
     onChange(next)
   }

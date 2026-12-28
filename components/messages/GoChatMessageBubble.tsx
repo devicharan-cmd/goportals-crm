@@ -12,7 +12,10 @@ import { GoChatForwardIcon, GoChatMenuIcon } from './GoChatMenuIcon'
 import { showErrorToast } from '@/lib/ui-toast'
 import { downloadGoChatFile } from '@/lib/gochat/download'
 import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
-import { GoChatEmojiText, GoChatMentionText } from './GoChatEmojiText'
+import { GoChatEmojiText } from './GoChatEmojiText'
+import { GoChatLinkedText } from './GoChatLinkedText'
+import { GoChatLinkPreview, useGoChatPreview } from './GoChatLinkPreview'
+import { firstGoChatLink } from '@/lib/gochat/links'
 import { Avatar } from '@/components/ui/primitives'
 import { ROLE_STYLES } from '@/lib/constants'
 import type { AppRole } from '@/types/database'
@@ -66,12 +69,12 @@ export function getGoChatForwardLabel(message: Message) {
 
 function AttachmentCaption({ text, time, zip = false }: { text: string; time: React.ReactNode; zip?: boolean }) {
   if (zip) return <div className="relative w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
-    <span className="whitespace-pre-wrap [overflow-wrap:break-word]"><GoChatEmojiText text={text}/></span>{' '}
+    <span className="whitespace-pre-wrap [overflow-wrap:break-word]"><GoChatLinkedText text={text} mine={false} expandable={false}/></span>{' '}
     <span aria-hidden="true" className="invisible inline-block align-bottom">{time}</span>
     <span className="absolute bottom-0 right-[4px]">{time}</span>
   </div>
   return <div className="w-[330px] max-w-full pl-[6px] pr-[4px] pb-[5px] pt-[6px] text-[14.2px] leading-[19px] text-[#0a0a0a]">
-    <span className="whitespace-pre-wrap [overflow-wrap:anywhere]"><GoChatEmojiText text={text}/></span>{' '}
+    <span className="whitespace-pre-wrap [overflow-wrap:anywhere]"><GoChatLinkedText text={text} mine={false} expandable={false}/></span>{' '}
     <span className="ml-1 inline-block align-bottom">{time}</span>
   </div>
 }
@@ -112,6 +115,19 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     return () => document.removeEventListener('keydown', close)
   }, [deleteOpen])
 
+  const [previewVisible, setPreviewVisible] = useState(false)
+  useEffect(() => {
+    if (!bubble.current || m.kind !== 'text' || m.deletedAt || m.linkPreviewDisabled || !firstGoChatLink(m.body)) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setPreviewVisible(true)
+        observer.disconnect()
+      }
+    })
+    observer.observe(bubble.current)
+    return () => observer.disconnect()
+  }, [m.body, m.kind, m.deletedAt, m.linkPreviewDisabled])
+  const { url: previewUrl, preview } = useGoChatPreview(m.body, previewVisible && m.kind === 'text' && !m.deletedAt && !m.linkPreviewDisabled)
   const attachmentPath = m.attachmentPath
   const positionToolbar = useCallback(() => {
     const anchor = bubble.current?.getBoundingClientRect()
@@ -313,7 +329,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       setToolbarActive(true)
       positionToolbar()
       if (event.target.matches(':focus-visible')) setPdfInteracted(false)
-    }} style={!group && !mine ? { marginLeft: '8px' } : undefined} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max ${m.replyTo && !m.deletedAt ? 'max-w-[65%]' : 'max-w-[80%]'} rounded-[7.5px] ${hasAttachment ? 'p-[3px]' : 'pl-[9px] pr-[7px] pt-[6px] pb-[8px]'} shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : 'gochat-message-bubble-incoming'} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
+    }} style={!group && !mine ? { marginLeft: '8px' } : undefined} className={`${goChatReferenceFont.className} gochat-message-bubble group/message relative w-max ${m.replyTo && !m.deletedAt ? 'max-w-[65%]' : m.kind === 'text' && !hasAttachment ? 'max-w-[65%]' : 'max-w-[80%]'} rounded-[7.5px] ${hasAttachment ? 'p-[3px]' : 'pl-[9px] pr-[7px] pt-[6px] pb-[8px]'} shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${mine ? 'mr-2 gochat-message-bubble-outgoing' : 'gochat-message-bubble-incoming'} ${m.deletedAt || (!mine && !showSender) ? '' : mine ? 'rounded-tr-none' : 'rounded-tl-none'}`}>
       {!m.deletedAt && mine && <span aria-hidden="true" className="pointer-events-none absolute -right-2 top-0 h-2.5 w-2 [clip-path:path('M0_0H8C4_2_2.5_5.5_0_10Z')] gochat-message-bubble-outgoing" />}
       {!m.deletedAt && !mine && showSender && <svg aria-hidden="true" width="8" height="13" viewBox="0 0 8 13" className="pointer-events-none absolute -left-2 top-0">
         <path fill="#00000020" d="M1.533,3.568L8,12.193V1H2.812 C1.042,1,0.474,2.156,1.533,3.568z" />
@@ -356,12 +372,13 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         <GoChatAttachment message={m} mine={mine} fileUrl={fileUrl} onRequestPdfUrl={onRequestPdfUrl} metadata={m.body ? undefined : renderTime}/>
       </div>}
       {(isPdf || isCompactFileCard) && !!m.body && <AttachmentCaption text={m.body} zip={isCompactFileCard} time={renderTime(false)}/>}
+      {preview && previewUrl && <GoChatLinkPreview url={previewUrl} preview={preview}/>}
       {(!hasAttachment || (!isPdf && !isCompactFileCard && !!m.body)) && <div className={`${mine || (m.replyTo && !m.deletedAt) ? `flex justify-between ${m.deletedAt ? 'min-h-[23px] items-end gap-x-[3.2px]' : 'items-end gap-x-[4px]'}` : 'text-[14.2px] leading-[19px]'} text-[#0a0a0a] font-normal`}>
         {m.deletedAt ? <span className={`${mine ? 'flex' : 'inline-flex align-bottom'} items-center text-[14.2px] italic leading-[19px] text-black/60`}>
           <span className="-ml-[2px] mr-[7px] flex w-[24px] shrink-0 items-center"><Ban size={22}/></span>
           <span>{mine ? 'You deleted this message' : 'This message was deleted'}</span>
-        </span> : <span className="min-w-0 whitespace-pre-wrap break-words text-[14px] leading-5">{group && m.mentions?.length
-          ? <GoChatMentionText text={m.body} mentions={m.mentions}/> : <GoChatEmojiText text={m.body}/>}</span>}
+        </span> : <span className="min-w-0 whitespace-pre-wrap break-words text-[14.2px] leading-[19px]">{m.kind === 'text' && !hasAttachment
+          ? <GoChatLinkedText text={m.body} mentions={group ? m.mentions : undefined} mine={mine}/> : <GoChatLinkedText text={m.body} mine={mine} expandable={false}/>}</span>}
         {renderTime(false)}
       </div>}
       {!m.deletedAt && m.kind === 'poll' && m.pollOptions && <div className="mt-3 min-w-[180px]">

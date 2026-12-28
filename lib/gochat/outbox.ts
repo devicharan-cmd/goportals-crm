@@ -8,14 +8,16 @@ export type OutboxEntry = {
   conversationId: string
   body: string
   mentions?: GoChatMention[]
+  linkPreviewDisabled?: boolean
   replyTo: string | null
   createdAt: string
   failed?: boolean
 }
 
-export function sendGoChatText(client: SupabaseClient, entry: Pick<OutboxEntry, 'id' | 'conversationId' | 'body' | 'replyTo' | 'mentions'>) {
+export function sendGoChatText(client: SupabaseClient, entry: Pick<OutboxEntry, 'id' | 'conversationId' | 'body' | 'replyTo' | 'mentions' | 'linkPreviewDisabled'>) {
   const args = { p_conversation_id: entry.conversationId, p_body: entry.body,
     p_reply_to: entry.replyTo, p_message_id: entry.id }
+  if (entry.linkPreviewDisabled) return client.rpc('chat_send_text_preview', { ...args, p_mentions: entry.mentions ?? [], p_preview_disabled: true })
   return entry.mentions?.length
     ? client.rpc('chat_send_with_mentions', { ...args, p_mentions: entry.mentions })
     : client.rpc('chat_send_message', args)

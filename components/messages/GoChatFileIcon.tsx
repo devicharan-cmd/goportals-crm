@@ -23,7 +23,7 @@ export function GoChatFileIcon({ name, selection = false }: { name: string; sele
     : ['zip', 'rar', '7z'].includes(ext) ? ['#757778', ext.toUpperCase()]
     : ['#027eb5', '']
   const Icon = label ? MdInsertDriveFile : MdDescription
-  return <span aria-hidden="true" className={`relative inline-flex h-[31px] w-[26px] shrink-0 ${goChatReferenceFont.className}`} style={{ color }}>
+  return <span aria-hidden="true" className={`gochat-file-icon relative inline-flex h-[31px] w-[26px] shrink-0 ${goChatReferenceFont.className}`} style={{ color }}>
     {isPdf || isTxt ? <svg className="pointer-events-none shrink-0 h-[31px] w-[26px]" viewBox="0 0 22 26" preserveAspectRatio="xMidYMid meet">
       <defs>
         <filter id={foldShadowId} x="13.24" y="1.25" width="7.97" height="7.84" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
@@ -34,6 +34,7 @@ export function GoChatFileIcon({ name, selection = false }: { name: string; sele
       <g filter={`url(#${foldShadowId})`}>
         <path d="m20.71 8.1-5.97-.03a1 1 0 0 1-1-1l.03-5.82c.21.09.43.2.63.32.4.24.74.58 1.43 1.26L17 4l2.14 2.13c.7.7 1.06 1.04 1.3 1.45a4 4 0 0 1 .27.51Z" fill={isPdf ? '#E36886' : '#62afd0'}/>
       </g>
+      {isPdf && <text x="11" y="20.8" textAnchor="middle" fill="white" fontFamily="Arial, sans-serif" fontSize="6.8" fontWeight="700">PDF</text>}
       {isTxt && <g fill="white" stroke="white" strokeLinecap="round" strokeWidth="0.7" aria-hidden="true">
         <path d="M4.4 13.5h6.2M4.4 16.7h12.4M4.4 19.9h12.4"/>
       </g>}
@@ -44,7 +45,7 @@ export function GoChatFileIcon({ name, selection = false }: { name: string; sele
       backgroundColor: 'color-mix(in srgb, currentColor 60%, white)',
       clipPath: 'polygon(0 0, 100% 100%, 0 100%)',
     }}/></>}
-    {label && <span className="pointer-events-none absolute inset-x-0 text-center font-semibold leading-none text-white"
+    {label && !isPdf && <span className="pointer-events-none absolute inset-x-0 text-center font-semibold leading-none text-white"
       style={{ bottom: '6.14px', fontSize: label.length === 1 ? 12 : label === 'PDF' ? 8 : 7 }}>{label}</span>}
   </span>
 }

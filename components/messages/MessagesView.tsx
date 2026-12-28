@@ -12,6 +12,7 @@ import { GoChatFileForwardPicker, type FileForwardRecipient } from './GoChatFile
 import { GoChatForwardIcon } from './GoChatMenuIcon'
 import { GoChatConversationHeader } from '@/components/messages/GoChatConversationHeader'
 import { GoChatMenuDialog } from './GoChatMenuDialog'
+import { GoChatExitGroupDialog } from './GoChatExitGroupDialog'
 import { createClient } from '@/lib/supabase/client'
 import { NewChatPanel } from '@/components/messages/NewChatPanel'
 import { GoChatInboxSkeleton } from '@/components/messages/GoChatSkeleton'
@@ -176,6 +177,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [clientGroupCandidates, setClientGroupCandidates] = useState<Person[]>([])
   const [menu, setMenu] = useState(false)
   const [menuDialog, setMenuDialog] = useState<'search' | 'theme' | null>(null)
+  const [exitGroup, setExitGroup] = useState<{ id: string; title: string } | null>(null)
   const [chatPrefs, setChatPrefs] = useState<{ themes: Record<string, string> }>({ themes: {} })
   const prefsKey = `gochat-display-prefs:${me.id}`
   useEffect(() => {
@@ -1412,13 +1414,35 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       return
     }
     if (action === 'leave') {
-      const result = await supabase.rpc('chat_leave_group', { p_conversation_id: active.id })
-      if (result.error) setError(result.error.message)
-      else { setInfo(false); openConversation(null, true); delete drafts.current[active.id]; await loadInbox() }
+      setExitGroup({ id: active.id, title: active.title })
       return
     }
     if (action === 'clear' && !window.confirm('Clear this chat for you?')) return
     if (action === 'mute' || action === 'unmute' || action === 'pin' || action === 'unpin' || action === 'clear') await preference(action)
+  }
+  async function confirmExitGroup(group: { id: string; title: string }, deleteForMe: boolean) {
+    const result = await supabase.rpc('chat_leave_group', { p_conversation_id: group.id })
+    if (result.error) return result.error.message
+    if (selectedRef.current === group.id) {
+      setInfo(false)
+      openConversation(null, true)
+    }
+    delete drafts.current[group.id]
+    delete pendingMessages.current[group.id]
+    setChats(current => current.filter(chat => chat.id !== group.id))
+    if (deleteForMe) {
+      const themes = { ...chatPrefs.themes }
+      delete themes[group.id]
+      saveChatPrefs({ ...chatPrefs, themes })
+      // Remove only this profile's unsent local copies for this group.
+      const cleanup = await Promise.allSettled([
+        chatOutbox.list(me.id).then(entries => Promise.all(entries.filter(entry => entry.conversationId === group.id).map(entry => chatOutbox.remove(entry.id)))),
+        fileOutbox.list(me.id).then(entries => Promise.all(entries.filter(entry => entry.conversationId === group.id).map(entry => fileOutbox.remove(entry.id))))
+      ])
+      if (cleanup.some(item => item.status === 'rejected')) setError('You left the group, but some local copies could not be cleared.')
+    }
+    void loadInbox()
+    return null
   }
   async function memberAction(person: Person, action: string) {
     if (!active) return
@@ -2062,6 +2086,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     {info && active?.kind === 'group' && pinPermissionsOpen && !selection && <GoChatGroupPermissions
       allowed={groupSettingsAllowed} error={groupSettingsError} onRetry={() => void retryGroupSettings()}
       pending={pinPermissionPending} onBack={() => setPinPermissionsOpen(false)} onChange={allowed => void updateGroupPinPermission(allowed)}/>}
+    {exitGroup && <GoChatExitGroupDialog title={exitGroup.title} onClose={() => setExitGroup(null)}
+      onConfirm={deleteForMe => confirmExitGroup(exitGroup, deleteForMe)}/>}
     {historyNotice && pendingMemberHistory[historyNotice] > 0 && <GoChatShareHistoryDialog
       available={pendingMemberHistory[historyNotice]} onClose={() => setHistoryNotice(null)}
       onShare={async count => {

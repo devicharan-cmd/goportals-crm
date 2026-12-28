@@ -1420,7 +1420,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (action === 'clear' && !window.confirm('Clear this chat for you?')) return
     if (action === 'mute' || action === 'unmute' || action === 'pin' || action === 'unpin' || action === 'clear') await preference(action)
   }
-  async function confirmExitGroup(group: { id: string; title: string }, deleteForMe: boolean) {
+  async function confirmExitGroup(group: { id: string; title: string }) {
     const result = await supabase.rpc('chat_leave_group', { p_conversation_id: group.id })
     if (result.error) return result.error.message
     if (selectedRef.current === group.id) {
@@ -1430,17 +1430,15 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     delete drafts.current[group.id]
     delete pendingMessages.current[group.id]
     setChats(current => current.filter(chat => chat.id !== group.id))
-    if (deleteForMe) {
-      const themes = { ...chatPrefs.themes }
-      delete themes[group.id]
-      saveChatPrefs({ ...chatPrefs, themes })
-      // Remove only this profile's unsent local copies for this group.
-      const cleanup = await Promise.allSettled([
-        chatOutbox.list(me.id).then(entries => Promise.all(entries.filter(entry => entry.conversationId === group.id).map(entry => chatOutbox.remove(entry.id)))),
-        fileOutbox.list(me.id).then(entries => Promise.all(entries.filter(entry => entry.conversationId === group.id).map(entry => fileOutbox.remove(entry.id))))
-      ])
-      if (cleanup.some(item => item.status === 'rejected')) setError('You left the group, but some local copies could not be cleared.')
-    }
+    const themes = { ...chatPrefs.themes }
+    delete themes[group.id]
+    saveChatPrefs({ ...chatPrefs, themes })
+    // Remove only this profile's unsent local copies for this group.
+    const cleanup = await Promise.allSettled([
+      chatOutbox.list(me.id).then(entries => Promise.all(entries.filter(entry => entry.conversationId === group.id).map(entry => chatOutbox.remove(entry.id)))),
+      fileOutbox.list(me.id).then(entries => Promise.all(entries.filter(entry => entry.conversationId === group.id).map(entry => fileOutbox.remove(entry.id))))
+    ])
+    if (cleanup.some(item => item.status === 'rejected')) setError('You left the group, but some local copies could not be cleared.')
     void loadInbox()
     return null
   }
@@ -1855,7 +1853,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         {deleteSelection.includes(m.id) && <Check size={14} strokeWidth={2.5}/>}
       </span>
     </label>}
-  {m.kind === 'system' ? <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' || m.body === 'left the group' || m.body.startsWith('removed ') || m.body.startsWith('added ') ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}{pendingMemberHistory[m.id] > 0 && <>{' '}<button type="button" className="gochat-notice-history-link" onClick={() => setHistoryNotice(m.id)}>Send message history</button></>}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
+  {m.kind === 'system' ? <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' || m.body === 'left the group' || m.body.startsWith('removed ') || m.body.startsWith('added ') || m.body.startsWith('sent message history to ') ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}{pendingMemberHistory[m.id] !== undefined && <>{' '}<button type="button" className="gochat-notice-history-link" onClick={() => setHistoryNotice(m.id)}>Send message history</button></>}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
   sender={active.members.find(member => member.id === m.senderId)}
   showSender={index === 0 || displayMessages[index - 1].kind === 'system' || displayMessages[index - 1].senderId !== m.senderId || new Date(displayMessages[index - 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString()}
   replyText={privateReplies[m.id]?.text ?? replySourceFor(m)?.body}
@@ -2087,8 +2085,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       allowed={groupSettingsAllowed} error={groupSettingsError} onRetry={() => void retryGroupSettings()}
       pending={pinPermissionPending} onBack={() => setPinPermissionsOpen(false)} onChange={allowed => void updateGroupPinPermission(allowed)}/>}
     {exitGroup && <GoChatExitGroupDialog title={exitGroup.title} onClose={() => setExitGroup(null)}
-      onConfirm={deleteForMe => confirmExitGroup(exitGroup, deleteForMe)}/>}
-    {historyNotice && pendingMemberHistory[historyNotice] > 0 && <GoChatShareHistoryDialog
+      onConfirm={() => confirmExitGroup(exitGroup)}/>}
+    {historyNotice && pendingMemberHistory[historyNotice] !== undefined && <GoChatShareHistoryDialog
       available={pendingMemberHistory[historyNotice]} onClose={() => setHistoryNotice(null)}
       onShare={async count => {
         const result = await supabase.rpc('chat_share_member_history', { p_notice_id: historyNotice, p_count: count })
@@ -2204,7 +2202,7 @@ function groupMemberNames(chat: Chat, viewerId: string) {
 
 function groupNoticeText(body: string, senderId: string | null | undefined, senderName: string | null | undefined, chat: Chat, viewerId: string) {
   const actor = senderId === viewerId ? 'You' : senderName || chat.members.find(member => member.id === senderId)?.name || 'Someone'
-  if (body === 'pinned a message' || body === 'unpinned a message' || body === 'left the group' || body.startsWith('removed ') || body.startsWith('added ')) return `${actor} ${body}.`
+  if (body === 'pinned a message' || body === 'unpinned a message' || body === 'left the group' || body.startsWith('removed ') || body.startsWith('added ') || body.startsWith('sent message history to ')) return `${actor} ${body}.`
   return body === 'created the group' ? `${actor} created the group "${chat.title}"` : `${actor} ${body}`
 }
 

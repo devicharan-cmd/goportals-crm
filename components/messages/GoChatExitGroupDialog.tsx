@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 export function GoChatExitGroupDialog({ title, onClose, onConfirm }: {
   title: string
   onClose: () => void
-  onConfirm: (deleteForMe: boolean) => Promise<string | null>
+  onConfirm: () => Promise<string | null>
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -18,12 +18,12 @@ export function GoChatExitGroupDialog({ title, onClose, onConfirm }: {
     cancel.current?.focus()
     return () => element.close()
   }, [])
-  async function confirm(deleteForMe: boolean) {
+  async function confirm() {
     if (pending) return
     setPending(true)
     setError('')
     try {
-      const message = await onConfirm(deleteForMe)
+      const message = await onConfirm()
       if (message) setError(message)
       else onClose()
     } catch { setError('Could not exit the group. Please try again.') }
@@ -41,8 +41,7 @@ export function GoChatExitGroupDialog({ title, onClose, onConfirm }: {
     <p id="gochat-exit-description">You will leave this group and lose access to its messages.</p>
     {error && <p role="alert" className="gochat-exit-error">{error}</p>}
     <div className="gochat-exit-actions">
-      <button type="button" disabled={pending} onClick={() => void confirm(false)}>Exit group</button>
-      <button type="button" disabled={pending} onClick={() => void confirm(true)}>Exit and delete for me</button>
+      <button type="button" disabled={pending} onClick={() => void confirm()}>Exit and delete for me</button>
       <button ref={cancel} type="button" disabled={pending} onClick={onClose}>Cancel</button>
     </div>
   </dialog>

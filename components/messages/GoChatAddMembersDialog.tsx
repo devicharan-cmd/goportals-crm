@@ -9,7 +9,8 @@ import type { Person } from './MessagesView'
 import { ROLE_LABELS } from '@/lib/constants'
 import type { AppRole } from '@/types/database'
 
-type HistoryCount = 0 | 25 | 40
+type HistoryChoice = -1 | 25 | 50 | 100
+type HistoryCount = 0 | HistoryChoice
 
 export function GoChatShareHistoryDialog({ available, onClose, onShare }: {
   available: number
@@ -42,11 +43,11 @@ export function GoChatShareHistoryDialog({ available, onClose, onShare }: {
     <header><button type="button" aria-label="Back" disabled={pending} onClick={onClose}><ArrowLeft size={24}/></button>
       <h2 id="gochat-share-history-title">Send messages</h2></header>
     <fieldset><legend className="sr-only">Number of recent messages</legend>
-      {([null, ...(available > 50 ? [50] : []), ...(available > 25 ? [25] : [])] as (number | null)[]).map(value =>
+      {([null, 100, 50, 25] as (number | null)[]).map(value =>
         <label key={value ?? 'all'}><input type="radio" name="share-history-count" checked={choice === value}
-          onChange={() => setChoice(value)}/><span>{value === null ? `Last ${available} (all)` : `Last ${value}`}</span></label>)}
+          onChange={() => setChoice(value)}/><span>{value === null ? 'Last 15 days (all)' : `Last ${value} messages`}</span></label>)}
     </fieldset>
-    <p>All available pinned messages will be included.</p>
+    <p>Numbered options include messages from the last 14 days. All available pinned messages will be included.</p>
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" className="gochat-pin-cancel" disabled={pending} onClick={onClose}>Cancel</button>
       <button type="button" className="gochat-pin-confirm" disabled={pending} onClick={() => void submit()}>{pending ? 'Sending…' : 'Done'}</button></footer>
@@ -82,10 +83,10 @@ function DiscardMembersDialog({ onCancel, onDiscard }: { onCancel: () => void; o
 function HistoryDialog({ count, onClose, onDone }: {
   count: HistoryCount
   onClose: () => void
-  onDone: (count: 25 | 40) => void
+  onDone: (count: HistoryChoice) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [choice, setChoice] = useState<25 | 40>(count === 25 ? 25 : 40)
+  const [choice, setChoice] = useState<HistoryChoice>(count || -1)
   useEffect(() => {
     const element = dialog.current
     if (!element) return
@@ -103,12 +104,12 @@ function HistoryDialog({ count, onClose, onDone }: {
       <h2 id="gochat-history-title">Send messages</h2></header>
     <fieldset>
       <legend className="sr-only">Number of recent messages</legend>
-      {([40, 25] as const).map(value => <label key={value}>
+      {([-1, 100, 50, 25] as const).map(value => <label key={value}>
         <input type="radio" name="history-count" checked={choice === value} onChange={() => setChoice(value)}/>
-        <span>{value === 40 ? 'Last 40 (all)' : 'Last 25'}</span>
+        <span>{value === -1 ? 'Last 15 days (all)' : `Last ${value} messages`}</span>
       </label>)}
     </fieldset>
-    <p>All available pinned messages will be included.</p>
+    <p>Numbered options include messages from the last 14 days. All available pinned messages will be included.</p>
     <footer><button type="button" className="gochat-pin-cancel" onClick={onClose}>Cancel</button>
       <button type="button" className="gochat-pin-confirm" onClick={() => onDone(choice)}>Done</button></footer>
   </dialog>
@@ -127,7 +128,7 @@ export function GoChatAddMembersDialog({ candidates, recentIds, loading, loadErr
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const [historyEnabled, setHistoryEnabled] = useState(false)
-  const [history, setHistory] = useState<25 | 40>(40)
+  const [history, setHistory] = useState<HistoryChoice>(-1)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const [pending, setPending] = useState(false)

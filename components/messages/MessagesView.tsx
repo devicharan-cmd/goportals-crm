@@ -4,7 +4,7 @@ import { LuPaperclip } from 'react-icons/lu'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, Camera, Settings2, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, UsersRound, History, ChevronRight } from 'lucide-react'
+import { Ban, Camera, Settings2, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, List, ChevronRight } from 'lucide-react'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
 import { GoChatMentionPicker } from './GoChatMentionPicker'
 import { mentionOffset, trimMentionText, updateMentionOffsets, type GoChatMention } from '@/lib/gochat/mentions'
@@ -2172,17 +2172,17 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
             <TbUserPlus aria-hidden="true" size={24}/>
           </span><span>Add member</span>
         </button>}
-        <button type="button" className="gochat-info-permissions gochat-info-manage" onClick={() => setManageMembers('members')}>
-          <span className="gochat-info-row-icon"><UsersRound size={21}/></span><span className="flex-1 text-left">Manage members</span><ChevronRight size={18} aria-hidden="true"/>
-        </button>
         {active.members.map(person => <button type="button" key={person.id} className="gochat-info-member"
           onClick={() => void openGroupMemberContact(person.id)}>
             <ChatAvatar person={person}/>
             <span className="gochat-info-member-name">{person.name}{person.id === me.id ? ' (You)' : ''}</span>
-            {person.admin && <span className="gochat-info-admin">Admin</span>}
+            {person.admin && <span className="gochat-info-admin">Group admin</span>}
         </button>)}
+        {active.members.find(member => member.id === me.id)?.admin && <button type="button" className="gochat-info-permissions gochat-info-manage" onClick={() => setManageMembers('members')}>
+          Manage members
+        </button>}
         <button type="button" className="gochat-info-permissions" onClick={() => setManageMembers('changes')}>
-          <span className="gochat-info-row-icon"><History size={21}/></span><span className="flex-1 text-left">View member changes</span><ChevronRight size={18} aria-hidden="true"/>
+          <span className="gochat-info-row-icon"><List size={24}/></span><span className="flex-1 text-left">View member changes</span><ChevronRight size={18} aria-hidden="true"/>
         </button>
         {active.members.find(member => member.id === me.id)?.admin && <button type="button" onClick={() => setPinPermissionsOpen(true)} className="gochat-info-permissions">
           <span className="gochat-info-row-icon"><Settings2 size={21}/></span><span className="flex-1 text-left">Group permissions</span><ChevronRight size={18} aria-hidden="true"/>
@@ -2198,7 +2198,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       onBack={() => setManageContact(null)}
       onMessage={() => { const person = manageContact; setManageContact(null); setManageMembers(null); setInfo(false); void startDirect(person) }}
       onOpenGroup={id => { setManageContact(null); setManageMembers(null); setInfo(false); openConversation(id) }}/>}
-    {manageMembers && !manageContact && active?.kind === 'group' && <GoChatManageMembers conversationId={active.id}
+    {manageMembers && !manageContact && active?.kind === 'group' &&
+      (manageMembers === 'changes' || active.members.find(member => member.id === me.id)?.admin) && <GoChatManageMembers conversationId={active.id}
       title={active.title} creatorId={active.creatorId} meId={me.id}
       startChanges={manageMembers === 'changes'}
       membershipKey={active.members.map(member => `${member.id}:${!!member.admin}`).join(',')}

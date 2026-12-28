@@ -12,10 +12,11 @@ import type { AppRole } from '@/types/database'
 type HistoryChoice = -1 | 25 | 50 | 100
 type HistoryCount = 0 | HistoryChoice
 
-export function GoChatShareHistoryDialog({ available, onClose, onShare }: {
+export function GoChatShareHistoryDialog({ available, onClose, onShare, confirmLabel = 'Done' }: {
   available: number
   onClose: () => void
   onShare: (count: number | null) => Promise<string | null>
+  confirmLabel?: 'Done' | 'Share'
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [choice, setChoice] = useState<number | null>(null)
@@ -50,7 +51,7 @@ export function GoChatShareHistoryDialog({ available, onClose, onShare }: {
     <p>Numbered options include messages from the last 14 days. All available pinned messages will be included.</p>
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" className="gochat-pin-cancel" disabled={pending} onClick={onClose}>Cancel</button>
-      <button type="button" className="gochat-pin-confirm" disabled={pending} onClick={() => void submit()}>{pending ? 'Sending…' : 'Done'}</button></footer>
+      <button type="button" className="gochat-pin-confirm" disabled={pending} onClick={() => void submit()}>{pending ? 'Sending…' : confirmLabel}</button></footer>
   </dialog>
 }
 

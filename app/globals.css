@@ -4517,3 +4517,300 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
   gap: 4px;
   padding: 12px;
 }
+.gochat-manage-dialog:not(.gochat-manage-sidebar):not(.gochat-manage-detail) {
+  width: min(1600px, 83.333vw);
+  height: 84dvh;
+  max-height: 90dvh;
+  border-radius: 16px;
+  background: #fafafa;
+}
+.gochat-manage-dialog:not(.gochat-manage-sidebar) .gochat-manage-header {
+  padding: 10px 20px;
+  border-bottom: 1px solid rgb(0 0 0 / 10%);
+}
+.gochat-manage-dialog:not(.gochat-manage-sidebar) .gochat-manage-heading h2 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.gochat-manage-dialog:not(.gochat-manage-sidebar) .gochat-manage-heading p {
+  font-size: 16px;
+  line-height: 22px;
+}
+.gochat-manage-dialog:not(.gochat-manage-sidebar) .gochat-manage-row {
+  min-height: 72px;
+  font-size: 16px;
+}
+.gochat-manage-dialog:not(.gochat-manage-sidebar) .gochat-manage-common {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid #b6e5b6;
+  background: #d5f7d3;
+  color: #16834b;
+}
+.gochat-manage-dialog:not(.gochat-manage-sidebar) .gochat-manage-row-actions button {
+  color: #465751;
+}
+@media (max-width: 767px) {
+  .gochat-manage-dialog:not(.gochat-manage-sidebar):not(.gochat-manage-detail) {
+    width: calc(100vw - 24px);
+    height: calc(100dvh - 32px);
+  }
+}
+.gochat-info-members-section .gochat-info-manage {
+  display: flex;
+  justify-content: center;
+  min-height: 48px;
+  margin: 6px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: #16834b;
+  font-size: 16px;
+  font-weight: 500;
+}
+.gochat-manage-dialog:not(.gochat-manage-sidebar) .gochat-manage-row {
+  min-height: 60px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.gochat-manage-dialog [data-tooltip] { position: relative; }
+.gochat-manage-dialog [data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #303030;
+  color: white;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 100ms;
+}
+.gochat-manage-dialog [data-tooltip]:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  transition-delay: 450ms;
+}
+.gochat-manage-dialog .gochat-manage-common-popover {
+  width: 260px;
+  padding: 10px 12px;
+  gap: 6px;
+  border: 1px solid rgb(0 0 0 / 8%);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+}
+.gochat-manage-dialog .gochat-manage-common-popover > span {
+  font-size: 13px;
+  line-height: 20px;
+}
+.gochat-manage-dialog .gochat-manage-common-popover button {
+  min-height: 36px;
+  padding: 4px 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.gochat-manage-dialog .gochat-manage-common-popover button svg {
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  border-radius: 50%;
+  background: #d5f7d3;
+  color: #16834b;
+}
+
+/* Manage members — measurements from the signed-in reference capture. */
+.gochat-manage-dialog .gochat-manage-header .gochat-manage-search {
+  flex: 0 1 720px;
+  margin-left: auto;
+  min-height: 40px;
+  padding: 0 16px;
+  gap: 12px;
+  border: 1px solid transparent;
+  background: rgb(194 189 184 / 15%);
+  border-radius: 1000px;
+}
+.gochat-manage-dialog .gochat-manage-header .gochat-manage-search:focus-within {
+  border-color: #1b8755;
+}
+.gochat-manage-dialog .gochat-manage-header .gochat-manage-search input {
+  font-size: 14px;
+  line-height: 20px;
+}
+.gochat-manage-dialog .gochat-manage-header .gochat-manage-menu-wrap > button.is-active {
+  width: 40px;
+  padding: 0;
+  background: #d9fdd3;
+  color: #0a0a0a;
+}
+.gochat-manage-dialog .gochat-manage-header .gochat-manage-popover {
+  min-width: 150px;
+  padding: 5px;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 0 2px rgb(10 10 10 / 6%), 0 4px 16px rgb(10 10 10 / 16%);
+}
+.gochat-manage-dialog .gochat-manage-header .gochat-manage-popover button {
+  min-height: 36px;
+  padding: 0 8px;
+  gap: 8px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.gochat-manage-filter-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  flex: 0 0 24px;
+}
+.gochat-manage-dialog .gochat-manage-footer {
+  min-height: 65px;
+  padding: 12px 24px;
+  background: #f7f5f3;
+}
+.gochat-manage-dialog .gochat-manage-footer > span {
+  position: static;
+  transform: none;
+  margin-right: auto;
+}
+.gochat-manage-dialog .gochat-manage-bulk { gap: 8px; }
+.gochat-manage-dialog .gochat-manage-bulk button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.gochat-manage-dialog .gochat-manage-bulk button:hover { background: rgb(0 0 0 / 5%); }
+.gochat-manage-dialog:not(.gochat-manage-detail) {
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgb(10 10 10 / 16%);
+}
+.gochat-manage-dialog:not(.gochat-manage-detail) .gochat-manage-header {
+  min-height: 64px;
+  padding: 0 12px 0 20px;
+  gap: 8px;
+  border-bottom: 0;
+}
+.gochat-manage-dialog:not(.gochat-manage-detail) .gochat-manage-heading h2 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.gochat-manage-dialog:not(.gochat-manage-detail) .gochat-manage-heading p {
+  font-size: 14px;
+  line-height: 20px;
+}
+.gochat-manage-dialog .gochat-manage-columns,
+.gochat-manage-dialog .gochat-manage-row {
+  grid-template-columns: minmax(145px, 381fr) minmax(50px, 149fr) minmax(80px, 189fr) minmax(80px, 168fr) minmax(65px, 161fr) minmax(136px, 160fr);
+  column-gap: 0;
+  padding: 0 24px;
+}
+.gochat-manage-dialog .gochat-manage-columns { min-height: 40px; font-size: 14px; }
+.gochat-manage-dialog .gochat-manage-columns > span > button {
+  padding: 0 8px;
+  height: 32px;
+  border-radius: 8px;
+}
+.gochat-manage-dialog .gochat-manage-row { min-height: 60px; font-size: 14px; }
+.gochat-manage-dialog .gochat-manage-row:hover,
+.gochat-manage-dialog .gochat-manage-row:focus-within,
+.gochat-manage-dialog .gochat-manage-row.is-selected { background: rgb(194 189 184 / 15%); }
+.gochat-manage-dialog .gochat-manage-row-actions { gap: 4px; }
+.gochat-manage-dialog .gochat-manage-row-actions button:not(.gochat-manage-popover button) {
+  width: 32px;
+  height: 32px;
+  color: rgb(0 0 0 / 60%);
+}
+.gochat-manage-dialog .gochat-manage-common-popover {
+  width: 260px;
+  padding: 4px;
+  gap: 0;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 0 2px rgb(10 10 10 / 6%), 0 4px 16px rgb(10 10 10 / 16%);
+}
+.gochat-manage-dialog .gochat-manage-common-popover > span {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.gochat-manage-dialog .gochat-manage-common-popover button {
+  min-height: 36px;
+  padding: 0 8px;
+  gap: 8px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+.gochat-manage-dialog .gochat-manage-common-popover button:hover { background: rgb(194 189 184 / 15%); }
+.gochat-manage-dialog .gochat-manage-common-popover button svg {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  background: #d9fdd3;
+}
+@media (max-width: 767px) {
+  .gochat-manage-dialog .gochat-manage-columns,
+  .gochat-manage-dialog .gochat-manage-row {
+    grid-template-columns: minmax(180px, 2fr) 80px 110px 110px 100px 140px;
+    min-width: 744px;
+    padding: 0 12px;
+  }
+  .gochat-manage-dialog .gochat-manage-columns > :nth-child(n+3):not(:last-child),
+  .gochat-manage-dialog .gochat-manage-row > :nth-child(n+3):not(:last-child) {
+    display: block;
+  }
+  .gochat-manage-dialog .gochat-manage-row-actions { opacity: 1; }
+}
+
+/* Group info rows follow the captured reference spacing inside the narrower panel. */
+.gochat-info-sidebar .gochat-info-members-section .gochat-info-manage {
+  justify-content: flex-start;
+  min-height: 56px;
+  margin: 0;
+  padding: 0 12px 0 56px;
+  border-radius: 12px;
+  color: #1b8755;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+}
+.gochat-info-sidebar .gochat-info-members-section .gochat-info-manage:hover,
+.gochat-info-sidebar .gochat-info-members-section .gochat-info-manage:focus-visible {
+  background: rgb(194 189 184 / 15%);
+}
+.gochat-info-sidebar .gochat-info-members-section .gochat-info-member {
+  min-height: 64px;
+  gap: 12px;
+  border-radius: 12px;
+}
+.gochat-info-sidebar .gochat-info-members-section .gochat-info-member > :first-child {
+  width: 44px;
+  height: 44px;
+}
+.gochat-manage-dialog .gochat-manage-common {
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+  border: 0;
+  background: #d9fdd3;
+  color: #1b8755;
+}
+.gochat-manage-dialog .gochat-manage-common svg {
+  width: 20px;
+  height: 20px;
+}

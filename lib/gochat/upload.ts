@@ -4,6 +4,7 @@ import { Upload } from 'tus-js-client'
 import { sha256 } from '@noble/hashes/sha2.js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { describeGoChatSelection, GOCHAT_FILE_LIMITS, type GoChatUploadMode } from './files'
+import { goChatVideoStill } from './video-still'
 
 export type FileProgress = { name: string; phase: 'hashing' | 'uploading' | 'verifying'; percent: number }
 const UPLOAD_IDLE_TIMEOUT = 120_000
@@ -29,40 +30,6 @@ async function fingerprint(file: File, signal: AbortSignal, progress: (value: nu
   return hex(hash.digest())
 }
 
-// A small still image represents the video in the conversation. The original stays untouched.
-async function videoThumbnail(file: File): Promise<string | null> {
-  return new Promise(resolve => {
-    const video = document.createElement('video')
-    const url = URL.createObjectURL(file)
-    let finished = false
-    const finish = (value: string | null) => {
-      if (finished) return
-      finished = true
-      window.clearTimeout(timer)
-      video.removeAttribute('src'); video.load()
-      URL.revokeObjectURL(url)
-      resolve(value)
-    }
-    const timer = window.setTimeout(() => finish(null), 5000)
-    video.muted = true
-    video.preload = 'auto'
-    video.onerror = () => finish(null)
-    video.onloadeddata = () => {
-      try {
-        if (!video.videoWidth || !video.videoHeight) return finish(null)
-        const canvas = document.createElement('canvas')
-        const scale = Math.min(1, 320 / video.videoWidth, 240 / video.videoHeight)
-        canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
-        canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
-        canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
-        const image = canvas.toDataURL('image/jpeg', 0.65)
-        finish(image.length <= 65536 ? image : null)
-      } catch { finish(null) }
-    }
-    video.src = url
-  })
-}
-
 export async function sendGoChatFile(client: SupabaseClient, conversationId: string, profileId: string,
   file: File, mode: GoChatUploadMode, signal: AbortSignal, onProgress: (progress: FileProgress) => void,
   messageId = crypto.randomUUID(), caption = '', uploadedPath?: string,
@@ -75,7 +42,7 @@ export async function sendGoChatFile(client: SupabaseClient, conversationId: str
   report('hashing', 0)
   const [digest, card] = await Promise.all([
     fingerprint(file, signal, percent => report('hashing', percent)),
-    info.kind === 'video' ? videoThumbnail(file).then(thumbnail => ({ thumbnail, pageCount: null }))
+    info.kind === 'video' ? goChatVideoStill(file).then(thumbnail => ({ thumbnail, pageCount: null }))
       : info.type === 'application/pdf' ? import('./pdf-card').then(({ createPdfCard }) => createPdfCard(file, signal))
       : Promise.resolve({ thumbnail: null, pageCount: null }),
   ])

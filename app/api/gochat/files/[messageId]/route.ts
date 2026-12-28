@@ -15,11 +15,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ mess
   if (!data?.attachment_path || !data.attachment_name) return new NextResponse('File unavailable', { status: 404 })
   const signed = await client.storage.from('chat-files').createSignedUrl(data.attachment_path, 60)
   if (signed.error || !signed.data?.signedUrl) return new NextResponse('File unavailable', { status: 404 })
+  if (new URL(request.url).searchParams.get('format') === 'view')
+    return NextResponse.redirect(signed.data.signedUrl, { status: 303, headers: { 'Cache-Control': 'private, no-store' } })
   // The storage SDK applies encodeURI after serializing download names, which
   // double-encodes percent escapes. Set the original name exactly once here.
   const downloadUrl = new URL(signed.data.signedUrl)
   downloadUrl.searchParams.set('download', data.attachment_name)
   if (new URL(request.url).searchParams.get('format') === 'json')
-    return NextResponse.json({ url: downloadUrl.toString() }, { headers: { 'Cache-Control': 'private, no-store' } })
+    return NextResponse.json({ url: downloadUrl.toString(), name: data.attachment_name }, { headers: { 'Cache-Control': 'private, no-store' } })
   return NextResponse.redirect(downloadUrl.toString(), { status: 303, headers: { 'Cache-Control': 'private, no-store' } })
 }

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import Image from 'next/image'
 import { LoaderCircle, Smile, X } from 'lucide-react'
 import { GoChatFileIcon } from './GoChatFileIcon'
+import { GoChatVideoStill } from './GoChatVideoStill'
 import { GoChatSelectionIcon } from './GoChatSelectionIcon'
 import { GoChatPdfPreview } from './GoChatPdfPreview'
 import { GoChatImageEditor } from './GoChatImageEditor'
@@ -29,7 +30,7 @@ function SelectionTile({ file, mode, thumbnail }: { file: File; mode: GoChatUplo
   if (!url || mode !== 'media') return <GoChatFileIcon name={file.name} selection/>
   return info?.kind === 'image'
     ? <Image src={url} alt="" width={85} height={85} unoptimized className="h-full w-full rounded-sm object-cover"/>
-    : <video src={url} muted preload="metadata" className="h-full w-full rounded-sm object-cover"/>
+    : <GoChatVideoStill file={file} compact/>
 }
 
 function DocumentPlaceholder({ name }: { name: string }) {
@@ -64,10 +65,10 @@ function FileDisplay({ file, mode, onPreview }: { file: File; mode: GoChatUpload
     return <GoChatPdfPreview file={file} onPreview={onPreview} fallback={fallback}/>
   if (!ready) return <LoaderCircle role="status" aria-label="Preparing file" className="animate-spin text-[#8696a0]" size={36}/>
   if (mode === 'media' && url && !mediaFailed) return <div className="relative flex h-full w-full items-center justify-center">
-    {!mediaReady && <LoaderCircle role="status" aria-label="Loading media" className="absolute animate-spin text-[#8696a0]" size={36}/>}
+    {info?.kind === 'image' && !mediaReady && <LoaderCircle role="status" aria-label="Loading media" className="absolute animate-spin text-[#8696a0]" size={36}/>}
     {info?.kind === 'image'
       ? <Image src={url} alt={file.name} width={1} height={1} unoptimized style={{ width: 'auto', height: 'auto' }} onLoad={() => setMediaReady(true)} onError={() => setMediaFailed(true)} className={`max-h-full max-w-full object-contain ${mediaReady ? '' : 'invisible'}`}/>
-      : <video src={url} controls onLoadedMetadata={() => setMediaReady(true)} onError={() => setMediaFailed(true)} className={`max-h-full max-w-full ${mediaReady ? '' : 'invisible'}`}/>}
+      : <GoChatVideoStill file={file}/>}
   </div>
   return fallback
 }

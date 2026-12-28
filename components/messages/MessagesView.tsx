@@ -457,6 +457,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const messageScroll = useRef<HTMLDivElement>(null)
   const scrollAnchor = useRef<{ height: number; top: number } | null>(null)
   const nearBottom = useRef(true)
+  const [unreadDivider, setUnreadDivider] = useState<{ id: string; count: number } | null>(null)
+  const unreadOpening = useRef<string | null>(null)
+  const unreadScrollTarget = useRef<string | null>(null)
   const [memberCandidates, setMemberCandidates] = useState<Person[]>([])
   const [memberCandidatesLoading, setMemberCandidatesLoading] = useState(false)
   const [memberCandidatesError, setMemberCandidatesError] = useState<string | null>(null)
@@ -509,7 +512,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   useLayoutEffect(() => {
     const element = messageScroll.current
     if (!element) return
-    if (scrollAnchor.current) {
+    if (unreadScrollTarget.current) {
+      const target = element.querySelector<HTMLElement>(`[data-gochat-unread-divider]`)
+      if (target) {
+        element.scrollTop += target.getBoundingClientRect().top - element.getBoundingClientRect().top - 12
+        unreadScrollTarget.current = null
+        nearBottom.current = false
+      }
+    } else if (scrollAnchor.current) {
       const { height, top } = scrollAnchor.current
       element.scrollTop = top + element.scrollHeight - height
       scrollAnchor.current = null
@@ -523,6 +533,12 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (list) observer.observe(list)
     return () => observer.disconnect()
   }, [messages, selected])
+
+  useEffect(() => {
+    if (!unreadDivider) return
+    const timer = window.setTimeout(() => setUnreadDivider(null), 30000)
+    return () => window.clearTimeout(timer)
+  }, [unreadDivider])
 
   const signFiles = useCallback(async (paths: string[]) => {
     const needed = [...new Set(paths)].filter(path => (signedUntil.current[path] ?? 0) < Date.now())
@@ -793,6 +809,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     setMenu(false)
     setDeleteConfirm(false)
     const chat = id ? chatsRef.current.find(item => item.id === id) : undefined
+    setUnreadDivider(null)
+    unreadScrollTarget.current = null
+    unreadOpening.current = id && chat?.unread ? id : null
     if (id && chat?.unread && chat.lastMessage) applyReadLocally(id, chat.lastMessage.createdAt)
     setDraft(saved?.text ?? '')
     setDraftMentions(saved?.mentions ?? [])
@@ -938,7 +957,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
 
   useChatEvents(supabase, me.id, event => {
     const id = event.conversation_id
-    if (!id) return
+    if (!id) {
+      const selectedId = selectedRef.current
+      void loadInbox()
+      if (selectedId) void supabase.rpc('chat_inbox_item', { p_conversation_id: selectedId }).then(result => {
+        if (!result.error && !result.data && selectedRef.current === selectedId) openConversation(null, true)
+      })
+      return
+    }
     if (event.event_kind === 'message_batch_deleted') {
       if (id === selectedRef.current) {
         void reconcileDeletedMessages(id)
@@ -1039,9 +1065,46 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   useEffect(() => {
     if (!selected) return
     refreshMessageDetails(selected)
-    void fetchLatest(selected)
+    const id = selected
+    async function openAtUnread() {
+      if (unreadOpening.current !== id) { await fetchLatest(id); return }
+      unreadOpening.current = null
+      const boundary = await supabase.rpc('chat_unread_boundary', { p_conversation_id: id })
+      if (selectedRef.current !== id) return
+      const row = (boundary.data as { first_id: string | null; unread_count: number }[] | null)?.[0]
+      if (boundary.error || !row?.first_id || !Number(row.unread_count)) { await fetchLatest(id); return }
+      let page = await supabase.rpc('chat_messages_page', { p_conversation_id: id })
+      let items = (page.data ?? []) as Message[]
+      const latest = items.at(-1)
+      while (!page.error && items.length && !items.some(message => message.id === row.first_id) && items.length >= 100) {
+        const first = items[0]
+        page = await supabase.rpc('chat_messages_before', {
+          p_conversation_id: id, p_before_at: first.createdAt, p_before_id: first.id, p_limit: 100
+        })
+        const older = (page.data ?? []) as Message[]
+        if (!older.length || older[0].id === first.id) break
+        items = [...older, ...items]
+        if (older.length < 100) break
+      }
+      if (selectedRef.current !== id) return
+      if (page.error) { await fetchLatest(id); return }
+      if (!items.some(message => message.id === row.first_id)) { await fetchLatest(id); return }
+      nearBottom.current = false
+      unreadScrollTarget.current = row.first_id
+      setUnreadDivider({ id: row.first_id, count: Number(row.unread_count) })
+      setLoadedConversation(id)
+      setMessages(items)
+      hasOlder.current = items.length >= 100
+      setOlderAvailable(hasOlder.current)
+      void signFiles(items.flatMap(message => message.kind === 'image' && message.attachmentPath ? [message.attachmentPath] : []))
+      for (let index = 0; index < items.length; index += 100) {
+        void syncReceipts(id, items.slice(index, index + 100))
+      }
+      if (latest) void markReadThrough(id, latest)
+    }
+    void openAtUnread().catch(() => { if (selectedRef.current === id) void fetchLatest(id) })
     return () => { void supabase.rpc('chat_set_typing', { p_conversation_id: selected, p_typing: false }); lastTyping.current = 0 }
-  }, [selected, supabase, fetchLatest, refreshMessageDetails])
+  }, [selected, supabase, fetchLatest, refreshMessageDetails, signFiles, syncReceipts, markReadThrough])
 
   useEffect(() => {
     if (!selected) return
@@ -1421,8 +1484,13 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (action === 'mute' || action === 'unmute' || action === 'pin' || action === 'unpin' || action === 'clear') await preference(action)
   }
   async function confirmExitGroup(group: { id: string; title: string }) {
-    const result = await supabase.rpc('chat_leave_group', { p_conversation_id: group.id })
-    if (result.error) return result.error.message
+    const response = await fetch('/api/gochat/groups/leave', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: group.id })
+    })
+    if (!response.ok) {
+      const result = await response.json().catch(() => null) as { error?: string } | null
+      return result?.error || 'Could not exit the group. Please try again.'
+    }
     if (selectedRef.current === group.id) {
       setInfo(false)
       openConversation(null, true)
@@ -1775,7 +1843,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     <span className="min-w-0 flex-1">
       <span className="flex items-baseline justify-between gap-2">
         <span className="gochat-list-name truncate">{chatName(chat, me.id)}</span>
-        {last && <time dateTime={last.createdAt} className={`gochat-list-time shrink-0 ${chat.kind === 'direct' && chat.unread > 0 ? 'gochat-list-time-unread' : ''}`}>{chatListTime(last.createdAt)}</time>}
+        {last && <time dateTime={last.createdAt} className={`gochat-list-time shrink-0 ${chat.unread > 0 ? 'gochat-list-time-unread' : ''}`}>{chatListTime(last.createdAt)}</time>}
       </span>
       <span className="gochat-list-preview flex min-w-0 items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1">
@@ -1789,7 +1857,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
             {deleted && <Ban size={15} className="shrink-0" aria-hidden="true"/>}
             <span className={deleted ? "truncate italic" : "truncate"}>{groupFile ? (last?.kind === 'image' ? 'Photo' : attachmentName || 'Document') : directFile ? attachmentName || (last?.kind === 'image' ? 'Photo' : 'Document') : deleted ? (outgoing ? 'You deleted this message' : 'This message was deleted') : chatPreview(chat, me.id)}</span></>}
         </span>
-        {chat.unread > 0 && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#1D4B40] px-1.5 text-xs font-bold text-[#C9EC5E]">{chat.unread}</span>}
+        {chat.unread > 0 && <span className="gochat-unread-count" aria-label={`${chat.unread} unread messages`}>{chat.unread}</span>}
       </span>
     </span>
   </button>
@@ -1819,7 +1887,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         onMenu={() => setMenu(value => !value)} onPreference={action => void handleChatMenu(action)}
       />
         {!selection && <GoChatPinBanner pins={pins} viewerId={me.id} fileUrls={signedUrls} onJump={messageId => void jumpToPinned(messageId)} onUnpin={canPinMessages ? messageId => void setMessagePin(messageId, 'unpin') : undefined}/>}
-        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="gochat-message-list mt-auto">{messageDays.map(day => <div key={day.date} className="gochat-message-day"><div className="sticky top-2 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>{day.indices.map(index => { const m = displayMessages[index]; return <Fragment key={m.id}><div key={m.id} data-gochat-message-id={m.id}
+        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="gochat-message-list mt-auto">{messageDays.map(day => <div key={day.date} className="gochat-message-day"><div className="sticky top-2 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>{day.indices.map(index => { const m = displayMessages[index]; return <Fragment key={m.id}>{unreadDivider?.id === m.id && <div data-gochat-unread-divider className="gochat-unread-divider" role="separator" aria-label={`${unreadDivider.count} unread messages`}><span>{unreadDivider.count} unread {unreadDivider.count === 1 ? 'message' : 'messages'}</span></div>}<div key={m.id} data-gochat-message-id={m.id}
   onClickCapture={event => {
     if (forwardSelection !== null) {
       if ((event.target as HTMLElement).closest('[data-forward-select]')) return
@@ -2084,7 +2152,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     {info && active?.kind === 'group' && pinPermissionsOpen && !selection && <GoChatGroupPermissions
       allowed={groupSettingsAllowed} error={groupSettingsError} onRetry={() => void retryGroupSettings()}
       pending={pinPermissionPending} onBack={() => setPinPermissionsOpen(false)} onChange={allowed => void updateGroupPinPermission(allowed)}/>}
-    {exitGroup && <GoChatExitGroupDialog title={exitGroup.title} onClose={() => setExitGroup(null)}
+    {exitGroup && <GoChatExitGroupDialog title={exitGroup.title}
+      lastMember={active?.id === exitGroup.id && active.members.length === 1} onClose={() => setExitGroup(null)}
       onConfirm={() => confirmExitGroup(exitGroup)}/>}
     {historyNotice && pendingMemberHistory[historyNotice] !== undefined && <GoChatShareHistoryDialog
       available={pendingMemberHistory[historyNotice]} onClose={() => setHistoryNotice(null)}

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { cleanGoChatFiles } from '@/lib/gochat-file-cleanup'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -17,6 +18,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Maintenance is not configured' }, { status: 503 })
   }
   const admin = createAdminClient()
+  let queuedRemoved: number
+  try { queuedRemoved = await cleanGoChatFiles() }
+  catch { return NextResponse.json({ error: 'Queued file cleanup failed' }, { status: 500 }) }
   const pruning = await admin.rpc('chat_prune_typing')
   if (pruning.error) return NextResponse.json({ error: 'Typing cleanup failed' }, { status: 500 })
   const assets = await admin.rpc('chat_prune_file_assets')
@@ -32,5 +36,5 @@ export async function GET(request: Request) {
     removed += paths.length
     if (paths.length < 100) break
   }
-  return NextResponse.json({ removed })
+  return NextResponse.json({ removed: removed + queuedRemoved })
 }

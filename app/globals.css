@@ -1592,7 +1592,22 @@ button[aria-haspopup="listbox"]:focus {
   letter-spacing: normal;
   white-space: nowrap;
 }
-.gochat-list-time-unread { color: var(--crm-review); }
+.gochat-list-time-unread { color: #1b8755; }
+.gochat-unread-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: #1b8755;
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
 
 .gochat-message-bubble {
   --WDS-systems-bubble-surface-incoming: var(--color-fff);
@@ -2489,6 +2504,30 @@ button[aria-haspopup="listbox"]:focus {
 .gochat-exit-actions button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .gochat-exit-actions button:disabled { opacity: .55; cursor: default; }
 .gochat-exit-dialog .gochat-exit-error { color: rgb(184, 5, 49); }
+.gochat-exit-actions small { color: #66726c; font-size: 12px; line-height: 1.4; text-align: center; }
+
+.gochat-unread-divider {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 52px;
+  margin: 8px 0;
+  background: rgba(0, 0, 0, .045);
+  pointer-events: none;
+}
+.gochat-unread-divider span {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  background: #f9f9f9;
+  color: #0a0a0a;
+  font-family: Roboto, "Helvetica Neue", Helvetica, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
 
 .gochat-pin-permissions {
   background: var(--color-fff);

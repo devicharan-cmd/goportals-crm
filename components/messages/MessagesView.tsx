@@ -4,7 +4,7 @@ import { LuPaperclip } from 'react-icons/lu'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, Camera, Settings2, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X } from 'lucide-react'
+import { Ban, Camera, Settings2, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, UsersRound, History, ChevronRight } from 'lucide-react'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
 import { GoChatMentionPicker } from './GoChatMentionPicker'
 import { mentionOffset, trimMentionText, updateMentionOffsets, type GoChatMention } from '@/lib/gochat/mentions'
@@ -2119,7 +2119,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         receipt={receipts[message.id]} suspended={!!forwardId} onClose={closeMessageInfo}
         onForward={() => { setFileForwardError(null); setForwardId(message.id) }}/> : null
     })()}
-    {info && active && !selection && !pinPermissionsOpen && !manageContact && <aside className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[302px] min-[768px]:flex-[0_0_302px]`}>
+    {info && active && !selection && !pinPermissionsOpen && !manageContact && !manageMembers && <aside className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[302px] min-[768px]:flex-[0_0_302px]`}>
       <header className="mb-6 flex items-center gap-3">
         <button type="button" onClick={() => setInfo(false)} aria-label="Close info" className="gochat-info-close"><X size={19}/></button>
         <h2 className="font-semibold">{active.kind === 'group' ? 'Group info' : 'Contact info'}</h2>
@@ -2162,7 +2162,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           </button>)}
         </section>
       })()}
-      {active.kind === 'group' && <div className="mt-6">
+      {active.kind === 'group' && <div className="gochat-info-members-section">
         <div className="gochat-info-section-heading">
           <h4>{active.members.length} members</h4>
 
@@ -2172,20 +2172,20 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
             <TbUserPlus aria-hidden="true" size={24}/>
           </span><span>Add member</span>
         </button>}
+        <button type="button" className="gochat-info-permissions gochat-info-manage" onClick={() => setManageMembers('members')}>
+          <span className="gochat-info-row-icon"><UsersRound size={21}/></span><span className="flex-1 text-left">Manage members</span><ChevronRight size={18} aria-hidden="true"/>
+        </button>
         {active.members.map(person => <button type="button" key={person.id} className="gochat-info-member"
           onClick={() => void openGroupMemberContact(person.id)}>
             <ChatAvatar person={person}/>
             <span className="gochat-info-member-name">{person.name}{person.id === me.id ? ' (You)' : ''}</span>
             {person.admin && <span className="gochat-info-admin">Admin</span>}
         </button>)}
-        <button type="button" className="gochat-info-permissions gochat-info-add" onClick={() => setManageMembers('members')}>
-          <span className="flex-1 text-left">Manage members</span><span aria-hidden="true">›</span>
-        </button>
         <button type="button" className="gochat-info-permissions" onClick={() => setManageMembers('changes')}>
-          <span className="flex-1 text-left">View member changes</span><span aria-hidden="true">›</span>
+          <span className="gochat-info-row-icon"><History size={21}/></span><span className="flex-1 text-left">View member changes</span><ChevronRight size={18} aria-hidden="true"/>
         </button>
         {active.members.find(member => member.id === me.id)?.admin && <button type="button" onClick={() => setPinPermissionsOpen(true)} className="gochat-info-permissions">
-          <span className="gochat-info-row-icon"><Settings2 size={21}/></span><span className="flex-1 text-left">Group permissions</span><span aria-hidden="true">›</span>
+          <span className="gochat-info-row-icon"><Settings2 size={21}/></span><span className="flex-1 text-left">Group permissions</span><ChevronRight size={18} aria-hidden="true"/>
         </button>}
         <button type="button" onClick={() => void handleChatMenu('leave')} className="gochat-info-danger"><span className="gochat-info-row-icon"><LogOut size={21}/></span>Exit group</button>
       </div>}

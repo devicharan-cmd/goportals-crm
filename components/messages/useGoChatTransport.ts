@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { chatOutbox, sendGoChatText } from '@/lib/gochat/outbox'
+import { chatOutbox, sendGoChatText, isPermanentTextError } from '@/lib/gochat/outbox'
 import { fileOutbox, flushFileOutbox, listenForFileOutboxChanges, pauseFileUploads } from '@/lib/gochat/file-outbox'
 
 // Mounted in the application shell so delivery continues outside the chat page.
@@ -16,9 +16,10 @@ export function useGoChatTransport(client: SupabaseClient, profileId?: string) {
     try {
       const entries = await chatOutbox.list(profileId).catch(() => [])
       for (const entry of entries.filter(item => !item.failed)) {
-        const result = await sendGoChatText(client, entry)
+        const result = await sendGoChatText(client, entry).catch(() => null)
+        if (!result) continue
         if (result.error) {
-          if (result.error.code && !['PGRST000','PGRST001','PGRST002','PGRST003'].includes(result.error.code)) {
+          if (isPermanentTextError(result)) {
             await chatOutbox.put({ ...entry, failed: true })
             window.dispatchEvent(new CustomEvent('gochat-outbox-failed', { detail: entry }))
           }

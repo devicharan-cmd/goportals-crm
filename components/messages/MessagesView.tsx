@@ -37,7 +37,7 @@ import { firstGoChatLink } from '@/lib/gochat/links'
 import { useChatEvents } from '@/components/messages/useChatEvents'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import { showErrorToast, showGroupCreatedToast } from '@/lib/ui-toast'
-import { chatOutbox, sendGoChatText } from '@/lib/gochat/outbox'
+import { chatOutbox, sendGoChatText, isPermanentTextError } from '@/lib/gochat/outbox'
 import { fileOutbox, validateFileSelection, type FileEntry } from '@/lib/gochat/file-outbox'
 import { describeGoChatSelection, type GoChatUploadMode } from '@/lib/gochat/files'
 import { GoChatFileComposer } from './GoChatFileComposer'
@@ -1597,7 +1597,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     try {
       const result = await sendGoChatText(supabase, { ...message, conversationId })
       failed = Boolean(result.error)
-      permanent = Boolean(result.error?.code && !['PGRST000','PGRST001','PGRST002','PGRST003'].includes(result.error.code))
+      permanent = isPermanentTextError(result)
     } catch { failed = true }
     sendingIds.current.delete(message.id)
     if (failed) {
@@ -1650,6 +1650,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }
   useEffect(() => {
     const flush = () => { restoreOutbox.current() }
+    const sessionRequired = () => setError('Your session has expired. Sign in again to send pending messages.')
     const sent = (event: Event) => {
       const entry = (event as CustomEvent<{ id: string; conversationId: string; profileId: string }>).detail
       if (entry.profileId !== me.id) return
@@ -1664,11 +1665,13 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     }
     flush()
     window.addEventListener('online', flush)
+    window.addEventListener('gochat-session-required', sessionRequired)
     window.addEventListener('gochat-outbox-sent', sent)
     window.addEventListener('gochat-outbox-failed', failed)
     const timer = window.setInterval(flush, 15000)
     return () => {
       window.removeEventListener('online', flush)
+      window.removeEventListener('gochat-session-required', sessionRequired)
       window.removeEventListener('gochat-outbox-sent', sent)
       window.removeEventListener('gochat-outbox-failed', failed)
       window.clearInterval(timer)

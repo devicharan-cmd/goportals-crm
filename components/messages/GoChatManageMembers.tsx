@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, MessageSquareText, UsersRound, X } from 'lucide-react'
+import { ArrowLeft, Check, MessageSquareText, UsersRound, X } from 'lucide-react'
 import { GoChatMemberIcon } from './GoChatMemberIcon'
 import { createClient } from '@/lib/supabase/client'
 import { ChatAvatar } from './ChatAvatar'
@@ -26,6 +26,12 @@ type SortColumn = 'name' | 'role' | 'groups' | 'joined' | 'adder'
 
 const actionLabels: Record<Action, string> = {
   promote: 'Make admin', demote: 'Dismiss as admin', remove: 'Remove from group'
+}
+function SortArrow({ ascending = false }: { ascending?: boolean }) {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
+    style={ascending ? { transform: 'rotate(180deg)' } : undefined}>
+    <path d="m11.47 14.47-3.62-3.62a.47.47 0 0 1-.15-.35.5.5 0 0 1 .14-.35c.09-.1.21-.15.36-.15h7.6c.15 0 .27.05.36.15.1.1.14.22.14.35 0 .03-.05.15-.15.35l-3.62 3.63a.76.76 0 0 1-.25.17.73.73 0 0 1-.28.05c-.1 0-.2-.02-.28-.05a.76.76 0 0 1-.25-.18Z"/>
+  </svg>
 }
 function dateLabel(value: string) {
   const date = new Date(value)
@@ -64,7 +70,7 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
   const [sort, setSort] = useState<{ column: SortColumn; ascending: boolean } | null>(null)
   const [historyMember, setHistoryMember] = useState<Member | null>(null)
   const [notice, setNotice] = useState('')
-  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null)
+  const [menuPosition, setMenuPosition] = useState<{ top: number; right: number } | null>(null)
   const [commonPosition, setCommonPosition] = useState<{ top: number; left: number } | null>(null)
   const [changes, setChanges] = useState<Change[]>([])
   const [moreChanges, setMoreChanges] = useState(false)
@@ -114,7 +120,7 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
   }
   function allowed(member: Member, action: Action) {
     if (!isAdmin || member.id === meId) return false
-    if (action === 'remove') return !member.admin
+    if (action === 'remove') return true
     return action === 'promote' ? !member.admin : !!member.admin
   }
   const visible = members.filter(member => (filter === 'all' || member.admin)
@@ -135,6 +141,9 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
       return comparison * (sort.ascending ? 1 : -1) || a.name.localeCompare(b.name)
     })
   }
+  // Keep the creator first while they remain a member, including when sorting.
+  const creatorIndex = visible.findIndex(member => member.id === creatorId)
+  if (creatorIndex > 0) visible.unshift(...visible.splice(creatorIndex, 1))
   function changeSort(column: SortColumn) {
     setSort(current => ({ column, ascending: current?.column === column ? !current.ascending : true }))
     setMenu(null); setCommonMember(null)
@@ -148,8 +157,8 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
     const bounds = dialog.current?.getBoundingClientRect()
     const target = members.find(member => member.id === id)
     const actionCount = target ? (["promote", "demote", "remove"] as Action[]).filter(action => allowed(target, action)).length : 0
-    const height = 12 + 40 * (2 + actionCount + (isAdmin ? 1 : 0))
-    setMenuPosition({ left: Math.max(bounds?.left ?? 0, Math.min(rect.right - 236, window.innerWidth - 236)),
+    const height = 20 + 40 * (2 + actionCount + (isAdmin && target?.admin ? 1 : 0) + (isAdmin ? 1 : 0))
+    setMenuPosition({ right: Math.max(8, window.innerWidth - rect.right),
       top: rect.bottom + height <= (bounds?.bottom ?? window.innerHeight) ? rect.bottom : Math.max(bounds?.top ?? 0, rect.top - height) })
     setMenu(current => current === id ? null : id)
     setCommonMember(null); setFilterOpen(false)
@@ -291,8 +300,8 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
                 ref={element => { if (element) element.indeterminate = !allSelected && selectable.some(member => selected.includes(member.id)) }}
                 disabled={!selectable.length} onChange={toggleAll}/>}
               <button type="button" onClick={() => changeSort(column)}>
-                {['Member', 'Role', 'Groups in common', 'Joined', 'Added by'][index]}
-                {sort?.column === column && (sort.ascending ? <ArrowUp size={13}/> : <ArrowDown size={13}/>)}
+                <span>{['Member', 'Role', 'Groups in common', 'Joined', 'Added by'][index]}</span>
+                <span className={sort?.column === column ? undefined : 'gochat-manage-sort-hint'}><SortArrow ascending={sort?.column === column && sort.ascending}/></span>
               </button>
             </span>)}<span/>
           </div>
@@ -368,11 +377,17 @@ export function GoChatManageMembers({ conversationId, title, creatorId, meId, me
             : action === 'promote' ? `Make admin (${targets.length})` : `Dismiss as admin (${targets.length})`}</button>)}
       </div></> : filter !== 'all' || query ? <span>Showing {visible.length} of {members.length} members</span> : null}
     </footer>}
-    {confirm && <MemberPrompt title={`${actionLabels[confirm.action]}?`}
+    {confirm && <MemberPrompt title={confirm.action === 'remove'
+      ? `Remove ${confirm.members.map(member => member.name).join(', ')} from “${title}” group?`
+      : confirm.action === 'demote'
+        ? `Dismiss ${confirm.members.map(member => member.name).join(', ')} as admin?`
+        : `Make ${confirm.members.map(member => member.name).join(', ')} a group admin?`}
       pending={pending} onClose={() => { if (!pending) { setConfirm(null); setError('') } }}
-      onConfirm={() => void applyAction()} confirmLabel={actionLabels[confirm.action]}
+      onConfirm={() => void applyAction()} confirmLabel={confirm.action === 'remove' ? 'Remove' : confirm.action === 'promote' ? 'Make admin' : 'Dismiss as admin'}
       danger={confirm.action === 'remove'}>
-      <p>{confirm.members.map(member => member.name).join(', ')}</p>
+      {confirm.action !== 'remove' && <p>{confirm.action === 'demote'
+        ? 'Only admins can manage group members and settings.'
+        : 'This will allow them to manage group members and settings.'}</p>}
       {error && <p role="alert" className="gochat-manage-error">{error}</p>}
     </MemberPrompt>}
     {historyMember && <GoChatShareHistoryDialog available={historyMember.historyAvailable ?? 0} confirmLabel="Share"

@@ -20,12 +20,15 @@ const groups = [
 
 type EmojiItem = GoChatEmojiItem
 
-export function GoChatEditorEmojiPicker({ onSelect, onClose, anchor, placement = 'bottom', align = 'start', className = 'gochat-emoji-picker-panel gochat-emoji-picker-panel--embedded', style }: {
+export function GoChatEditorEmojiPicker({ onSelect, onClose, anchor, placement = 'bottom', align = 'start', rememberRecent = true, mode = 'editor', recentReactions = [], className = 'gochat-emoji-picker-panel gochat-emoji-picker-panel--embedded', style }: {
   onSelect: (emoji: string) => void; onClose: () => void; anchor?: HTMLElement | null
   placement?: 'top' | 'bottom'; align?: 'start' | 'center' | 'end'; className?: string; style?: CSSProperties
+  rememberRecent?: boolean
+  mode?: 'editor' | 'reaction'
+  recentReactions?: string[]
 }) {
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(1)
+  const [active, setActive] = useState(mode === 'reaction' && recentReactions.length ? 0 : 1)
   const [recent, setRecent] = useState<string[]>([])
   const [variants, setVariants] = useState<EmojiItem | null>(null)
   const [catalog, setCatalog] = useState<GoChatEmojiCatalog>({})
@@ -54,20 +57,20 @@ export function GoChatEditorEmojiPicker({ onSelect, onClose, anchor, placement =
     const update = (event?: Event) => {
       if (event?.target instanceof Node && picker.current?.contains(event.target)) return
       const rect = anchor.getBoundingClientRect()
-      const width = Math.min(560, Math.max(0, window.innerWidth - 32))
-      const height = Math.min(486, Math.max(0, window.innerHeight - 32))
+      const width = Math.min(mode === 'reaction' ? 388 : 560, Math.max(0, window.innerWidth - 32))
       const above = rect.top - 8 - 16
       const below = window.innerHeight - 16 - rect.bottom - 8
+      const height = Math.min(486, Math.max(0, window.innerHeight - 32), mode === 'reaction' ? Math.max(240, above, below) : 486)
       const topSide = placement === 'top' ? above >= height || above > below : below < height && above > below
       const left = align === 'end' ? rect.right - width : align === 'center' ? rect.left + rect.width / 2 - width / 2 : rect.left
       const top = topSide ? rect.top - height - 8 : rect.bottom + 8
-      setPosition({ left: Math.max(16, Math.min(left, window.innerWidth - width - 16)), top: Math.max(16, Math.min(top, window.innerHeight - height - 16)) })
+      setPosition({ left: Math.max(16, Math.min(left, window.innerWidth - width - 16)), top: Math.max(16, Math.min(top, window.innerHeight - height - 16)), ...(mode === 'reaction' ? { height } : {}) })
     }
     update()
     window.addEventListener('resize', update)
     window.addEventListener('scroll', update, true)
     return () => { window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true) }
-  }, [anchor, placement, align])
+  }, [anchor, placement, align, mode])
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       const target = event.target
@@ -80,18 +83,19 @@ export function GoChatEditorEmojiPicker({ onSelect, onClose, anchor, placement =
     return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) }
   }, [anchor, onClose])
   useEffect(() => {
+    if (!rememberRecent) return
     try {
       const saved: unknown = JSON.parse(localStorage.getItem('gochat-recent-editor-emoji') ?? '[]')
       if (Array.isArray(saved)) setRecent(saved.filter((value): value is string => typeof value === 'string'))
     } catch {}
-  }, [])
+  }, [rememberRecent])
   useEffect(() => () => { if (press.current) clearTimeout(press.current) }, [])
   function endPress() {
     if (press.current) clearTimeout(press.current)
     press.current = null
   }
   function choose(emoji: string) {
-    try { localStorage.setItem('gochat-recent-editor-emoji', JSON.stringify([emoji, ...recent.filter(e => e !== emoji)].slice(0, 24))) } catch {}
+    if (rememberRecent) try { localStorage.setItem('gochat-recent-editor-emoji', JSON.stringify([emoji, ...recent.filter(e => e !== emoji)].slice(0, 24))) } catch {}
     onSelect(emoji)
   }
   function goTo(index: number) {
@@ -103,13 +107,13 @@ export function GoChatEditorEmojiPicker({ onSelect, onClose, anchor, placement =
     })
   }
   const content = <div ref={picker} data-gochat-emoji-picker style={anchor ? (position ?? { visibility: 'hidden' }) : style}
-    className={anchor ? 'gochat-emoji-picker-panel gochat-emoji-picker-panel--floating' : className} role="dialog" aria-label="Choose emoji">
+    className={anchor ? `gochat-emoji-picker-panel gochat-emoji-picker-panel--floating${mode === 'reaction' ? ' gochat-emoji-picker-panel--reaction' : ''}` : className} role="dialog" aria-label={mode === 'reaction' ? 'Choose reaction' : 'Choose emoji'}>
     <div className="gochat-editor-emoji-tabs">
       {groups.map(({ name, icon: Icon }, i) => <button type="button" key={name} aria-label={name}
         aria-pressed={!query && active === i} onClick={() => goTo(i)}><Icon size={20}/></button>)}
     </div>
-    <label className={`gochat-editor-emoji-search ${goChatReferenceFont.className}`}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="9.5" cy="9.5" r="5.75"/><path d="m13.6 13.6 6.4 6.4"/></svg><input ref={searchInput} className="gochat-emoji-search-input" aria-label="Search emoji"
-      placeholder="Search emoji" value={query} onChange={e => { setQuery(e.target.value); if (scroll.current) scroll.current.scrollTop = 0 }}/></label>
+    <label className={`gochat-editor-emoji-search ${goChatReferenceFont.className}`}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="9.5" cy="9.5" r="5.75"/><path d="m13.6 13.6 6.4 6.4"/></svg><input ref={searchInput} className="gochat-emoji-search-input" aria-label={mode === 'reaction' ? 'Search reaction' : 'Search emoji'}
+      placeholder={mode === 'reaction' ? 'Search reaction' : 'Search emoji'} value={query} onChange={e => { setQuery(e.target.value); if (scroll.current) scroll.current.scrollTop = 0 }}/></label>
     <div className="gochat-editor-emoji-scroll" ref={scroll} onScroll={() => {
       if (query || !scroll.current) return
       const top = scroll.current.getBoundingClientRect().top
@@ -120,7 +124,7 @@ export function GoChatEditorEmojiPicker({ onSelect, onClose, anchor, placement =
       {loadFailed && <button type="button" onClick={() => setLoadAttempt(n => n + 1)}>Couldn’t load emojis. Retry</button>}
       {!loadFailed && !Object.keys(catalog).length && <p>Loading emojis…</p>}
       {groups.map(({ name }, i) => {
-        const items: EmojiItem[] = i === 0 ? recent.map(value => ({ value, name: names.get(value) ?? value })) : catalog[name] ?? []
+        const items: EmojiItem[] = i === 0 ? (mode === 'reaction' ? recentReactions : recent).map(value => ({ value, name: names.get(value) ?? value })) : catalog[name] ?? []
         const term = query.trim().toLowerCase()
         const searchable = term ? items.flatMap(item => [
           item,
@@ -131,7 +135,7 @@ export function GoChatEditorEmojiPicker({ onSelect, onClose, anchor, placement =
           : searchable
         if (!filtered.length) return null
         return <section key={name} ref={el => { sections.current[i] = el }}>
-          <h3>{name}</h3>
+          <h3>{mode === 'reaction' && i === 0 ? 'Recent reactions' : name}</h3>
           <div className="gochat-editor-emoji-grid">
             {filtered.map(item => <button type="button" key={item.value}
               aria-label={item.name} title={item.variants?.length ? `${item.name} · Hold or right-click for variants` : item.name}

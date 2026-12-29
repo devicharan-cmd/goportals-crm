@@ -36,6 +36,9 @@ const paths = {
 } as const
 
 export function GoChatMemberIcon({ name, size = 24 }: { name: keyof typeof paths; size?: number }) {
+  if (name === 'message') return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    {paths.message.map((path, index) => <path key={index} fillRule="evenodd" clipRule="evenodd" d={path}/>)}
+  </svg>
   return <svg width={size} height={size} viewBox={(name === "filter" || name === "adminMenu" || name === "promote") ? "0 -960 960 960" : "0 0 24 24"} fill="currentColor" aria-hidden="true">
     {paths[name].map((path, index) => <path key={index} d={path}/>)}
   </svg>

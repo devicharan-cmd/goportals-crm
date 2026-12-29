@@ -3233,6 +3233,31 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
 .gochat-shared-tile { position: relative; min-width: 0; }
 .gochat-shared-tile > button:first-child { width: 100%; }
 .gochat-shared-tile .gochat-shared-tile-download { position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; aspect-ratio: auto; border-radius: 50%; background: #fff; color: #54656f; }
+.gochat-shared-tile .gochat-shared-download-compact,
+.gochat-shared-doc-list .gochat-shared-download-compact {
+  position: absolute; right: 4px; top: 4px; z-index: 2;
+  display: flex; width: 24px; height: 24px; align-items: center; justify-content: center;
+  border-radius: 50%; background: #fff; color: #54656f;
+}
+.gochat-shared-doc-list .gochat-shared-download-compact { top: 8px; right: 8px; }
+.gochat-shared-download-progress { position: relative; display: grid; place-items: center; width: 20px; height: 20px; font-size: 8px; font-weight: 600; color: #008069; }
+.gochat-shared-download-progress svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); animation: gochat-file-spin 2s linear infinite; }
+.gochat-shared-download-progress span { position: relative; }
+.gochat-info-sidebar .gochat-shared-tile .gochat-shared-download-compact,
+.gochat-info-sidebar .gochat-shared-doc-list .gochat-shared-download-compact {
+  width: calc(var(--shared-px) * 24);
+  height: calc(var(--shared-px) * 24);
+  right: calc(var(--shared-px) * 4);
+  top: calc(var(--shared-px) * 4);
+  font-size: calc(var(--shared-px) * 9);
+}
+.gochat-info-sidebar .gochat-shared-download-compact svg {
+  width: calc(var(--shared-px) * 15);
+  height: calc(var(--shared-px) * 15);
+}
+.gochat-info-sidebar .gochat-shared-download-progress { width: calc(var(--shared-px) * 20); height: calc(var(--shared-px) * 20); font-size: calc(var(--shared-px) * 8); }
+.gochat-info-sidebar .gochat-shared-download-progress svg { width: 100%; height: 100%; }
+@media (prefers-reduced-motion: reduce) { .gochat-shared-download-progress svg { animation: none; } }
 .gochat-shared-tile small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #667781; }
 .gochat-shared-tile small.is-mine { color: #008069; }
 .gochat-shared-list .gochat-shared-mine { color: #008069; }
@@ -5667,4 +5692,71 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
   .gochat-manage-dialog:not(.gochat-manage-detail) .gochat-manage-row-actions > button:not(:last-child) {
     display: none;
   }
+}
+
+/* WhatsApp Web console measurements are recorded in whatsapp-styles.json. */
+.gochat-scroll-frame {
+  position: relative;
+  display: flex;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+}
+.gochat-scroll-actions {
+  position: absolute;
+  z-index: 25;
+  right: 20px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  pointer-events: none;
+}
+.gochat-scroll-action {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 0;
+  border-radius: 9999px;
+  background: #fff;
+  color: rgba(0, 0, 0, .6);
+  box-shadow: rgba(10, 10, 10, .06) 0 1px 1px 0, rgba(10, 10, 10, .2) 0 2px 5px 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.gochat-scroll-action svg { flex: none; width: 24px; height: 24px; }
+.gochat-scroll-action:hover { background: #f5f5f5; }
+.gochat-scroll-action:focus-visible { outline: 2px solid #1daa61; outline-offset: 3px; }
+.gochat-scroll-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 9999px;
+  background: #1daa61;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.gochat-list-indicators { display: inline-flex; align-items: center; flex: none; }
+.gochat-list-mention {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 26.4px;
+  margin-right: 7px;
+  color: #1daa61;
 }

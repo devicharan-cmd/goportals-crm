@@ -3,10 +3,10 @@
 import Image from 'next/image'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Bell, Check, ChevronRight, Download, Forward, Image as ImageIcon, Images, Video, X } from 'lucide-react'
+import { ArrowLeft, Bell, Check, ChevronRight, Download, Forward, Image as ImageIcon, Images, RotateCw, Video, X } from 'lucide-react'
 import { DoubleCheck } from './GoChatMessageBubble'
 import { createClient } from '@/lib/supabase/client'
-import { downloadedGoChatFiles, downloadGoChatFile, subscribeGoChatDownloads } from '@/lib/gochat/download'
+import { downloadedGoChatFiles, downloadGoChatFile, getGoChatDownloadState, refreshGoChatDownloadState, subscribeGoChatDownloads } from '@/lib/gochat/download'
 import { sharedGoChatContent } from '@/lib/gochat/shared-content'
 import { GoChatSharedDocument } from './GoChatSharedDocument'
 import { GoChatSharedLink } from './GoChatSharedLink'
@@ -14,6 +14,32 @@ import { GoChatLinkedText } from './GoChatLinkedText'
 import type { Message } from './MessagesView'
 
 type Tab = 'media' | 'docs' | 'links'
+
+function SharedDownloadAction({ id, compact = false }: { id: string; compact?: boolean }) {
+  const [state, setState] = useState(() => getGoChatDownloadState(id))
+  useEffect(() => {
+    const refresh = () => setState(getGoChatDownloadState(id))
+    refresh()
+    void refreshGoChatDownloadState(id)
+    return subscribeGoChatDownloads(refresh, id)
+  }, [id])
+  if (state.phase === 'complete') return null
+  const label = state.phase === 'downloading' ? 'Downloading' : state.phase === 'resume' ? 'Resume' : 'Download'
+  const percent = state.total ? Math.min(100, Math.floor(state.received / state.total * 100)) : 0
+  return <button type="button" className={compact ? 'gochat-shared-download-compact' : ''}
+    aria-label={state.phase === 'downloading' ? `${percent}% downloaded` : label}
+    title={state.phase === 'downloading' ? `${percent}% · ${Math.round(state.received / 1024)} / ${Math.round(state.total / 1024)} KB` : label}
+    disabled={state.phase === 'downloading'}
+    onClick={event => { event.preventDefault(); event.stopPropagation(); void downloadGoChatFile(id) }}>
+    {state.phase === 'downloading' ? <span className="gochat-shared-download-progress" role="status" aria-label={`${percent}% downloaded`}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="2"/>
+        <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray={`${percent * .628} 63`}/></svg>
+      <span>{percent}</span>
+    </span>
+      : state.phase === 'resume' ? <RotateCw size={compact ? 15 : 18}/> : <Download size={compact ? 15 : 18}/>}
+    {!compact && <span>{label}</span>}
+  </button>
+}
 
 function SharedDocumentTarget({ message }: { message: Message }) {
   const anchor = useRef<HTMLAnchorElement>(null)
@@ -101,6 +127,9 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey, grou
     refresh()
     return subscribeGoChatDownloads(refresh)
   }, [])
+  useEffect(() => {
+    for (const message of messages) if (message.attachmentPath) void refreshGoChatDownloadState(message.id)
+  }, [messages])
   useEffect(() => {
     setTab(null); setPreview(null); setUrls({}); setLimit(48); setSelected([]); setReceipts({}); setActionError('')
   }, [conversationId])
@@ -279,6 +308,7 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey, grou
                   {m.kind === 'video' && <Video className="gochat-shared-video" size={18}/>}
                 </button>
                 {checkControl(m)}
+                {!selected.length && <SharedDownloadAction id={m.id} compact/>}
               </div>)}
             </div>
           </div>)}
@@ -291,6 +321,7 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey, grou
               <div className={`gochat-shared-bubble ${m.senderId === viewerId ? 'is-mine' : ''}`}>
                 {group && m.senderId !== viewerId && <small className="gochat-shared-sender">{m.senderName || 'Member'}</small>}
                 <SharedDocumentTarget message={m}/>
+                {!selected.length && <SharedDownloadAction id={m.id} compact/>}
                 {m.body && <div className="gochat-shared-caption"><GoChatLinkedText text={m.body} mine={m.senderId === viewerId} expandable={false}/></div>}
                 <span className="gochat-shared-stamp">{dayLabel(m.createdAt)} {m.senderId === viewerId && receiptTick(m.id)}</span>
               </div>
@@ -303,7 +334,7 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey, grou
         {thumb(preview) ? <Image src={thumb(preview)!} alt={preview.kind === 'video' ? 'Video thumbnail' : 'Shared photo'} width={270} height={270} unoptimized/>
           : <p>Preview unavailable</p>}
         <p>{preview.senderId === viewerId ? 'You' : preview.senderName || 'Member'}</p>
-        {!downloaded.has(preview.id) && <button type="button" onClick={() => void downloadGoChatFile(preview.id)}><Download size={18}/> Download</button>}
+        {!downloaded.has(preview.id) && <SharedDownloadAction id={preview.id}/>}
       </div>}
     </div>}
   </section>

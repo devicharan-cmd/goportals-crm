@@ -1,10 +1,11 @@
 'use client'
+import { TbPinned } from 'react-icons/tb'
 import { TbUserPlus, TbVideo, TbPhone, TbLock } from 'react-icons/tb'
 import { LuPaperclip } from 'react-icons/lu'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, Camera, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, List, ChevronRight } from 'lucide-react'
+import { AtSign, Ban, Camera, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, List, ChevronDown, ChevronRight } from 'lucide-react'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
 import { GoChatMentionPicker } from './GoChatMentionPicker'
 import { mentionOffset, trimMentionText, updateMentionOffsets, type GoChatMention } from '@/lib/gochat/mentions'
@@ -57,6 +58,7 @@ function canForwardMessage(message: Message) {
 }
 type ReplyContext = { messageId: string; label: string; text: string }
 type Filter = 'all' | 'unread' | 'team' | 'clients'
+type MentionTarget = { message_id: string; created_at: string }
 type Receipt = { recipients: number; delivered: number; read_count: number }
 
 function mergeChatReceipts(current: Record<string, Receipt>, rows: (Receipt & { message_id: string })[]) {
@@ -475,6 +477,44 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const messageScroll = useRef<HTMLDivElement>(null)
   const scrollAnchor = useRef<{ height: number; top: number } | null>(null)
   const nearBottom = useRef(true)
+  const [mentionCounts, setMentionCounts] = useState<Record<string, number>>({})
+  const [mentionTargets, setMentionTargets] = useState<MentionTarget[]>([])
+  const mentionOpening = useRef<Promise<void> | null>(null)
+  const mentionOpenVersion = useRef(0)
+  const mentionRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mentionRefreshVersion = useRef(0)
+  const unreadBelow = useRef(new Set<string>())
+  const [scrollControls, setScrollControls] = useState({ far: false, count: 0 })
+  const updateScrollControls = useCallback(() => {
+    const el = messageScroll.current
+    if (!el) return
+    const bottom = el.getBoundingClientRect().bottom
+    let count = 0
+    for (const id of unreadBelow.current) {
+      const node = el.querySelector<HTMLElement>(`[data-gochat-message-id="${CSS.escape(id)}"]`)
+      if (!node) continue
+      if (node.getBoundingClientRect().top >= bottom) count++
+      else unreadBelow.current.delete(id)
+    }
+    const far = el.scrollHeight - el.scrollTop - el.clientHeight > 150
+    setScrollControls(previous => previous.far === far && previous.count === count ? previous : { far, count })
+  }, [])
+  const refreshMentionCounts = useCallback(() => {
+    const version = ++mentionRefreshVersion.current
+    if (mentionRefreshTimer.current) clearTimeout(mentionRefreshTimer.current)
+    mentionRefreshTimer.current = setTimeout(() => {
+      void supabase.rpc('chat_unread_mention_counts').then(({ data, error }) => {
+        if (error || version !== mentionRefreshVersion.current) return
+        const rows = (data ?? []) as { conversation_id: string; count: number }[]
+        setMentionCounts(Object.fromEntries(rows.map(row => [row.conversation_id, Number(row.count)])))
+      }, () => {})
+    }, 100)
+  }, [supabase])
+  useEffect(() => () => {
+    if (mentionRefreshTimer.current) clearTimeout(mentionRefreshTimer.current)
+    mentionRefreshVersion.current++
+  }, [])
+  useLayoutEffect(() => { updateScrollControls() }, [messages, selected, updateScrollControls])
   const [unreadDivider, setUnreadDivider] = useState<{ id: string; count: number } | null>(null)
   const unreadOpening = useRef<string | null>(null)
   const unreadScrollTarget = useRef<string | null>(null)
@@ -594,12 +634,49 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     return () => { live = false }
   }, [selected, missingReplySources, supabase, signFiles])
 
+  const visiblePreviewCache = useRef(new Map<string, { stamp: string; message: Chat['lastMessage'] }>())
+  const resolveVisiblePreview = useCallback(async (chat: Chat): Promise<Chat> => {
+    const last = chat.lastMessage
+    if (!last || last.kind !== 'system' || last.body !== 'unpinned a message') return chat
+    const cached = visiblePreviewCache.current.get(chat.id)
+    if (cached?.stamp === last.createdAt) return { ...chat, lastMessage: cached.message }
+
+    try {
+    let page = await supabase.rpc('chat_messages_page', { p_conversation_id: chat.id })
+    while (!page.error) {
+      const messages = (page.data ?? []) as Message[]
+      const visible = [...messages].reverse().find(message =>
+        !(message.kind === 'system' && message.body === 'unpinned a message'))
+      if (visible) {
+        const preview = {
+          body: visible.body, kind: visible.kind, senderId: visible.senderId,
+          senderName: visible.senderName, createdAt: visible.createdAt, deletedAt: visible.deletedAt,
+        }
+        visiblePreviewCache.current.set(chat.id, { stamp: last.createdAt, message: preview })
+        return { ...chat, lastMessage: preview }
+      }
+      const first = messages[0]
+      if (!first || messages.length < 100) {
+        visiblePreviewCache.current.set(chat.id, { stamp: last.createdAt, message: null })
+        return { ...chat, lastMessage: null }
+      }
+      page = await supabase.rpc('chat_messages_before', {
+        p_conversation_id: chat.id, p_before_at: first.createdAt, p_before_id: first.id, p_limit: 100,
+      })
+    }
+    } catch {
+      // Keep the rest of the inbox usable if this preview cannot be loaded.
+    }
+    return chat
+  }, [supabase])
+
   const loadInbox = useCallback(async (id?: string) => {
+    refreshMentionCounts()
     if (id) {
       const result = await supabase.rpc('chat_inbox_item', { p_conversation_id: id })
       if (result.error) { setError(result.error.message); return }
       const rawItem = result.data as Chat | null
-      const item = rawItem ? reconcileReadChat(rawItem, readThrough.current[id]) : null
+      const item = rawItem ? reconcileReadChat(await resolveVisiblePreview(rawItem), readThrough.current[id]) : null
       setChats(current => {
         const next = current.filter(chat => chat.id !== id)
         if (item) next.push(item)
@@ -611,7 +688,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     try {
       const result = await supabase.rpc('chat_inbox')
       if (result.error) { setError(result.error.message); return }
-      const items = ((result.data ?? []) as Chat[]).map(chat => reconcileReadChat(chat, readThrough.current[chat.id]))
+      const items = await Promise.all(((result.data ?? []) as Chat[]).map(async chat =>
+        reconcileReadChat(await resolveVisiblePreview(chat), readThrough.current[chat.id])))
       setChats(items)
       void signFiles(items.flatMap(chat => chat.imagePath ? [chat.imagePath] : []))
     } catch {
@@ -619,7 +697,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     } finally {
       setInboxLoading(false)
     }
-  }, [supabase, signFiles])
+  }, [supabase, signFiles, refreshMentionCounts, resolveVisiblePreview])
 
   useEffect(() => {
     setPinPermissionsOpen(false)
@@ -800,6 +878,16 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     delete detailVersions.current[messageId]
     if (result.error) { setError(result.error.message); return }
     const message = result.data as Message | null
+    const lastKnown = messagesRef.current.at(-1)
+    if (message && message.senderId !== me.id && message.kind !== 'system' && !message.deletedAt &&
+      !nearBottom.current && (!lastKnown || message.createdAt > lastKnown.createdAt)) {
+      unreadBelow.current.add(message.id)
+      if (message.mentions?.some(mention => mention.id === me.id || mention.id === null && mention.label === 'all') ||
+        message.replyTo && messagesRef.current.some(parent => parent.id === message.replyTo && parent.senderId === me.id)) {
+        setMentionTargets(current => current.some(target => target.message_id === message.id) ? current :
+          [...current, { message_id: message.id, created_at: message.createdAt }])
+      }
+    }
     setMessages(current => {
       const rest = current.filter(item => item.id !== messageId)
       if (!message) return rest
@@ -812,7 +900,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (document.visibilityState === 'visible') {
       void markReadThrough(conversationId, message)
     }
-  }, [supabase, syncReceipts, signFiles, markReadThrough])
+  }, [supabase, syncReceipts, signFiles, markReadThrough, me.id])
 
   function openConversation(id: string | null, selectionDiscarded = false) {
     if (id === selectedRef.current) return
@@ -832,6 +920,16 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     setMenu(false)
     setDeleteConfirm(false)
     const chat = id ? chatsRef.current.find(item => item.id === id) : undefined
+    const mentionVersion = ++mentionOpenVersion.current
+    setMentionTargets([])
+    unreadBelow.current.clear()
+    setScrollControls({ far: false, count: 0 })
+    mentionOpening.current = id && chat?.kind === 'group' ? (async () => {
+      const result = await supabase.rpc('chat_unread_mention_rows', { p_conversation_id: id })
+      if (selectedRef.current === id && mentionOpenVersion.current === mentionVersion && !result.error) {
+        setMentionTargets((result.data ?? []) as MentionTarget[])
+      }
+    })().catch(() => {}) : null
     setUnreadDivider(null)
     unreadScrollTarget.current = null
     unreadOpening.current = id && chat?.unread ? id : null
@@ -932,7 +1030,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (source) void jumpToMessage(source.id, source)
   }
 
-  async function jumpToMessage(messageId: string, target: Message) {
+  async function jumpToMessage(messageId: string, target: Pick<Message, 'id' | 'createdAt'>) {
     const id = selectedRef.current
     if (!id || !target) return
     nearBottom.current = false
@@ -960,6 +1058,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       void signFiles(loaded.flatMap(message => message.kind === 'image' && message.attachmentPath ? [message.attachmentPath] : []))
     }
     setJumpTarget(messageId)
+    return true
   }
 
   useLayoutEffect(() => {
@@ -981,13 +1080,21 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
 
   async function reconcileDeletedMessages(id: string) {
     if (selectedRef.current !== id) return
-    const ids = [...new Set([...messagesRef.current.map(message => message.id), ...Object.keys(replySources)])]
+    const ids = [...new Set([...messagesRef.current.map(message => message.id), ...Object.keys(replySources), ...mentionTargets.map(target => target.message_id)])]
     for (let index = 0; index < ids.length; index += 200) {
       const result = await supabase.rpc('chat_deleted_message_ids', {
         p_conversation_id: id, p_message_ids: ids.slice(index, index + 200),
       })
       if (selectedRef.current !== id) return
-      if (!result.error) applyDeletedMessages((result.data ?? []) as string[])
+      if (!result.error) {
+        const deleted = (result.data ?? []) as string[]
+        applyDeletedMessages(deleted)
+        if (deleted.length) {
+          const removed = new Set(deleted)
+          setMentionTargets(current => current.filter(target => !removed.has(target.message_id)))
+          deleted.forEach(messageId => unreadBelow.current.delete(messageId))
+        }
+      }
     }
   }
 
@@ -1012,6 +1119,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (event.event_kind === 'group_history_cleared') {
       if (id === selectedRef.current) {
         setMessages([])
+        setMentionTargets([])
+        unreadBelow.current.clear()
+        setScrollControls({ far: false, count: 0 })
         setOlderAvailable(false)
         void fetchLatest(id)
         void refreshPins(id)
@@ -1116,6 +1226,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     refreshMessageDetails(selected)
     const id = selected
     async function openAtUnread() {
+      await mentionOpening.current
+      if (selectedRef.current !== id) return
       if (unreadOpening.current !== id) { await fetchLatest(id); return }
       unreadOpening.current = null
       const boundary = await supabase.rpc('chat_unread_boundary', { p_conversation_id: id })
@@ -1139,6 +1251,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       if (page.error) { await fetchLatest(id); return }
       if (!items.some(message => message.id === row.first_id)) { await fetchLatest(id); return }
       nearBottom.current = false
+      unreadBelow.current = new Set(items.filter(message =>
+        (message.createdAt > (items.find(item => item.id === row.first_id)?.createdAt ?? '') || message.id === row.first_id) &&
+        message.senderId !== me.id && message.kind !== 'system' && !message.deletedAt).map(message => message.id))
       unreadScrollTarget.current = row.first_id
       setUnreadDivider({ id: row.first_id, count: Number(row.unread_count) })
       setLoadedConversation(id)
@@ -1762,7 +1877,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       filePhase: entry.failed ? 'failed' : typeof navigator !== 'undefined' && !navigator.onLine
         ? 'waiting' : fileOutbox.state(entry.id)?.phase ?? 'waiting' }
   })
-  const displayMessages = [...serverMessages, ...pendingFiles].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const displayMessages = [...serverMessages, ...pendingFiles].filter(message => !(message.kind === 'system' && message.body === 'unpinned a message')).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const messageDays: { date: string; indices: number[] }[] = []
   displayMessages.forEach((message, index) => {
     const date = new Date(message.createdAt).toDateString()
@@ -1845,7 +1960,12 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         groupPhoto={groupPhoto}
         busy={busy}
         onClose={() => { setGroupStep('members'); setNewPanel(newPanel === 'group' ? 'chat' : null) }}
-        onOpenGroup={() => { setGroupStep('members'); setGroupAudience(canCreateStaffGroup ? 'staff' : 'client'); setNewPanel('group') }}
+        onOpenGroup={() => {
+          setGroupStep('members')
+          setGroupAudience(canCreateStaffGroup ? 'staff' : 'client')
+          if (me.role === 'client') setGroupClient(creatableClients[0]?.id ?? null)
+          setNewPanel('group')
+        }}
         onAudienceChange={audience => { setGroupAudience(audience); setGroupClient(null); setGroupMembers([]) }}
         onClientChange={id => { setGroupClient(id); setGroupMembers([]) }}
         onTitleChange={setGroupTitle}
@@ -1909,6 +2029,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         {Object.values(typingActors).some(actor => actor.conversationId === chat.id)
           ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
           : <>{outgoing && !deleted && (pendingIsLatest ? <Clock size={16} className="shrink-0" aria-label="Pending"/> : delivered ? <DoubleCheck read={read}/> : <Check size={16} className="shrink-0" aria-label="Sent"/>)}
+            {last?.kind === 'system' && last.body === 'pinned a message' && <TbPinned size={15} className="shrink-0 text-[#66726c]" aria-label="Pinned message"/>}
+            {chat.pinnedAt && <TbPinned size={15} className="shrink-0 text-[#66726c]" aria-label="Pinned chat"/>}
             {groupMessage && <span className="shrink-0 whitespace-nowrap">{outgoing ? 'You' : groupSender}:</span>}
             {directFile && (last?.kind === 'image' ? <ImageIcon size={16} className="shrink-0" aria-label="Image"/> : <FileText size={16} className="shrink-0" aria-label="Document"/>)}
             {groupFile && (last?.kind === 'image' ? <ImageIcon size={16} className="shrink-0" aria-label="Image"/> : <FileText size={16} className="shrink-0" aria-label="Document"/>)}
@@ -1916,7 +2038,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
             {deleted && <Ban size={15} className="shrink-0" aria-hidden="true"/>}
             <span className={deleted ? "truncate italic" : "truncate"}>{groupFile ? (last?.kind === 'image' ? 'Photo' : attachmentName || 'Document') : directFile ? attachmentName || (last?.kind === 'image' ? 'Photo' : 'Document') : deleted ? (outgoing ? 'You deleted this message' : 'This message was deleted') : chatPreview(chat, me.id)}</span></>}
         </span>
-        {chat.unread > 0 && <span className="gochat-unread-count" aria-label={`${chat.unread} unread messages`}>{chat.unread}</span>}
+        <span className="gochat-list-indicators">
+          {!!mentionCounts[chat.id] && <span className="gochat-list-mention" aria-label={`${mentionCounts[chat.id]} unread mentions`}><AtSign size={20}/></span>}
+          {chat.unread > 0 && <span className="gochat-unread-count" aria-label={`${chat.unread} unread messages`}>{chat.unread}</span>}
+        </span>
       </span>
     </span>
   </button>
@@ -1947,7 +2072,18 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         onMenu={() => setMenu(value => !value)} onPreference={action => void handleChatMenu(action)}
       />
         {!selection && <GoChatPinBanner pins={pins} viewerId={me.id} fileUrls={signedUrls} onJump={messageId => void jumpToPinned(messageId)} onUnpin={canPinMessages ? messageId => void setMessagePin(messageId, 'unpin') : undefined}/>}
-        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => { const el = event.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto">{olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? "Loading…" : "Load earlier messages"}</button>}{displayMessages.length ? <div className="gochat-message-list mt-auto">{messageDays.map(day => <div key={day.date} className="gochat-message-day"><div className="sticky top-2 z-[2] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>{day.indices.map(index => { const m = displayMessages[index]; return <Fragment key={m.id}>{unreadDivider?.id === m.id && <div data-gochat-unread-divider className="gochat-unread-divider" role="separator" aria-label={`${unreadDivider.count} unread messages`}><span>{unreadDivider.count} unread {unreadDivider.count === 1 ? 'message' : 'messages'}</span></div>}<div key={m.id} data-gochat-message-id={m.id}
+        <div className="gochat-scroll-frame">
+        <div ref={messageScroll} data-gochat-message-scroll onScroll={event => {
+          const el = event.currentTarget
+          nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          updateScrollControls()
+        }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto">
+          {olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? 'Loading…' : 'Load earlier messages'}</button>}
+          {displayMessages.length ? <div className="gochat-message-list mt-auto">{messageDays.map(day => <div key={day.date} className="gochat-message-day">
+            <div className="pointer-events-none sticky top-2 z-[20] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>
+            {day.indices.map(index => { const m = displayMessages[index]; return <Fragment key={m.id}>
+              {unreadDivider?.id === m.id && <div data-gochat-unread-divider className="gochat-unread-divider" role="separator" aria-label={`${unreadDivider.count} unread messages`}><span>{unreadDivider.count} unread {unreadDivider.count === 1 ? 'message' : 'messages'}</span></div>}
+              <div key={m.id} data-gochat-message-id={m.id}
   onClickCapture={event => {
     if (forwardSelection !== null) {
       if ((event.target as HTMLElement).closest('[data-forward-select]')) return
@@ -2018,6 +2154,19 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   onVote={id => void vote(id)}/>}</div></Fragment>})}</div>)}</div> : loadedConversation === active.id && active.kind === 'direct'
           ? <EmptyDirectConversation/>
           : loadedConversation === active.id ? <div className="mt-auto pb-3 text-center text-sm text-[#66726c]">No messages yet.</div> : null}</div>
+          {!selection && forwardSelection === null && <div className="gochat-scroll-actions">
+            {mentionTargets.length > 0 && loadedConversation === active.id && <button type="button" className="gochat-scroll-action" aria-label="Scroll to mentions" onClick={async () => {
+              const target = mentionTargets[0]
+              if (!target) return
+              const jumped = await jumpToMessage(target.message_id, { id: target.message_id, createdAt: target.created_at })
+              if (jumped) setMentionTargets(current => current.filter(item => item.message_id !== target.message_id))
+            }}><AtSign size={24} aria-hidden="true"/><span className="gochat-scroll-badge">{mentionTargets.length}</span></button>}
+            {scrollControls.far && <button type="button" className="gochat-scroll-action" aria-label="Scroll to bottom" onClick={() => {
+              const el = messageScroll.current
+              if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+            }}><ChevronDown size={24} aria-hidden="true"/>{scrollControls.count > 0 && <span className="gochat-scroll-badge">{scrollControls.count}</span>}</button>}
+          </div>}
+        </div>
         {forwardSelection !== null && <div className={selectionBarClass} style={selectionBarFont}>
           <button type="button" aria-label="Cancel forward" onClick={() => setForwardSelection(null)} className="mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-black/5"><X size={20}/></button>
           <span className="mr-[10px] flex-1 text-[14.5px] leading-[14.5px]">{forwardSelection.length} selected</span>
@@ -2397,6 +2546,7 @@ function groupNoticeText(body: string, senderId: string | null | undefined, send
 function chatPreview(chat: Chat, viewerId: string) {
   const last = chat.lastMessage
   if (!last) return 'Start a conversation'
+  if (last.kind === 'system' && last.body === 'unpinned a message') return 'Activity unavailable'
   if (last.kind === 'system' && (chat.kind === 'group' || last.body === 'pinned a message' || last.body === 'unpinned a message')) {
     if (last.senderId === chat.creatorId && last.createdAt === chat.updatedAt && last.body.startsWith('added ')) {
       return groupNoticeText('created the group', chat.creatorId, null, chat, viewerId)

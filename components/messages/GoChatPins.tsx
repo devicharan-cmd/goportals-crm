@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, ChevronDown, FileText, Image as ImageIcon, Pin, PinOff, Video } from 'lucide-react'
+import { ArrowRight, ChevronDown, FileText, Image as ImageIcon, PinOff, Video } from 'lucide-react'
+import { TbPinned as Pin } from 'react-icons/tb'
 import type { Message } from './MessagesView'
 import { goChatReferenceFont } from './gochat-reference-font'
 
@@ -40,7 +41,7 @@ export function GoChatPinBanner({ pins, viewerId, onJump, onUnpin, fileUrls }: {
           {Array.from({ length: pins.length }, (_, i) => <span key={i} className={`flex-1 rounded-full ${i === index % pins.length ? 'bg-[#54656f]' : 'bg-[#aeb5b1]'}`}/>)}
         </span>}
       </span>
-      <Pin size={20} className="shrink-0 text-black/60"/>
+      <Pin size={18} className="shrink-0 text-black/60"/>
       <span className="-ml-1 flex min-w-0 items-center gap-1 text-[14px] leading-5 text-black/60">
         <span className="shrink-0">{message.senderId === viewerId ? 'You' : message.senderName || 'Someone'}:</span>
         {message.kind === 'image' ? <ImageIcon size={16} className="shrink-0"/> : message.kind === 'video' ? <Video size={16} className="shrink-0"/> : message.attachmentName ? <FileText size={20} className="shrink-0"/> : null}

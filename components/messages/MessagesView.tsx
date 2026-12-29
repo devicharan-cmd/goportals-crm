@@ -45,14 +45,16 @@ import { GOCHAT_DOCUMENT_ACCEPT, GOCHAT_MEDIA_ACCEPT, goChatClipboardImages } fr
 import { pickGoChatFiles } from '@/lib/gochat/picker'
 import { notifyGoChatReadState } from '@/lib/gochat/read-state'
 import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
+import { GoChatEmojiText } from './GoChatEmojiText'
 import { ROLE_STYLES } from '@/lib/constants'
 import { dateKeyInTimeZone } from '@/lib/utils'
 import type { AppRole } from '@/types/database'
 
 export type Person = { id: string; name: string; role: string; avatar: string | null; clientId?: string | null; companyName?: string | null; companyImageUrl?: string | null; admin?: boolean }
 export type CreatableClient = { id: string; name: string; imagePath: string | null }
-type Chat = { id: string; kind: 'direct' | 'group'; audience: 'staff' | 'client'; clientId: string | null; title: string; imagePath: string | null; creatorId: string; updatedAt: string; lastReadAt: string | null; pinnedAt: string | null; mutedUntil: string | null; members: Person[]; unread: number; lastMessage: { body: string; kind: string; senderId?: string | null; senderName?: string | null; createdAt: string; deletedAt?: string | null } | null }
+type Chat = { id: string; kind: 'direct' | 'group'; audience: 'staff' | 'client'; clientId: string | null; title: string; imagePath: string | null; creatorId: string; updatedAt: string; lastReadAt: string | null; pinnedAt: string | null; mutedUntil: string | null; members: Person[]; unread: number; reactionPreview?: { emoji: string; actorId: string; actorName: string; body: string; attachmentName?: string | null; kind: string; createdAt: string } | null; lastMessage: { body: string; kind: string; senderId?: string | null; senderName?: string | null; createdAt: string; deletedAt?: string | null } | null }
 export type Message = { id: string; senderId: string | null; senderName: string | null; senderRole?: string; kind: string; body: string; mentions?: GoChatMention[]; linkPreviewDisabled?: boolean; replyTo: string | null; createdAt: string; deletedAt: string | null; editedAt?: string | null; attachmentPath?: string | null; attachmentName?: string | null; attachmentType?: string | null; attachmentSize?: number | null; attachmentThumbnail?: string | null; attachmentPageCount?: number | null; forwardedFrom?: string | null; forwardCount?: number; delivery?: 'sending' | 'failed'; localFile?: File; filePhase?: 'waiting' | 'failed' | 'hashing' | 'uploading' | 'verifying'; privateGroup?: string; reactions?: { emoji: string; profileId: string }[]; pollOptions?: { id: string; label: string; votes: number; mine: boolean }[] }
+type ChatDraft = { text: string; mentions: GoChatMention[]; dismissedPreview: string | null; reply: Message | null; editId: string | null; updatedAt: number }
 function canForwardMessage(message: Message) {
   return !message.deletedAt && !message.delivery && ['text', 'image', 'video', 'document'].includes(message.kind)
 }
@@ -100,6 +102,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [companyImageUrls, setCompanyImageUrls] = useState<Record<string, string>>({})
   const [directoryCompanies, setDirectoryCompanies] = useState<Record<string, string>>({})
   const [messages, setMessages] = useState<Message[]>([])
+  const [recentReactions, setRecentReactions] = useState<string[]>([])
   const [deleteSelection, setDeleteSelection] = useState<string[] | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [deletingSelection, setDeletingSelection] = useState(false)
@@ -133,6 +136,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState('')
+  const draftTextRef = useRef(draft)
+  draftTextRef.current = draft
   const [dismissedPreview, setDismissedPreview] = useState<string | null>(null)
   const { url: draftLink, preview: draftPreview } = useGoChatPreview(draft)
   const [reply, setReply] = useState<Message | null>(null)
@@ -380,7 +385,47 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     return () => window.clearTimeout(timer)
   }, [pins, selected, refreshPins])
   const signedUntil = useRef<Record<string, number>>({})
-  const drafts = useRef<Record<string, { text: string; mentions: GoChatMention[]; dismissedPreview: string | null; reply: Message | null; editId: string | null }>>({})
+  const drafts = useRef<Record<string, ChatDraft>>({})
+  const draftSortTimes = useRef<Record<string, number>>({})
+  const draftStorageReady = useRef(false)
+  const [, refreshDraftList] = useState(0)
+  const draftStorageKey = `gochat:drafts:v1:${me.id}`
+  const saveDraft = useCallback((id: string, value: Omit<ChatDraft, 'updatedAt'> | null) => {
+    const previous = drafts.current[id]
+    const hasDraft = !!value && !!(value.text.trim() || value.reply || value.editId)
+    if (!hasDraft && !previous) return
+    if (hasDraft && previous && previous.text === value!.text && previous.editId === value!.editId
+      && previous.reply?.id === value!.reply?.id && previous.dismissedPreview === value!.dismissedPreview
+      && JSON.stringify(previous.mentions) === JSON.stringify(value!.mentions)) return
+    if (hasDraft && value) drafts.current[id] = { ...value, updatedAt: Date.now() }
+    else delete drafts.current[id]
+    if (draftStorageReady.current) {
+      try { localStorage.setItem(draftStorageKey, JSON.stringify(drafts.current)) } catch { /* Keep drafts in memory if storage is unavailable. */ }
+    }
+    refreshDraftList(version => version + 1)
+  }, [draftStorageKey])
+  useEffect(() => {
+    drafts.current = {}
+    draftSortTimes.current = {}
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(draftStorageKey) ?? '{}')
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+        for (const [id, entry] of Object.entries(saved)) {
+          if (!/^[0-9a-f-]{36}$/i.test(id) || !entry || typeof entry.text !== 'string' || !Array.isArray(entry.mentions)) continue
+          drafts.current[id] = { ...entry, updatedAt: Number(entry.updatedAt) || 0 }
+          if (!entry.editId && entry.text.trim()) draftSortTimes.current[id] = drafts.current[id].updatedAt
+        }
+      }
+    } catch { /* Storage may be disabled or contain an invalid value. */ }
+    draftStorageReady.current = true
+    refreshDraftList(version => version + 1)
+    return () => { draftStorageReady.current = false }
+  }, [draftStorageKey])
+  useEffect(() => {
+    if (selected && draftStorageReady.current) {
+      saveDraft(selected, { text: draft, mentions: draftMentions, dismissedPreview, reply, editId })
+    }
+  }, [selected, draft, draftMentions, dismissedPreview, reply, editId, saveDraft])
   const pendingMessages = useRef<Record<string, Message[]>>({})
   const sendingIds = useRef(new Set<string>())
   const [receipts, setReceipts] = useState<Record<string, Receipt>>({})
@@ -909,7 +954,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       window.dispatchEvent(new Event('gochat-discard-selection'))
       return
     }
-    if (selectedRef.current) drafts.current[selectedRef.current] = { text: draft, mentions: draftMentions, dismissedPreview, reply, editId }
+    if (selectedRef.current) {
+      const previousId = selectedRef.current
+      saveDraft(previousId, { text: draft, mentions: draftMentions, dismissedPreview, reply, editId })
+      const savedDraft = drafts.current[previousId]
+      if (savedDraft?.text.trim() && !savedDraft.editId) draftSortTimes.current[previousId] = savedDraft.updatedAt
+      else delete draftSortTimes.current[previousId]
+      refreshDraftList(version => version + 1)
+    }
     const saved = id ? drafts.current[id] : undefined
     selectedRef.current = id
     setDeleteSelection(null)
@@ -1133,7 +1185,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       void supabase.rpc('chat_inbox_item', { p_conversation_id: id }).then(result => {
         if (!result.error && !result.data && selectedRef.current === id) {
           openConversation(null, true)
-          delete drafts.current[id]
+          saveDraft(id, null)
           void loadInbox()
         }
       })
@@ -1305,11 +1357,13 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     }
     return result
   }, [fileEntries])
-  const visible = chats.filter(c => (c.kind !== 'direct' || !!c.lastMessage || latestFiles.has(c.id)) && (!search || chatName(c, me.id).toLowerCase().includes(search.toLowerCase())) && (
+  const visible = chats.filter(c => (c.kind !== 'direct' || !!c.lastMessage || latestFiles.has(c.id) || !!drafts.current[c.id]?.text.trim()) && (!search || chatName(c, me.id).toLowerCase().includes(search.toLowerCase())) && (
     filter === 'all' || filter === 'unread' && c.unread > 0 || filter === 'team' && c.audience === 'staff' || filter === 'clients' && c.audience === 'client'
   )).sort((a, b) => {
-    const time = (chat: Chat) => Math.max(Date.parse(chat.updatedAt) || 0, Date.parse(latestFiles.get(chat.id)?.createdAt ?? '') || 0)
-    return time(b) - time(a)
+    const time = (chat: Chat) => Math.max(Date.parse(chat.updatedAt) || 0, Date.parse(chat.reactionPreview?.createdAt ?? '') || 0, Date.parse(latestFiles.get(chat.id)?.createdAt ?? '') || 0)
+    const draftTime = (chat: Chat) => draftSortTimes.current[chat.id] ?? 0
+    return (Date.parse(b.pinnedAt ?? '') || 0) - (Date.parse(a.pinnedAt ?? '') || 0)
+      || Math.max(time(b), draftTime(b)) - Math.max(time(a), draftTime(a))
   })
   useEffect(() => {
     let live = true
@@ -1499,6 +1553,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       })
       if (result.error) { setError(result.error.message); return }
       if (selectedRef.current === conversationId) {
+        saveDraft(conversationId, null)
         setDraft(''); setDraftMentions([]); setMention(null); setReply(null); setEditId(null)
         void fetchLatest(conversationId)
       }
@@ -1522,10 +1577,15 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       setError('Could not save the message on this device. Please try again.')
       return
     }
-    setMessages(current => [...current, message])
+    if (selectedRef.current === conversationId) setMessages(current => [...current, message])
     pendingMessages.current[conversationId] = [...(pendingMessages.current[conversationId] ?? []), message]
-    setDismissedPreview(null)
-    setDraft(''); setDraftMentions([]); setReply(null); setEditId(null); setMention(null)
+    if (selectedRef.current === conversationId && draftTextRef.current === draft) {
+      saveDraft(conversationId, null)
+      setDismissedPreview(null)
+      setDraft(''); setDraftMentions([]); setReply(null); setEditId(null); setMention(null)
+    } else if (drafts.current[conversationId]?.text === draft) {
+      saveDraft(conversationId, null)
+    }
     void deliverMessage(conversationId, message)
   }
 
@@ -1676,7 +1736,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       setInfo(false)
       openConversation(null, true)
     }
-    delete drafts.current[group.id]
+    saveDraft(group.id, null)
     delete pendingMessages.current[group.id]
     setChats(current => current.filter(chat => chat.id !== group.id))
     const themes = { ...chatPrefs.themes }
@@ -1699,7 +1759,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   async function messageAction(id: string, action: 'delete' | 'react', emoji = '') {
     const result = action === 'delete' ? await supabase.rpc('chat_delete_message', { p_message_id: id }) : await supabase.rpc('chat_react', { p_message_id: id, p_emoji: emoji })
     if (result.error) setError(result.error.message)
-    else await refreshMessages()
+    else {
+      if (action === 'react' && emoji) setRecentReactions(current => [emoji, ...current.filter(item => item !== emoji)].slice(0, 24))
+      await refreshMessages()
+    }
     setMessageMenu(null)
   }
   function isFailedSend(message: Message) {
@@ -2000,6 +2063,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     senderId: me.id, createdAt: pending.createdAt,
   } : chat.lastMessage
   const outgoing = !!last && last.kind !== 'system' && last.senderId === me.id
+  const reactionPreview = !pendingIsLatest ? chat.reactionPreview : null
   const currentMessage = selected === chat.id && last ? messages.find(message => message.createdAt === last.createdAt && message.senderId === last.senderId) : undefined
   const preview = previewDetails[chat.id]
   const deleted = !!last && (last.deletedAt != null || (last.deletedAt === undefined && last.body === 'This message was deleted'))
@@ -2016,18 +2080,28 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     ?? (preview?.createdAt === last?.createdAt ? preview?.receipt : undefined)
   const read = !!receipt && receipt.recipients > 0 && receipt.read_count === receipt.recipients
   const delivered = !!receipt && receipt.delivered > 0
+  const savedDraft = selected !== chat.id && !drafts.current[chat.id]?.editId && drafts.current[chat.id]?.text.trim()
+    ? drafts.current[chat.id].text : null
   return <button key={chat.id} aria-current={selected === chat.id ? 'true' : undefined} onClick={() => { openConversation(chat.id); setInfo(false) }}
     className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left ${selected === chat.id ? 'bg-[var(--crm-app-bg)]' : 'hover:bg-[#f8f9f6]'}`}>
     <ChatAvatar list group={chat.kind === 'group'} person={chatAvatarPerson(chat, me.id, signedUrls)}/>
     <span className="min-w-0 flex-1">
       <span className="flex items-baseline justify-between gap-2">
         <span className="gochat-list-name truncate">{chatName(chat, me.id)}</span>
-        {last && <time dateTime={last.createdAt} className={`gochat-list-time shrink-0 ${chat.unread > 0 ? 'gochat-list-time-unread' : ''}`}>{chatListTime(last.createdAt)}</time>}
+        {last && <time dateTime={reactionPreview?.createdAt ?? last.createdAt} className={`gochat-list-time shrink-0 ${chat.unread > 0 ? 'gochat-list-time-unread' : ''}`}>{chatListTime(reactionPreview?.createdAt ?? last.createdAt)}</time>}
       </span>
       <span className="gochat-list-preview flex min-w-0 items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1">
-        {Object.values(typingActors).some(actor => actor.conversationId === chat.id)
+        {savedDraft ? <span className="gochat-list-draft"><span className="gochat-list-draft-label">Draft: </span><span className="gochat-list-draft-text">{savedDraft}</span></span>
+          : Object.values(typingActors).some(actor => actor.conversationId === chat.id)
           ? <span className="inline-flex items-center gap-1 text-[#1d4b40]">Typing<span className="gochat-typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
+          : reactionPreview ? <span className="truncate">
+            <GoChatEmojiText text={`${chat.kind === 'group' ? `${reactionPreview.actorId === me.id ? 'You' : reactionPreview.actorName} reacted` : 'Reacted'} ${reactionPreview.emoji} to: `}/>
+            {reactionPreview.kind === 'image' ? <><ImageIcon size={15} className="inline-block align-text-bottom" aria-label="Photo"/> Photo</>
+              : reactionPreview.kind === 'video' ? <>Video</>
+              : reactionPreview.kind === 'document' ? <><FileText size={15} className="inline-block align-text-bottom" aria-label="Document"/> {reactionPreview.attachmentName || 'Document'}</>
+              : `"${reactionPreview.body}"`}
+          </span>
           : <>{outgoing && !deleted && (pendingIsLatest ? <Clock size={16} className="shrink-0" aria-label="Pending"/> : delivered ? <DoubleCheck read={read}/> : <Check size={16} className="shrink-0" aria-label="Sent"/>)}
             {last?.kind === 'system' && last.body === 'pinned a message' && <TbPinned size={15} className="shrink-0 text-[#66726c]" aria-label="Pinned message"/>}
             {chat.pinnedAt && <TbPinned size={15} className="shrink-0 text-[#66726c]" aria-label="Pinned chat"/>}
@@ -2119,6 +2193,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     </label>}
   {m.kind === 'system' ? <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' || m.body === 'left the group' || m.body.startsWith('removed ') || m.body.startsWith('added ') || m.body.startsWith('sent message history to ') ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}{pendingMemberHistory[m.id] !== undefined && <>{' '}<button type="button" className="gochat-notice-history-link" onClick={() => setHistoryNotice(m.id)}>Send message history</button></>}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
   sender={active.members.find(member => member.id === m.senderId)}
+  viewerId={me.id} reactionNames={Object.fromEntries(active.members.map(member => [member.id, member.name]))}
+  reactionAvatars={Object.fromEntries(active.members.map(member => [member.id, member.avatar]))}
+  recentReactions={recentReactions}
   showSender={index === 0 || displayMessages[index - 1].kind === 'system' || displayMessages[index - 1].senderId !== m.senderId || new Date(displayMessages[index - 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString()}
   replyText={privateReplies[m.id]?.text ?? replySourceFor(m)?.body}
   replyLabel={privateReplies[m.id]?.label ?? (replySourceFor(m)?.senderId === me.id ? 'You' : replySourceFor(m)?.senderName ?? undefined)}
@@ -2350,7 +2427,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         {active.members.map(person => <button type="button" key={person.id} className="gochat-info-member"
           onClick={() => void openGroupMemberContact(person.id)}>
             <ChatAvatar person={person}/>
-            <span className="gochat-info-member-name" title={person.name}>{person.name}{person.id === me.id ? ' (You)' : ''}</span>
+          <span className="gochat-info-member-name" title={person.name}>{person.name}{person.id === me.id ? ' (You)' : ''}
+          </span>
             {person.admin && <span className="gochat-info-admin">Group admin</span>}
         </button>)}
         {active.members.find(member => member.id === me.id)?.admin && <button type="button" className="gochat-info-permissions gochat-info-manage" onClick={() => setManageMembers('members')}>

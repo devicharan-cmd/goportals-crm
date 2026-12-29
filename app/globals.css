@@ -3177,7 +3177,25 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
 .gochat-manage-error { color: #b80531; }
 .gochat-manage-change-row, .gochat-manage-group { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 16px 20px; border-bottom: 1px solid #e5e3e0; text-align: left; }
 .gochat-manage-change-row small { color: #66726c; }
-.gochat-manage-prompt .gochat-exit-actions button:first-child:not(.is-danger) { color: #1b8755; }
+.gochat-manage-prompt {
+  width: min(280px, calc(100vw - 32px));
+}
+.gochat-manage-prompt h2 {
+  padding: 0 8px;
+  text-align: left;
+  color: rgb(10, 10, 10);
+}
+.gochat-manage-prompt p {
+  margin: 16px 0 0;
+  padding: 0 8px;
+}
+.gochat-manage-prompt .gochat-exit-actions { margin-top: 24px; }
+.gochat-manage-prompt .gochat-exit-actions button:last-child { padding: 0 16px; }
+.gochat-manage-prompt .gochat-exit-actions button:first-child:not(.is-danger) {
+  border-color: transparent;
+  background: rgb(29, 170, 97);
+  color: white;
+}
 .gochat-manage-detail { width: min(560px, calc(100vw - 24px)); }
 .gochat-manage-detail .gochat-manage-header { padding: 12px 10px; }
 .gochat-manage-detail .gochat-manage-heading h2 { font-weight: 400; }
@@ -4824,7 +4842,7 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
   min-height: 64px;
   padding: 0 12px 0 20px;
   gap: 8px;
-  border-bottom: 0;
+  border-bottom: 1px solid rgb(0 0 0 / 10%);
 }
 .gochat-manage-dialog:not(.gochat-manage-detail) .gochat-manage-heading h2 {
   font-size: 16px;
@@ -5033,10 +5051,14 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
   gap: 16px;
   min-width: 0;
 }
-.gochat-manage-dialog .gochat-manage-columns > span:first-child input,
 .gochat-manage-dialog .gochat-manage-check {
   position: static;
   flex: 0 0 18px;
+}
+.gochat-manage-dialog .gochat-manage-columns > span:first-child input {
+  position: relative;
+  left: auto;
+  flex: 0 0 24px;
 }
 .gochat-manage-dialog .gochat-manage-columns > span:first-child > button { padding: 0; }
 .gochat-manage-dialog .gochat-manage-person { gap: 10px; }
@@ -5681,6 +5703,123 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
 }
 .gochat-manage-dialog:not(.gochat-manage-detail) .gochat-manage-row-actions {
   justify-content: flex-end;
+}
+.gochat-manage-dialog:not(.gochat-manage-detail) .gochat-manage-row-actions button:not(.gochat-manage-popover button):not(:disabled) {
+  color: rgb(10, 10, 10);
+}
+.gochat-manage-dialog .gochat-manage-columns > span > button:hover,
+.gochat-manage-dialog .gochat-manage-columns > span > button:focus-visible {
+  text-decoration: none;
+}
+.gochat-manage-dialog .gochat-manage-columns > span > button {
+  width: calc(100% + 8px);
+  height: 32px;
+  font-size: 14.2px;
+  font-weight: 400;
+  line-height: normal;
+  margin-left: -8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.gochat-manage-dialog .gochat-manage-columns > span > button > span:first-child {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.gochat-manage-dialog .gochat-manage-columns {
+  border: 0;
+  border-bottom: 1px solid rgb(0 0 0 / 10%);
+  outline: none;
+}
+.gochat-manage-dialog .gochat-manage-columns > span:first-child {
+  gap: 4px;
+}
+.gochat-manage-dialog .gochat-manage-columns > span:first-child > button {
+  width: auto;
+  flex: 1;
+  padding: 0 8px;
+  margin-left: 0;
+}
+.gochat-manage-dialog .gochat-manage-columns > span:first-child input,
+.gochat-manage-dialog .gochat-manage-check {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+}
+.gochat-manage-dialog .gochat-manage-person,
+.gochat-manage-dialog input[type=checkbox] {
+  appearance: none;
+  position: relative;
+  border: 0;
+  background: transparent;
+}
+.gochat-manage-dialog input[type=checkbox]::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1.5px solid #8c9692;
+  border-radius: 3px;
+}
+.gochat-manage-dialog input[type=checkbox]:checked::before,
+.gochat-manage-dialog input[type=checkbox]:indeterminate::before {
+  border-color: #1b8755;
+  background: #1b8755;
+}
+.gochat-manage-dialog input[type=checkbox]:checked::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  width: 7px;
+  height: 11px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.gochat-manage-dialog input[type=checkbox]:indeterminate::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 11px;
+  width: 10px;
+  border-top: 2px solid white;
+}
+.gochat-manage-dialog .gochat-manage-columns > span > button .gochat-manage-sort-hint { visibility: hidden; }
+.gochat-manage-dialog .gochat-manage-columns > span > button:hover .gochat-manage-sort-hint,
+.gochat-manage-dialog .gochat-manage-columns > span > button:focus-visible .gochat-manage-sort-hint { visibility: visible; }
+.gochat-manage-dialog .gochat-manage-columns > span > button > span:last-child { display: inline-flex; }
+.gochat-manage-dialog .gochat-manage-row-actions button:disabled,
+.gochat-manage-dialog .gochat-manage-action-menu button:disabled { cursor: not-allowed; opacity: .6; }
+.gochat-manage-dialog .gochat-manage-row .gochat-manage-check {
+  opacity: 0;
+}
+.gochat-manage-dialog .gochat-manage-row:has(.gochat-manage-action-menu) .gochat-manage-row-actions {
+  opacity: 1;
+}
+.gochat-manage-dialog .gochat-manage-popover.gochat-manage-action-menu {
+  padding: 10px;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  border: 0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 5px rgb(11 20 26 / 26%), 0 2px 10px rgb(11 20 26 / 16%);
+}
+.gochat-manage-dialog .gochat-manage-action-menu button {
+  min-height: 40px;
+  padding: 8px;
+  gap: 8px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.gochat-manage-dialog .gochat-manage-row:hover .gochat-manage-check,
+.gochat-manage-dialog .gochat-manage-row:focus-within .gochat-manage-check,
+.gochat-manage-dialog .gochat-manage-row.is-selected .gochat-manage-check {
+  opacity: 1;
+}
+@media (hover: none) {
+  .gochat-manage-dialog .gochat-manage-row .gochat-manage-check { opacity: 1; }
 }
 @media (max-width: 767px) {
   .gochat-manage-dialog:not(.gochat-manage-detail) :is(.gochat-manage-columns, .gochat-manage-row) {

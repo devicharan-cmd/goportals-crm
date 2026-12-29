@@ -1845,7 +1845,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         groupPhoto={groupPhoto}
         busy={busy}
         onClose={() => { setGroupStep('members'); setNewPanel(newPanel === 'group' ? 'chat' : null) }}
-        onOpenGroup={() => { setGroupStep('members'); setGroupAudience(canCreateStaffGroup ? 'staff' : 'client'); setNewPanel('group') }}
+        onOpenGroup={() => { setGroupStep('members'); setGroupAudience(canCreateStaffGroup ? 'staff' : 'client'); if (me.role === 'client') setGroupClient(creatableClients[0]?.id ?? null); setNewPanel('group') }}
         onAudienceChange={audience => { setGroupAudience(audience); setGroupClient(null); setGroupMembers([]) }}
         onClientChange={id => { setGroupClient(id); setGroupMembers([]) }}
         onTitleChange={setGroupTitle}

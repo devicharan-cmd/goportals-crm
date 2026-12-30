@@ -25,6 +25,10 @@ export async function GET(request: Request) {
   if (pruning.error) return NextResponse.json({ error: 'Typing cleanup failed' }, { status: 500 })
   const assets = await admin.rpc('chat_prune_file_assets')
   if (assets.error) return NextResponse.json({ error: 'File reference cleanup failed' }, { status: 500 })
+  const oldSignals = await admin.from('chat_call_signals').delete().lt('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+  if (oldSignals.error) return NextResponse.json({ error: 'Call signal cleanup failed' }, { status: 500 })
+  const oldCalls = await admin.from('chat_calls').delete().eq('status', 'ended').lt('ended_at', new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString())
+  if (oldCalls.error) return NextResponse.json({ error: 'Call history cleanup failed' }, { status: 500 })
   let removed = 0
   for (let batch = 0; batch < 5; batch++) {
     const candidates = await admin.rpc('chat_orphan_files', { p_limit: 100 })

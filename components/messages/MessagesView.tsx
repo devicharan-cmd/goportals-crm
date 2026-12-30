@@ -14,6 +14,7 @@ import { mentionOffset, trimMentionText, updateMentionOffsets, type GoChatMentio
 import { GoChatFileForwardPicker, type FileForwardRecipient } from './GoChatFileForwardPicker'
 import { GoChatForwardIcon } from './GoChatMenuIcon'
 import { GoChatConversationHeader } from '@/components/messages/GoChatConversationHeader'
+import { GoChatAudioCalls, type GoChatAudioCallHandle } from '@/components/messages/GoChatAudioCalls'
 import { GoChatMenuDialog } from './GoChatMenuDialog'
 import { GoChatExitGroupDialog } from './GoChatExitGroupDialog'
 import { GoChatClearChatDialog } from './GoChatClearChatDialog'
@@ -97,6 +98,7 @@ const selectionBarFont = { fontFamily: '"Roboto Variable", Roboto, "Helvetica Ne
 
 export function MessagesView({ me }: { me: { id: string; role: string; jobTitle: string | null } }) {
   const supabase = useMemo(() => createClient(), [])
+  const audioCalls = useRef<GoChatAudioCallHandle>(null)
   const [inboxLoading, setInboxLoading] = useState(true)
   const [chats, setChats] = useState<Chat[]>([])
   const [directory, setDirectory] = useState<Person[]>([])
@@ -1154,6 +1156,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }
 
   useChatEvents(supabase, me.id, event => {
+    if (event.event_kind === 'call') return
     const id = event.conversation_id
     if (!id) {
       const selectedId = selectedRef.current
@@ -2001,6 +2004,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }, [selection])
 
   return <div className="gochat-workspace relative flex h-[calc(100dvh-64px)] min-h-0 w-full touch-auto overflow-hidden bg-[#fdfdfa]">
+    <GoChatAudioCalls ref={audioCalls} me={me} chats={chats}/>
     {deleteConfirm && deleteSelection && createPortal(
       <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }}>
         <div role="dialog" aria-modal="true" aria-labelledby="gochat-delete-selected-title"
@@ -2145,7 +2149,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         group={active.kind === 'group'}
         title={chatName(active, me.id)}
         subtitle={typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? groupMemberNames(active, me.id) : 'Contact info'}
-        videoAction={<><ChatCallComingSoon kind="video" disabled={!!selection}/><ChatCallComingSoon kind="voice" disabled={!!selection}/></>}
+        videoAction={<><ChatCallComingSoon kind="video" disabled={!!selection}/><button type="button" disabled={!!selection} aria-label="Voice call" title="Voice call" onClick={() => audioCalls.current?.start(active)} className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2"><TbPhone aria-hidden="true" size={24} strokeWidth={1.5}/></button></>}
         disabled={!!selection || forwardSelection !== null}
         menuOpen={menu} pinned={!!active.pinnedAt} canAddMember={!!active.members.find(member => member.id === me.id)?.admin}
         canClearChat={active.kind !== 'group' || !!active.members.find(member => member.id === me.id)?.admin} muted={!!active.mutedUntil}
@@ -2597,7 +2601,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   </div>
 }
 
-function ChatCallComingSoon({ disabled, kind }: { disabled: boolean; kind: 'video' | 'voice' }) {
+function ChatCallComingSoon({ disabled, kind }: { disabled: boolean; kind: 'video' }) {
   const [clicked, setClicked] = useState(false)
   useEffect(() => {
     if (!clicked) return
@@ -2631,7 +2635,7 @@ function EmptyDirectConversation() {
       fontSize: 12.5, lineHeight: '21px', color: 'rgba(0, 0, 0, 0.6)',
       boxShadow: '0 1px 0.5px rgba(11, 20, 26, 0.13)',
     }}>
-      <TbLock aria-hidden="true" size={12} style={{ display: 'inline-block', verticalAlign: '-1px', marginRight: 4 }}/>Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them.
+      <TbLock aria-hidden="true" size={12} style={{ display: 'inline-block', verticalAlign: '-1px', marginRight: 4 }}/>Messages and calls use encrypted connections. People with access to this chat can read messages and join calls.
     </div>
   </div>
 }

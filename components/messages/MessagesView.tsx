@@ -5,7 +5,9 @@ import { LuPaperclip } from 'react-icons/lu'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AtSign, Ban, Camera, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, List, ChevronDown, ChevronRight } from 'lucide-react'
+import { AtSign, Ban, Camera, CircleMinus, Download, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, List, ChevronDown, ChevronRight } from 'lucide-react'
+import { exportChatArchive } from '@/lib/gochat/export-chat'
+import { GoChatExportDialog } from './GoChatExportDialog'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
 import { GoChatMentionPicker } from './GoChatMentionPicker'
 import { mentionOffset, trimMentionText, updateMentionOffsets, type GoChatMention } from '@/lib/gochat/mentions'
@@ -37,7 +39,7 @@ import { firstGoChatLink } from '@/lib/gochat/links'
 import { useChatEvents } from '@/components/messages/useChatEvents'
 import { getClientProfileImageUrls } from '@/lib/client-profile-image-cache'
 import { showErrorToast, showGroupCreatedToast } from '@/lib/ui-toast'
-import { chatOutbox, sendGoChatText } from '@/lib/gochat/outbox'
+import { chatOutbox, sendGoChatText, isPermanentTextError } from '@/lib/gochat/outbox'
 import { fileOutbox, validateFileSelection, type FileEntry } from '@/lib/gochat/file-outbox'
 import { describeGoChatSelection, type GoChatUploadMode } from '@/lib/gochat/files'
 import { GoChatFileComposer } from './GoChatFileComposer'
@@ -192,6 +194,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [clientGroupCandidates, setClientGroupCandidates] = useState<Person[]>([])
   const [menu, setMenu] = useState(false)
   const [menuDialog, setMenuDialog] = useState<'search' | 'theme' | null>(null)
+  const [exportChatId, setExportChatId] = useState<string | null>(null)
   const [exitGroup, setExitGroup] = useState<{ id: string; title: string } | null>(null)
   const [chatPrefs, setChatPrefs] = useState<{ themes: Record<string, string> }>({ themes: {} })
   const prefsKey = `gochat-display-prefs:${me.id}`
@@ -1597,7 +1600,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     try {
       const result = await sendGoChatText(supabase, { ...message, conversationId })
       failed = Boolean(result.error)
-      permanent = Boolean(result.error?.code && !['PGRST000','PGRST001','PGRST002','PGRST003'].includes(result.error.code))
+      permanent = isPermanentTextError(result)
     } catch { failed = true }
     sendingIds.current.delete(message.id)
     if (failed) {
@@ -1650,6 +1653,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }
   useEffect(() => {
     const flush = () => { restoreOutbox.current() }
+    const sessionRequired = () => setError('Your session has expired. Sign in again to send pending messages.')
     const sent = (event: Event) => {
       const entry = (event as CustomEvent<{ id: string; conversationId: string; profileId: string }>).detail
       if (entry.profileId !== me.id) return
@@ -1664,11 +1668,13 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     }
     flush()
     window.addEventListener('online', flush)
+    window.addEventListener('gochat-session-required', sessionRequired)
     window.addEventListener('gochat-outbox-sent', sent)
     window.addEventListener('gochat-outbox-failed', failed)
     const timer = window.setInterval(flush, 15000)
     return () => {
       window.removeEventListener('online', flush)
+      window.removeEventListener('gochat-session-required', sessionRequired)
       window.removeEventListener('gochat-outbox-sent', sent)
       window.removeEventListener('gochat-outbox-failed', failed)
       window.clearInterval(timer)
@@ -1705,6 +1711,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (action === 'add-member') { setAddingMember(true); return }
     if (action === 'close') { openConversation(null); return }
     if (action === 'export') {
+      if (active.kind === 'group') { setExportChatId(active.id); return }
       try {
         const history = await readChatHistory(active.id)
         const content = history.map(message => `[${new Date(message.createdAt).toLocaleString()}] ${message.senderName || 'Unknown'}: ${message.body || message.attachmentName || ''}`).join('\n')
@@ -1993,7 +2000,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     return () => window.removeEventListener('beforeunload', warn)
   }, [selection])
 
-  return <div className="relative flex h-[calc(100dvh-64px)] min-h-0 w-full touch-auto overflow-hidden bg-[#fdfdfa]">
+  return <div className="gochat-workspace relative flex h-[calc(100dvh-64px)] min-h-0 w-full touch-auto overflow-hidden bg-[#fdfdfa]">
     {deleteConfirm && deleteSelection && createPortal(
       <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }}>
         <div role="dialog" aria-modal="true" aria-labelledby="gochat-delete-selected-title"
@@ -2004,7 +2011,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           <button type="button" autoFocus onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }} className="mt-2 h-10 w-full rounded-full px-4 text-sm font-semibold text-[var(--crm-review)] hover:bg-black/5">Cancel</button>
         </div>
       </div>, document.body)}
-    <aside className={`gochat-scroll w-full shrink-0 border-r border-[#e5e8e0] md:w-[438px] ${active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
+    <aside className={`gochat-chat-list-panel gochat-scroll w-full shrink-0 border-r border-[#e5e8e0] md:w-[438px] ${active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
       <ChatPanelTransition panel={newPanel === 'group' && groupStep === 'details' ? 'details' : newPanel ?? 'inbox'}>
       {newPanel ? <NewChatPanel
         mode={newPanel}
@@ -2154,7 +2161,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         }} className="gochat-message-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-auto touch-auto">
           {olderAvailable && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full bg-[#fdfdfa] px-3 py-1 text-xs text-[#1d4b40]">{loadingOlder ? 'Loading…' : 'Load earlier messages'}</button>}
           {displayMessages.length ? <div className="gochat-message-list mt-auto">{messageDays.map(day => <div key={day.date} className="gochat-message-day">
-            <div className="pointer-events-none sticky top-2 z-[20] my-2 flex justify-center"><span className="rounded-[0.625rem] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>
+            <div className="pointer-events-none sticky top-2 z-[50] mt-2 mb-4 flex justify-center"><span className="rounded-[0.625rem] bg-white px-3 py-1 text-[11px] font-medium text-[#66726c] shadow-sm ring-1 ring-stone-200/70">{chatDayLabel(displayMessages[day.indices[0]].createdAt)}</span></div>
             {day.indices.map(index => { const m = displayMessages[index]; return <Fragment key={m.id}>
               {unreadDivider?.id === m.id && <div data-gochat-unread-divider className="gochat-unread-divider" role="separator" aria-label={`${unreadDivider.count} unread messages`}><span>{unreadDivider.count} unread {unreadDivider.count === 1 ? 'message' : 'messages'}</span></div>}
               <div key={m.id} data-gochat-message-id={m.id}
@@ -2368,7 +2375,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         receipt={receipts[message.id]} suspended={!!forwardId} onClose={closeMessageInfo}
         onForward={() => { setFileForwardError(null); setForwardId(message.id) }}/> : null
     })()}
-    {info && active && !selection && !pinPermissionsOpen && !manageContact && !manageMembers && <aside className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar ${active.kind === 'group' ? 'gochat-group-info' : ''} absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[302px] min-[768px]:flex-[0_0_302px]`}>
+    {info && active && !selection && !pinPermissionsOpen && !manageContact && !manageMembers && <aside className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar ${active.kind === 'group' ? 'gochat-group-info' : ''} absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[303px] min-[768px]:flex-[0_0_303px]`}>
       <header className="mb-6 flex items-center gap-3">
         <button type="button" onClick={() => setInfo(false)} aria-label="Close info" className="gochat-info-close"><X size={19}/></button>
         <h2 className="font-semibold">{active.kind === 'group' ? 'Group info' : 'Contact info'}</h2>
@@ -2446,7 +2453,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           <span className="gochat-info-row-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M10.13 22a1 1 0 0 1-.98-.88l-.3-2.32a3.79 3.79 0 0 1-.61-.3c-.2-.12-.38-.24-.57-.38l-2.17.9a.98.98 0 0 1-1.25-.4L2.4 15.4a.94.94 0 0 1-.13-.7.96.96 0 0 1 .38-.6l1.87-1.42a2.39 2.39 0 0 1-.02-.34v-.68c0-.1 0-.22.02-.34L2.65 9.9a.96.96 0 0 1-.38-.6.94.94 0 0 1 .13-.7l1.85-3.22a.98.98 0 0 1 1.25-.4l2.17.9a6.82 6.82 0 0 1 1.18-.68l.3-2.33a1 1 0 0 1 .97-.87h3.76a1 1 0 0 1 .97.88l.3 2.32a5.5 5.5 0 0 1 1.17.68l2.18-.9a.98.98 0 0 1 1.25.4L21.6 8.6c.13.22.17.45.13.7a.96.96 0 0 1-.38.6l-1.88 1.42.03.34v.68c0 .1-.02.22-.05.34l1.88 1.42c.2.15.32.35.37.6.05.25 0 .48-.13.7l-1.84 3.2a1.04 1.04 0 0 1-1.28.42l-2.13-.9a6.84 6.84 0 0 1-1.17.68l-.3 2.32a1 1 0 0 1-.97.88h-3.76Zm.87-2h1.97l.35-2.65a5.6 5.6 0 0 0 2.65-1.53l2.48 1.03.98-1.7-2.16-1.63c.09-.23.15-.47.18-.73a6.15 6.15 0 0 0 0-1.58c-.03-.26-.1-.5-.18-.74l2.16-1.62-.98-1.7-2.47 1.05a5.56 5.56 0 0 0-2.66-1.55L13 4h-1.97l-.35 2.65a5.6 5.6 0 0 0-2.66 1.53L5.55 7.15l-.98 1.7 2.15 1.6a6.06 6.06 0 0 0 0 3.08l-2.15 1.62.98 1.7 2.47-1.05a5.55 5.55 0 0 0 2.66 1.55L11 20Zm1.05-4.5c.97 0 1.8-.34 2.47-1.03A3.37 3.37 0 0 0 15.55 12c0-.97-.34-1.8-1.03-2.47a3.37 3.37 0 0 0-2.47-1.03c-.98 0-1.81.34-2.49 1.03A3.4 3.4 0 0 0 8.55 12c0 .97.34 1.8 1.01 2.47.68.69 1.5 1.03 2.49 1.03Z"/></svg></span><span className="flex-1 text-left">Group permissions</span><ChevronRight size={18} aria-hidden="true"/>
         </button>}
         <GoChatNotificationPreview settingsRow/>
-        <button type="button" onClick={() => void handleChatMenu('leave')} className="gochat-info-danger"><span className="gochat-info-row-icon"><LogOut size={21}/></span>Exit group</button>
+        </div>
+        <div className="gochat-info-group-actions">
+          <button type="button" className="gochat-info-permissions" onClick={() => void handleChatMenu('export')}>
+            <span className="gochat-info-row-icon"><Download size={24}/></span><span className="flex-1 text-left">Export chat</span>
+          </button>
+          {active.members.find(member => member.id === me.id)?.admin && <button type="button" className="gochat-info-danger"
+            onClick={() => void handleChatMenu('clear')}><span className="gochat-info-row-icon"><CircleMinus size={24}/></span>Clear chat</button>}
+          <button type="button" onClick={() => void handleChatMenu('leave')} className="gochat-info-danger"><span className="gochat-info-row-icon"><LogOut size={24}/></span>Exit group</button>
         </div>
       </>}
     </aside>}
@@ -2476,6 +2490,18 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       onAdminsChanged={async () => { await loadInbox(); await fetchLatest(active.id) }}
       allowed={groupSettingsAllowed} postingAllowed={postingAllowed} onPostingChange={allowed => void updateGroupPostingPermission(allowed)} error={groupSettingsError} onRetry={() => void retryGroupSettings()}
       pending={pinPermissionPending} onBack={() => setPinPermissionsOpen(false)} onChange={allowed => void updateGroupPinPermission(allowed)}/>}
+    {exportChatId && active?.id === exportChatId && <GoChatExportDialog onClose={() => setExportChatId(null)} onExport={async (from, to) => {
+      const history = await readChatHistory(active.id)
+      const start = from ? new Date(from + 'T00:00:00').getTime() : -Infinity
+      const end = to ? new Date(to + 'T00:00:00') : null
+      if (end) end.setDate(end.getDate() + 1)
+      const selected = history.filter(message => {
+        const time = new Date(message.createdAt).getTime()
+        return time >= start && time < (end?.getTime() ?? Infinity)
+      })
+      exportChatArchive(active.title, selected, me.id, message =>
+        groupNoticeText(message.body, message.senderId, message.senderName, active, me.id))
+    }}/>}
     {clearChatId && active?.id === clearChatId && <GoChatClearChatDialog title={active.title} isGroup={active.kind === 'group'} onClose={() => setClearChatId(null)}
       onConfirm={async scope => {
         if (active.kind === 'group' && !active.members.find(member => member.id === me.id)?.admin) return 'Group admin required.'

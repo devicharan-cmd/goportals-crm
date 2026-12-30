@@ -14,13 +14,51 @@ export type OutboxEntry = {
   failed?: boolean
 }
 
-export function sendGoChatText(client: SupabaseClient, entry: Pick<OutboxEntry, 'id' | 'conversationId' | 'body' | 'replyTo' | 'mentions' | 'linkPreviewDisabled'>) {
+function textRequest(client: SupabaseClient, entry: Pick<OutboxEntry, 'id' | 'conversationId' | 'body' | 'replyTo' | 'mentions' | 'linkPreviewDisabled'>) {
   const args = { p_conversation_id: entry.conversationId, p_body: entry.body,
     p_reply_to: entry.replyTo, p_message_id: entry.id }
   if (entry.linkPreviewDisabled) return client.rpc('chat_send_text_preview', { ...args, p_mentions: entry.mentions ?? [], p_preview_disabled: true })
   return entry.mentions?.length
     ? client.rpc('chat_send_with_mentions', { ...args, p_mentions: entry.mentions })
     : client.rpc('chat_send_message', args)
+}
+
+// A missing response leaves the outcome unknown. Retrying the same ID is safe
+// because the send RPCs deduplicate by message ID.
+export async function sendGoChatText(client: SupabaseClient, entry: Pick<OutboxEntry, 'id' | 'conversationId' | 'body' | 'replyTo' | 'mentions' | 'linkPreviewDisabled'>) {
+  const request = async () => {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await Promise.race([
+        Promise.resolve(textRequest(client, entry).abortSignal(controller.signal)),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => { controller.abort(); reject(new Error('Message request timed out')) }, 20000)
+        }),
+      ])
+    } finally { if (timer) clearTimeout(timer) }
+  }
+  const result = await request()
+  if (result.status !== 401 && !['PGRST301', 'PGRST303'].includes(result.error?.code ?? '')) return result
+
+  // Bound the wait for auth too. Leave the message queued if refresh fails.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const refreshed = await Promise.race([
+      client.auth.refreshSession(),
+      new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 20000) }),
+    ])
+    if (refreshed && (refreshed.error?.status === 400 || refreshed.error?.status === 401 || refreshed.error?.status === 403 || (!refreshed.error && !refreshed.data.session))) {
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('gochat-session-required'))
+    }
+    if (!refreshed || refreshed.error || !refreshed.data.session) throw new Error('Session refresh required')
+    return await request()
+  } finally { if (timer) clearTimeout(timer) }
+}
+
+export function isPermanentTextError(result: { status: number; error: { code?: string } | null }) {
+  if (!result.error || result.status === 0 || result.status === 401 || result.status === 408 || result.status === 429 || result.status >= 500) return false
+  return Boolean(result.error.code && !['PGRST000', 'PGRST001', 'PGRST002', 'PGRST003', 'PGRST301', 'PGRST303'].includes(result.error.code))
 }
 
 function openOutbox(): Promise<IDBDatabase> {

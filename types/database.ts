@@ -28,6 +28,38 @@ export interface ChatMessageReceipt {
   read_at: string | null
 }
 
+export interface ChatCall {
+  id: string
+  conversation_id: string
+  caller_id: string
+  transport: 'mesh' | 'room'
+  status: 'ringing' | 'active' | 'ended'
+  created_at: string
+  started_at: string | null
+  ended_at: string | null
+  end_reason: string | null
+  expires_at: string
+}
+
+export interface ChatCallParticipant {
+  call_id: string
+  profile_id: string
+  status: 'invited' | 'joined' | 'declined' | 'left'
+  invited_at: string
+  joined_at: string | null
+  left_at: string | null
+  heartbeat_at: string | null
+}
+
+export interface ChatCallSignal {
+  id: number
+  call_id: string
+  sender_id: string
+  recipient_id: string
+  payload: Record<string, unknown>
+  created_at: string
+}
+
 export interface Profile {
   id: string
   email: string

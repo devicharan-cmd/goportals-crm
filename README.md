@@ -26,7 +26,7 @@ Available validation commands include `npm run lint`, `npm run test`, `npm run t
 3. Apply the production migrations from `supabase/migrations/` in order, after checking the target database’s existing migration state. Skip development/seed migrations. Do not blindly replay the full folder on an existing database. Deploying the app does not apply SQL migrations.
 4. Self-signup is disabled. Bootstrap the first Super Admin through the project’s Supabase administration process; after that, invite staff and clients through the app’s Users & invites flow. Roles come from `profiles`, not user metadata.
 
-The migration files in this checkout extend through 303. Check the target database's migration history before applying pending files.
+Check the target database's migration history before applying pending files.
 
 Set these values in `.env.local` (copy `.env.local.example` first):
 
@@ -57,6 +57,12 @@ Before applying migration 302, set the Supabase global Storage file size limit t
 Confirm `public.chat_events` is enabled in the Supabase Realtime publication. The daily maintenance cron uses `CRON_SECRET` and the service-role key to clean up stale typing records and orphaned chat files.
 
 GoChat has its own unread badge. Messages do not appear in the CRM notification drawer, and browser push notifications are not enabled.
+
+### Audio calls
+
+Apply `338_gochat_audio_calls.sql` after migration 337. Audio calls use browser WebRTC with Opus and built-in echo cancellation, noise suppression, and automatic gain control. Direct calls use peer connections. Group calls use a room service and can switch to a direct connection with at most six participants if the room service's free allowance is exhausted. Set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` on the server for group calls. Direct and fallback calls use the public STUN endpoint until `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_SECRET` are configured. STUN alone cannot connect every network pair.
+
+The room provider's included participant minutes reset on the first day of each calendar month in UTC. The relay provider's free allowance requires billing activation and may incur charges after the allowance. A browser tab must remain open to receive a live incoming call. Call history is recorded when a call ends. Audio calls currently use encrypted transport; end-to-end media encryption through the room provider has not been enabled. Do not describe group calls as end-to-end encrypted until that is configured and verified.
 
 ## Roles and work items
 

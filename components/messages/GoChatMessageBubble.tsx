@@ -139,12 +139,18 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     return () => observer.disconnect()
   }, [m.body, m.kind, m.deletedAt, m.linkPreviewDisabled])
   const { url: previewUrl, preview } = useGoChatPreview(m.body, previewVisible && m.kind === 'text' && !m.deletedAt && !m.linkPreviewDisabled)
+  const attachmentPath = m.attachmentPath
   const positionToolbar = useCallback(() => {
     const anchor = bubble.current?.getBoundingClientRect()
     const viewport = bubble.current?.closest('[data-gochat-message-scroll]')?.getBoundingClientRect()
     if (!anchor || !viewport) return
-    setToolbarAbove(anchor.top - viewport.top >= 44)
-  }, [])
+    if (attachmentPath) {
+      setToolbarAbove(anchor.top - viewport.top >= 36)
+      return
+    }
+    const space = mine ? anchor.left - viewport.left : viewport.right - anchor.right
+    setToolbarAbove(space < 112)
+  }, [mine, attachmentPath])
 
   useLayoutEffect(() => {
     if (!toolbarActive) return
@@ -274,6 +280,11 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
       top: Math.max(8, Math.min(rect.bottom + 8 + height <= window.innerHeight - 8 ? rect.bottom + 8 : rect.top - height - 8, window.innerHeight - height - 8)),
     })
   }, [reactionDetails, mine, detailEmoji])
+  function toggleReactions() {
+    if (pickerOpen) { setPickerOpen(false); setFullPicker(false); return }
+    onMenuChange(null); setFullPicker(true); setPickerOpen(true)
+  }
+
   function selectReaction(emoji: string) {
     const own = m.reactions?.find(r => r.profileId === viewerId)
     onReact(own?.emoji === emoji ? '' : emoji)
@@ -385,18 +396,15 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         <GoChatForwardIcon/>
         <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded bg-[#202c33] px-2 py-1 text-[12px] font-normal text-white opacity-0 transition-opacity delay-500 group-hover/forward:opacity-100 group-focus-visible/forward:opacity-100 motion-reduce:transition-none">Forward</span>
       </button>}
-      {!m.deletedAt && (!pdfInteracted || menuOpen || pickerOpen) && <div className={`absolute z-10 opacity-0 transition-opacity group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100 ${toolbarAbove ? 'bottom-full pb-1' : 'top-full pt-1'} ${mine ? 'right-0' : 'left-0'} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-has-[:focus-visible]/message:pointer-events-auto'}`}>
-        <div className="gochat-reaction-hover">
+      {(!pdfInteracted || menuOpen || pickerOpen) && <div className={`absolute z-[60] opacity-0 transition-opacity group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100 ${hasAttachment ? (toolbarAbove ? `bottom-full pb-1 ${mine ? 'left-0' : 'right-0'}` : `top-0 ${mine ? 'left-0' : 'right-0'}`) : toolbarAbove ? `bottom-full pb-1 ${mine ? 'right-0' : 'left-0'}` : `top-0 ${mine ? 'right-full pr-1.5' : 'left-full pl-1.5'}`} ${menuOpen || pickerOpen ? 'opacity-100' : 'pointer-events-none group-hover/message:pointer-events-auto group-has-[:focus-visible]/message:pointer-events-auto'}`}>
+        <div className="flex items-center gap-0.5 rounded-full border border-[#d6dad0] bg-[#fdfdfa] px-1 py-0.5 text-[#66726c] shadow-sm">
           {!m.deletedAt && <>
-            {!m.delivery && ['👍', '❤️', '😂', '😮', '😢', '🙏'].map(emoji => <button key={emoji} type="button"
-              className="gochat-reaction-quick" aria-label={emoji}
-              aria-pressed={m.reactions?.some(r => r.profileId === viewerId && r.emoji === emoji) ?? false}
-              onClick={() => selectReaction(emoji)}><GoChatEmojiText text={emoji}/></button>)}
             <span className="gochat-message-tool">
-              {!m.delivery && <button ref={reactionTrigger} data-gochat-emoji-trigger type="button" aria-label="More reactions" aria-expanded={pickerOpen && fullPicker} onClick={() => { onMenuChange(null); setFullPicker(true); setPickerOpen(true) }} className="gochat-reaction-action"><SmilePlus size={19}/></button>}
+              <button ref={reactionTrigger} data-gochat-emoji-trigger type="button" aria-label="React to message" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-react-tip` : undefined} aria-expanded={pickerOpen} onClick={toggleReactions} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><SmilePlus size={16}/></button>
+              {!pickerOpen && !menuOpen && <span id={`${m.id}-react-tip`} role="tooltip" className="gochat-message-tool-tooltip">More</span>}
             </span>
             <span className="gochat-message-tool">
-              <button type="button" aria-label="Reply to message" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-reply-tip` : undefined} onClick={onReply} className="gochat-reaction-action"><Reply size={19}/></button>
+              <button type="button" aria-label="Reply to message" aria-describedby={!pickerOpen && !menuOpen ? `${m.id}-reply-tip` : undefined} onClick={onReply} className="rounded-full p-1.5 hover:bg-[#f2f4ee] focus-visible:outline-2 focus-visible:outline-[#1d4b40]"><Reply size={16}/></button>
               {!pickerOpen && !menuOpen && <span id={`${m.id}-reply-tip`} role="tooltip" className="gochat-message-tool-tooltip">Reply</span>}
             </span>
           </>}
@@ -425,7 +433,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         {m.deletedAt ? <span className={`${mine ? 'flex' : 'inline-flex align-bottom'} items-center text-[14.2px] italic leading-[19px] text-black/60`}>
           <span className="-ml-[2px] mr-[7px] flex w-[24px] shrink-0 items-center"><Ban size={22}/></span>
           <span>{mine ? 'You deleted this message' : 'This message was deleted'}</span>
-        </span> : <span className="min-w-0 whitespace-pre-wrap break-words text-[14.2px] leading-[19px]">{m.kind === 'text' && !hasAttachment
+        </span> : <span className={`min-w-0 whitespace-pre-wrap break-words ${m.kind === 'text' && !hasAttachment && !firstGoChatLink(m.body) ? 'text-[14px] leading-[20px]' : 'text-[14.2px] leading-[19px]'}`}>{m.kind === 'text' && !hasAttachment
           ? <GoChatLinkedText text={m.body} mentions={group ? m.mentions : undefined} mine={mine}/> : <GoChatLinkedText text={m.body} mine={mine} expandable={false}/>}</span>}
         {renderTime(false)}
       </div>}
@@ -452,17 +460,6 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         {m.reactions!.length > 1 && <span>{m.reactions!.length}</span>}
       </button>}
     </div>
-    {menuOpen && contextPoint.current && menuPosition && !m.deletedAt && !m.delivery && createPortal(
-      <div data-gochat-reaction-popover role="toolbar" aria-label="React to message" className="gochat-reaction-hover gochat-reaction-context"
-        style={{ left: Math.max(8, Math.min(menuPosition.left, window.innerWidth - 320)),
-          top: menuPosition.top >= 52 ? menuPosition.top - 48 : Math.min(window.innerHeight - 48, menuPosition.top + 8) }}>
-        {['👍', '❤️', '😂', '😮', '😢', '🙏'].map(emoji => <button key={emoji} type="button"
-          className="gochat-reaction-quick" aria-label={emoji}
-          aria-pressed={m.reactions?.some(r => r.profileId === viewerId && r.emoji === emoji) ?? false}
-          onClick={() => selectReaction(emoji)}><GoChatEmojiText text={emoji}/></button>)}
-        <button ref={reactionTrigger} data-gochat-emoji-trigger type="button" aria-label="More reactions" className="gochat-reaction-action"
-          onClick={() => { onMenuChange(null); setFullPicker(true); setPickerOpen(true) }}><Plus size={18}/></button>
-      </div>, document.body)}
     {menuOpen && createPortal(<div ref={menu} role="menu" className={`gochat-message-menu ${goChatReferenceFont.className}`} style={menuPosition ? {
       top: menuPosition.top, left: menuPosition.left, maxHeight: menuPosition.maxHeight,
       transformOrigin: menuPosition.origin,
@@ -505,7 +502,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
           onClick={() => selectReaction(emoji)}><GoChatEmojiText text={emoji}/></button>)}
         <button type="button" aria-label="More reactions" onClick={() => setFullPicker(true)}><Plus size={18}/></button>
       </div>, document.body)}
-    {pickerOpen && fullPicker && <GoChatEditorEmojiPicker mode="reaction" recentReactions={recentReactions} rememberRecent={false} anchor={bubble.current} placement="top" align={mine ? 'end' : 'start'} onClose={() => { setPickerOpen(false); setFullPicker(false) }} onSelect={selectReaction}/>}
+    {pickerOpen && fullPicker && <GoChatEditorEmojiPicker mode="reaction" recentReactions={recentReactions} rememberRecent={false} anchor={reactionTrigger.current ?? bubble.current} placement="top" align={mine ? 'end' : 'start'} onClose={() => { setPickerOpen(false); setFullPicker(false) }} onSelect={selectReaction}/>}
     {reactionDetails && createPortal(
       <div ref={detailsPanel} role="dialog" aria-label="Reactions" className="gochat-reaction-details"
         style={detailPosition ? detailPosition : { visibility: 'hidden' }}>

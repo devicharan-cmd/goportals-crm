@@ -14,7 +14,8 @@ import { mentionOffset, trimMentionText, updateMentionOffsets, type GoChatMentio
 import { GoChatFileForwardPicker, type FileForwardRecipient } from './GoChatFileForwardPicker'
 import { GoChatForwardIcon } from './GoChatMenuIcon'
 import { GoChatConversationHeader } from '@/components/messages/GoChatConversationHeader'
-import { GoChatAudioCalls, type GoChatAudioCallHandle } from '@/components/messages/GoChatAudioCalls'
+import { useGoChatCalls } from '@/components/messages/GoChatCallProvider'
+import { CallHistoryCard, CallHistoryIcon, callDuration, parseCallHistory } from './GoChatCallHistory'
 import { GoChatMenuDialog } from './GoChatMenuDialog'
 import { GoChatExitGroupDialog } from './GoChatExitGroupDialog'
 import { GoChatClearChatDialog } from './GoChatClearChatDialog'
@@ -98,7 +99,7 @@ const selectionBarFont = { fontFamily: '"Roboto Variable", Roboto, "Helvetica Ne
 
 export function MessagesView({ me }: { me: { id: string; role: string; jobTitle: string | null } }) {
   const supabase = useMemo(() => createClient(), [])
-  const audioCalls = useRef<GoChatAudioCallHandle>(null)
+  const audioCalls = useGoChatCalls()
   const [inboxLoading, setInboxLoading] = useState(true)
   const [chats, setChats] = useState<Chat[]>([])
   const [directory, setDirectory] = useState<Person[]>([])
@@ -109,6 +110,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [recentReactions, setRecentReactions] = useState<string[]>([])
   const [deleteSelection, setDeleteSelection] = useState<string[] | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
+  const [callHistoryConfirmId, setCallHistoryConfirmId] = useState<string | null>(null)
   const [deletingSelection, setDeletingSelection] = useState(false)
   const messagesById = useMemo(() => new Map(messages.map(message => [message.id, message])), [messages])
   const [loadedConversation, setLoadedConversation] = useState<string | null>(null)
@@ -1008,6 +1010,26 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     setInfo(false)
     setMessageInfoId(null)
   }
+
+  const openCallConversation = useRef(openConversation)
+  openCallConversation.current = openConversation
+  useEffect(() => {
+    const onOpenCallChat = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail
+      if (typeof id === 'string') openCallConversation.current(id)
+    }
+    window.addEventListener('gochat-open-call-chat', onOpenCallChat)
+    return () => window.removeEventListener('gochat-open-call-chat', onOpenCallChat)
+  }, [])
+  useEffect(() => {
+    if (inboxLoading) return
+    const url = new URL(window.location.href)
+    const id = url.searchParams.get('gochatCall')
+    if (!id || !chats.some(chat => chat.id === id)) return
+    openCallConversation.current(id)
+    url.searchParams.delete('gochatCall')
+    window.history.replaceState(window.history.state, '', url)
+  }, [inboxLoading, chats])
 
   async function loadOlder() {
     const id = selectedRef.current
@@ -2004,7 +2026,20 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }, [selection])
 
   return <div className="gochat-workspace relative flex h-[calc(100dvh-64px)] min-h-0 w-full touch-auto overflow-hidden bg-[#fdfdfa]">
-    <GoChatAudioCalls ref={audioCalls} me={me} chats={chats} openChat={id => openConversation(id)}/>
+    {callHistoryConfirmId && (() => {
+      const target = chats.find(chat => chat.id === callHistoryConfirmId)
+      if (!target) return null
+      return createPortal(<div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/35 p-4" onClick={() => setCallHistoryConfirmId(null)}>
+        <div role="dialog" aria-modal="true" aria-labelledby="gochat-call-confirm-title" className="flex min-h-[222px] w-full max-w-[625px] flex-col rounded-[22px] bg-[#f9f9f9] p-[30px] text-[#111b21] shadow-xl"
+          onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Escape') setCallHistoryConfirmId(null) }}>
+          <h2 id="gochat-call-confirm-title" className="text-2xl font-normal">Call {chatName(target, me.id)}</h2>
+          <div className="mt-auto flex items-center justify-end gap-5">
+            <button type="button" autoFocus onClick={() => setCallHistoryConfirmId(null)} className="cursor-pointer rounded-full px-3 py-3 text-base font-medium text-[#008069] hover:bg-black/5">Cancel</button>
+            <button type="button" onClick={() => { setCallHistoryConfirmId(null); audioCalls?.current?.start(target) }} className="flex cursor-pointer items-center gap-3 rounded-full bg-[#1daa61] px-6 py-3 text-base font-semibold text-white hover:bg-[#159653]"><TbPhone size={20}/>Voice call</button>
+          </div>
+        </div>
+      </div>, document.body)
+    })()}
     {deleteConfirm && deleteSelection && createPortal(
       <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }}>
         <div role="dialog" aria-modal="true" aria-labelledby="gochat-delete-selected-title"
@@ -2114,6 +2149,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
               : `"${reactionPreview.body}"`}
           </span>
           : <>{outgoing && !deleted && (pendingIsLatest ? <Clock size={16} className="shrink-0" aria-label="Pending"/> : delivered ? <DoubleCheck read={read}/> : <Check size={16} className="shrink-0" aria-label="Sent"/>)}
+            {last?.kind === 'system' && parseCallHistory(last.body) && <span className="flex shrink-0 items-center"><CallHistoryIcon outgoing={last.senderId === me.id} missed={['missed', 'declined'].includes(parseCallHistory(last.body)!.status)} size={14}/></span>}
             {last?.kind === 'system' && last.body === 'pinned a message' && <TbPinned size={15} className="shrink-0 text-[#66726c]" aria-label="Pinned message"/>}
             {chat.pinnedAt && <TbPinned size={15} className="shrink-0 text-[#66726c]" aria-label="Pinned chat"/>}
             {groupMessage && <span className="shrink-0 whitespace-nowrap">{outgoing ? 'You' : groupSender}:</span>}
@@ -2149,7 +2185,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         group={active.kind === 'group'}
         title={chatName(active, me.id)}
         subtitle={typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? groupMemberNames(active, me.id) : 'Contact info'}
-        videoAction={<><ChatCallComingSoon kind="video" disabled={!!selection}/><button type="button" disabled={!!selection} aria-label="Voice call" title="Voice call" onClick={() => audioCalls.current?.start(active)} className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2"><TbPhone aria-hidden="true" size={24} strokeWidth={1.5}/></button></>}
+        videoAction={<><ChatCallComingSoon kind="video" disabled={!!selection}/><button type="button" disabled={!!selection} aria-label="Voice call" title="Voice call" onClick={() => audioCalls?.current?.start(active)} className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2"><TbPhone aria-hidden="true" size={24} strokeWidth={1.5}/></button></>}
         disabled={!!selection || forwardSelection !== null}
         menuOpen={menu} pinned={!!active.pinnedAt} canAddMember={!!active.members.find(member => member.id === me.id)?.admin}
         canClearChat={active.kind !== 'group' || !!active.members.find(member => member.id === me.id)?.admin} muted={!!active.mutedUntil}
@@ -2185,7 +2221,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   data-forward-selected={forwardSelection?.includes(m.id) ? 'true' : undefined}
   data-forward-group-incoming={forwardSelection !== null && active.kind === 'group' && m.senderId !== me.id ? 'true' : undefined}
   data-forward-personal-incoming={forwardSelection !== null && active.kind !== 'group' && m.senderId !== me.id && m.kind !== 'system' ? 'true' : undefined}
-  data-gochat-message-run-end={m.kind === 'system' || (index < displayMessages.length - 1 && (displayMessages[index + 1].kind === 'system' || displayMessages[index + 1].senderId !== m.senderId || new Date(displayMessages[index + 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString())) ? 'true' : undefined} className={`${highlighted === m.id ? 'gochat-message-jump-highlight' : ''} group flex ${m.kind === 'system' ? 'justify-center' : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>
+  data-gochat-message-run-end={m.kind === 'system' || (index < displayMessages.length - 1 && (displayMessages[index + 1].kind === 'system' || displayMessages[index + 1].senderId !== m.senderId || new Date(displayMessages[index + 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString())) ? 'true' : undefined} className={`${highlighted === m.id ? 'gochat-message-jump-highlight' : ''} group flex ${m.kind === 'system' && !parseCallHistory(m.body) ? 'justify-center' : m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>
   {forwardSelection !== null && canForwardMessage(m) && <label data-forward-select className="absolute top-1/2 z-[2] flex h-6 w-6 -translate-y-1/2 items-center justify-center">
     <input type="checkbox" aria-label="Select message to forward" checked={forwardSelection.includes(m.id)}
       onChange={() => setForwardSelection(current => current === null ? null : current.includes(m.id) ? current.filter(id => id !== m.id) : [...current, m.id])}
@@ -2202,7 +2238,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         {deleteSelection.includes(m.id) && <Check size={14} strokeWidth={2.5}/>}
       </span>
     </label>}
-  {m.kind === 'system' ? <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' || m.body === 'left the group' || m.body.startsWith('removed ') || m.body.startsWith('added ') || m.body.startsWith('sent message history to ') ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}{pendingMemberHistory[m.id] !== undefined && <>{' '}<button type="button" className="gochat-notice-history-link" onClick={() => setHistoryNotice(m.id)}>Send message history</button></>}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
+  {m.kind === 'system' ? parseCallHistory(m.body) ? <CallHistoryCard body={m.body} outgoing={m.senderId === me.id} createdAt={m.createdAt} onCall={() => setCallHistoryConfirmId(active.id)}/> : <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' || m.body === 'left the group' || m.body.startsWith('removed ') || m.body.startsWith('added ') || m.body.startsWith('sent message history to ') ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}{pendingMemberHistory[m.id] !== undefined && <>{' '}<button type="button" className="gochat-notice-history-link" onClick={() => setHistoryNotice(m.id)}>Send message history</button></>}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
   sender={active.members.find(member => member.id === m.senderId)}
   viewerId={me.id} reactionNames={Object.fromEntries(active.members.map(member => [member.id, member.name]))}
   reactionAvatars={Object.fromEntries(active.members.map(member => [member.id, member.avatar]))}
@@ -2654,6 +2690,12 @@ function groupNoticeText(body: string, senderId: string | null | undefined, send
 function chatPreview(chat: Chat, viewerId: string) {
   const last = chat.lastMessage
   if (!last) return 'Start a conversation'
+  const call = last.kind === 'system' ? parseCallHistory(last.body) : null
+  if (call) {
+    const label = call.status === 'missed' ? 'Missed voice call' : call.status === 'declined' ? 'Voice call declined'
+      : call.status === 'disconnected' ? 'Voice call disconnected' : 'Voice call ended'
+    return call.seconds !== null ? `${label} · ${callDuration(call.seconds)}` : label
+  }
   if (last.kind === 'system' && last.body === 'unpinned a message') return 'Activity unavailable'
   if (last.kind === 'system' && (chat.kind === 'group' || last.body === 'pinned a message' || last.body === 'unpinned a message')) {
     if (last.senderId === chat.creatorId && last.createdAt === chat.updatedAt && last.body.startsWith('added ')) {

@@ -6198,3 +6198,10 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
 .gochat-export-dialog footer button { padding: 10px 18px; color: #008069; font-weight: 500; border-radius: 24px; }
 .gochat-export-dialog footer button[type=submit] { background: #00a884; color: white; }
 .gochat-export-dialog button:disabled { opacity: .6; }
+
+.gochat-call-people-list {
+  scrollbar-width: none;
+  scrollbar-color: auto;
+  overscroll-behavior: contain;
+}
+.gochat-call-people-list::-webkit-scrollbar { display: none; }

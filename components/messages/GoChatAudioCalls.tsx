@@ -11,7 +11,7 @@ import { createClient } from '@/lib/supabase/client'
 export type AudioCallChat = { id: string; kind: 'direct' | 'group'; title: string; members: { id: string; name: string; avatar: string | null }[] }
 type CallPerson = { id: string; name: string; avatar: string | null; status: 'invited' | 'joined' | 'declined' | 'left'; joinedAt: string | null }
 type Call = { id: string; conversationId: string; kind?: 'direct' | 'group'; title?: string | null; callerId: string; transport: 'mesh' | 'room'; status: 'ringing' | 'active' | 'ended'; createdAt: string; startedAt: string | null; endedAt: string | null; endReason: string | null; participants: CallPerson[] }
-type Config = { transport: 'mesh'; iceServers: RTCIceServer[]; relayAvailable: boolean } | { transport: 'room'; url: string; token: string }
+type Config = { transport: 'mesh'; iceServers: RTCIceServer[] } | { transport: 'room'; url: string; token: string }
 type Signal = { id: number; call_id: string; sender_id: string; payload: { type: 'offer' | 'answer' | 'candidate'; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit } }
 type Session = { key: string; stream: MediaStream; room?: Room; peers: Map<string, RTCPeerConnection>; audios: Map<string, HTMLAudioElement>; lastSignal: number; closed: boolean; ensurePeer?: (id: string) => RTCPeerConnection; signalChannel?: ReturnType<ReturnType<typeof createClient>['channel']>; signalTimer?: number }
 
@@ -116,7 +116,7 @@ function useCallRingtone(mode: 'incoming' | 'outgoing' | null, muted: boolean, p
     }
   }, [mode, muted])
 }
-export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: string }; chats: AudioCallChat[]; openChat: (id: string) => void }>(function GoChatAudioCalls({ me, chats, openChat }, ref) {
+export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: string }; openChat: (id: string) => void }>(function GoChatAudioCalls({ me, openChat }, ref) {
   const client = useMemo(() => createClient(), [])
   const [calls, setCalls] = useState<Call[]>([])
   const [callId, setCallId] = useState<string | null>(null)
@@ -161,7 +161,6 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   callIdRef.current = callId
   const call = calls.find(item => item.id === callId) ?? calls.find(item => item.status !== 'ended' && item.participants.some(person => person.id === me.id && ['invited', 'joined'].includes(person.status))) ?? null
   const myStatus = call?.participants.find(person => person.id === me.id)?.status
-  const chat = chats.find(item => item.id === call?.conversationId)
   const currentCallId = call?.id
   const currentCallStatus = call?.status
   useCallRingtone(
@@ -566,7 +565,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
                   })
                   return
                 }
-                if (!config.relayAvailable) setConnection('A direct connection could not be established. Reconnect to try again.')
+                setConnection('A direct connection could not be established. Reconnect to try again.')
                 peer!.restartIce()
                 if (me.id < personId) void (async () => {
                   const offer = await peer!.createOffer({ iceRestart: true })
@@ -686,8 +685,8 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     } catch { setError('The selected microphone is unavailable. Check its permission or choose another device.') }
   }
 
-  const expandedCall = call?.kind === 'group' || chat?.kind === 'group' || (call?.participants.filter(person => ['joined', 'invited'].includes(person.status)).length ?? 0) > 2
-  const name = call?.kind === 'group' || chat?.kind === 'group' ? (call?.title || chat?.title || 'Group call') : call?.participants.find(person => person.id !== me.id)?.name ?? 'Voice call'
+  const expandedCall = call?.kind === 'group' || (call?.participants.filter(person => ['joined', 'invited'].includes(person.status)).length ?? 0) > 2
+  const name = call?.kind === 'group' ? (call?.title || 'Group call') : call?.participants.find(person => person.id !== me.id)?.name ?? 'Voice call'
   const joined = call?.participants.filter(person => person.status === 'joined') ?? []
   const available = callContacts.filter(person => person.name.toLowerCase().includes(peopleSearch.trim().toLowerCase()))
   const frequent = peopleSearch.trim() ? [] : available.map(person => ({
@@ -747,7 +746,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center overflow-auto rounded-xl bg-[#11191d] text-center">
         {expandedCall ? <>
           <div className="flex max-w-[900px] flex-wrap justify-center gap-5">{joined.map(person => <div key={person.id} className="flex w-36 flex-col items-center gap-2"><div className="flex size-[112px] items-center justify-center overflow-hidden rounded-full bg-[#344149] text-4xl text-white">{person.avatar ? <Image src={person.avatar} alt="" width={112} height={112} unoptimized className="size-full object-cover"/> : person.name.charAt(0).toUpperCase()}</div><span className="w-full truncate text-white">{person.id === me.id ? 'You' : person.name}</span><span className="text-xs text-[#aeb8bd]">{peerStates[person.id] === 'failed' ? 'Reconnecting…' : ''}</span></div>)}</div>
-          {(call.kind === 'group' || chat?.kind === 'group') && <div className="mt-6 text-2xl text-white">{name}</div>}
+          {call.kind === 'group' && <div className="mt-6 text-2xl text-white">{name}</div>}
           <p className="mt-3 text-[#b4bdc0]">{durationLabel(call.startedAt, tick)}</p>
         </> : <>
           {call.participants.filter(person => person.id !== me.id).slice(0, 1).map(person => <div key={person.id} className="flex flex-col items-center">
@@ -762,14 +761,14 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
         {error && <p role="alert" className="mt-4 max-w-lg px-4 text-sm text-[#ffadad]">{error}</p>}
         {reaction && <div role="status" aria-label="Call reaction" className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-[#273239] px-4 py-2 text-3xl shadow-lg">{reaction}</div>}
       </div>
-        {addPeople && <aside className="absolute inset-y-0 right-0 z-10 flex w-[min(360px,100%)] shrink-0 flex-col rounded-xl bg-[#11191d] p-5 text-left text-white sm:static sm:w-[min(360px,40%)]">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-xl font-semibold text-white">Add people</h3>
+        {addPeople && <aside className="gochat-call-add-people absolute inset-y-0 right-0 z-10 flex w-[min(360px,100%)] shrink-0 flex-col rounded-xl bg-[#11191d] p-4 text-left text-white sm:static sm:w-[clamp(240px,26%,360px)]">
+          <div className="flex items-center gap-3">
+            <h3 className="flex-1 text-2xl font-semibold text-white">Add people</h3>
             <span className="text-sm text-[#aeb8bd]">{peopleSelection.length}/{remainingSlots}</span>
-            <button aria-label="Close add people" onClick={() => setAddPeople(false)} className="cursor-pointer rounded-full p-2 hover:bg-white/10"><X size={20}/></button>
+            <button aria-label="Close add people" onClick={() => setAddPeople(false)} className="ml-auto cursor-pointer rounded-full p-2 hover:bg-white/10"><X size={20}/></button>
           </div>
-          <input aria-label="Search people" placeholder="Search" value={peopleSearch} onChange={event => setPeopleSearch(event.target.value)} className="mt-5 rounded-md border border-white/10 border-b-[#1daa61] bg-[#202629] px-3 py-2 text-white outline-none focus:border-[#1daa61]"/>
-          <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
+          <input aria-label="Search people" placeholder="Search" value={peopleSearch} onChange={event => setPeopleSearch(event.target.value)} className="mt-5 rounded-md border border-white/10 border-b-[#1daa61] bg-[#202629] px-2 py-2 text-white outline-none focus:border-[#1daa61]"/>
+          <div className="gochat-call-people-list mt-3 min-h-0 flex-1 overflow-y-auto">
             {contactsLoading && <p className="py-4 text-sm text-[#b4bdc0]">Loading contacts…</p>}
             {contactsError && <p role="alert" className="py-4 text-sm text-[#ffadad]">{contactsError}</p>}
             {!contactsLoading && !contactsError && [
@@ -780,10 +779,13 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             {section.people.map(person => {
               const alreadyAdded = call.participants.some(participant => participant.id === person.id && ['joined', 'invited'].includes(participant.status))
               const disabled = alreadyAdded || (!peopleSelection.includes(person.id) && peopleSelection.length >= remainingSlots)
-              return <label key={person.id} className={`flex items-center gap-3 rounded-lg px-1 py-2 ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-white/10'}`}>
+              return <label key={person.id} className={`flex min-h-16 items-center gap-3 rounded-lg px-1 py-1 ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-white/10'}`}>
               <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#344149] text-lg">{person.avatar ? <Image src={person.avatar} alt="" width={48} height={48} unoptimized className="size-full object-cover"/> : person.name.charAt(0).toUpperCase()}</span>
               <span className="min-w-0 flex-1"><span className="block truncate font-medium text-white">{person.name}</span>{alreadyAdded && <span className="block text-xs text-[#b4bdc0]">Already added to the call</span>}</span>
-              <input type="checkbox" disabled={disabled} checked={alreadyAdded || peopleSelection.includes(person.id)} onChange={event => setPeopleSelection(current => event.target.checked ? [...current, person.id] : current.filter(id => id !== person.id))} className="size-5 accent-[#1daa61]"/>
+              <span className="relative mr-1 flex size-6 shrink-0 items-center justify-center">
+                <input type="checkbox" disabled={disabled} checked={alreadyAdded || peopleSelection.includes(person.id)} onChange={event => setPeopleSelection(current => event.target.checked ? [...current, person.id] : current.filter(id => id !== person.id))} className="peer size-6 cursor-pointer appearance-none rounded-md bg-[#2b3337] checked:bg-[#1daa61] focus-visible:outline-2 focus-visible:outline-white"/>
+                <Check size={16} className="pointer-events-none absolute hidden text-white peer-checked:block"/>
+              </span>
             </label>})}
             </section>)}
             {!contactsLoading && !contactsError && !available.length && <p className="py-4 text-sm text-[#b4bdc0]">No matching contacts available.</p>}
@@ -840,7 +842,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             </div>}
           </div>
           <button title="Add people" aria-label="Add people" aria-expanded={addPeople} onClick={() => { setAddPeople(value => !value); setDeviceMenu(false); setReactionPicker(false) }} className={`cursor-pointer rounded-xl p-3 hover:bg-white/10 ${addPeople ? 'bg-white/10' : ''}`}><UserPlus/></button>
-          {chat && <button title="Open chat" aria-label="Open chat" onClick={() => { openChat(call.conversationId); if (callPopup) { hideOnPopupClose.current = true; callPopup.close(); window.focus() } else setCallHidden(true) }} className="cursor-pointer rounded-xl p-3 hover:bg-white/10"><MessageSquare/></button>}
+          <button title="Open chat" aria-label="Open chat" onClick={() => { openChat(call.conversationId); if (callPopup) { hideOnPopupClose.current = true; callPopup.close(); window.focus() } else setCallHidden(true) }} className="cursor-pointer rounded-xl p-3 hover:bg-white/10"><MessageSquare/></button>
           </div>
           <button title="Leave call" aria-label="Leave call" disabled={busy} onClick={() => void act('leave')} className="flex h-12 w-[76px] cursor-pointer items-center justify-center rounded-full bg-[#d93935] text-white hover:bg-[#bd302d]"><HangUpIcon/></button>
         </>}

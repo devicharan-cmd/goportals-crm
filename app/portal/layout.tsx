@@ -1,6 +1,7 @@
 import { AppShell } from '@/components/layout/AppShell'
 import { createClient } from '@/lib/supabase/server'
 import { requireClient } from '@/lib/auth'
+import { GoChatCallProvider } from '@/components/messages/GoChatCallProvider'
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const me = await requireClient()
@@ -21,13 +22,13 @@ export default async function PortalLayout({ children }: { children: React.React
     : { data: null }
 
   return (
-    <AppShell
+    <GoChatCallProvider userId={me.id} portal><AppShell
       user={{ id: me.id, name: companyName || me.full_name || me.email, email: me.email, role: me.role, jobTitle: null }}
       counts={{ notifications: count ?? 0 }}
       companyName={companyName}
       companyProfileImageUrl={profileImage?.signedUrl}
     >
       {children}
-    </AppShell>
+    </AppShell></GoChatCallProvider>
   )
 }

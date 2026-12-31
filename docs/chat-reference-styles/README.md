@@ -17,6 +17,5 @@ Other references remain separate.
 | `parlo-messages.json` | Parlo conversation list and thread |
 | `sprig-styles.json` | Sprig email interface |
 | `wacrm-source-styles.json` | Public WaCRM styling |
-| `gochat-group-membership-computed.json` | GoChat local computed styles |
 
 Use `app/globals.css` for GoPortals implementation styles.

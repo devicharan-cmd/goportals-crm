@@ -2041,6 +2041,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     return () => window.removeEventListener('beforeunload', warn)
   }, [selection])
 
+  const inboxFilters = <div className="mt-2 flex gap-1.5 overflow-x-auto" aria-label="GoChat filters">
+    {filters.map(f => <button key={f.key} type="button" aria-pressed={goChatView === 'chats' && filter === f.key}
+      onClick={() => { setFilter(f.key); setGoChatView('chats'); setSelectedCallHistory(null) }}
+      className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs ${goChatView === 'chats' && filter === f.key ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-[#d6dad0] text-[#47534d]'}`}>{f.label}</button>)}
+    <button type="button" aria-pressed={goChatView === 'calls'} onClick={() => { setGoChatView('calls'); setSelectedCallHistory(null) }}
+      className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs ${goChatView === 'calls' ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-[#d6dad0] text-[#47534d]'}`}>Calls</button>
+  </div>
+
   return <div className="gochat-workspace relative flex h-[calc(100dvh-64px)] min-h-0 w-full touch-auto overflow-hidden bg-[#fdfdfa]">
     {callPicker && createPortal(<div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/35 p-4" onClick={() => setCallPicker(false)}>
       <div role="dialog" aria-modal="true" aria-label="New call" onClick={event => event.stopPropagation()} className="flex max-h-[75vh] w-full max-w-md flex-col rounded-2xl bg-[#fdfdfa] p-5 shadow-xl">
@@ -2090,11 +2098,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         </div>
       </div>, document.body)}
     <aside className={`gochat-chat-list-panel gochat-scroll w-full shrink-0 border-r border-[#e5e8e0] md:w-[438px] ${goChatView === 'calls' ? selectedCallHistory ? 'hidden md:flex' : 'flex' : active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
-      {!newPanel && <nav aria-label="GoChat views" className="flex gap-4 border-b border-[#e5e8e0] px-[14px] pt-2">
-        {(['chats', 'calls'] as const).map(view => <button type="button" key={view} aria-current={goChatView === view ? 'page' : undefined} onClick={() => { setGoChatView(view); setSelectedCallHistory(null) }}
-          className={`border-b-2 px-1 py-2 text-[13px] font-medium ${goChatView === view ? 'border-[#1d4b40] text-[#1d4b40]' : 'border-transparent text-[#66726c]'}`}>{view === 'chats' ? 'Chats' : 'Calls'}</button>)}
-      </nav>}
-      {goChatView === 'calls' && !newPanel ? <GoChatCallsList selected={selectedCallHistory?.id ?? null} onSelect={setSelectedCallHistory} onNewCall={() => { setCallPickerSearch(''); setCallPicker(true) }}/> : <>
+      {goChatView === 'calls' && !newPanel ? <GoChatCallsList navigation={inboxFilters} selected={selectedCallHistory?.id ?? null} onSelect={setSelectedCallHistory} onNewCall={() => { setCallPickerSearch(''); setCallPicker(true) }}/> : <>
       <ChatPanelTransition panel={newPanel === 'group' && groupStep === 'details' ? 'details' : newPanel ?? 'inbox'}>
       {newPanel ? <NewChatPanel
         mode={newPanel}
@@ -2143,7 +2147,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           <div className="relative min-w-0 flex-1"><Search aria-hidden="true" className="crm-toolbar-search-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input type="search" aria-label="Search chats" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search or start a new chat" className="form-field search-input-with-icon crm-toolbar-search gochat-search-field h-9 w-full !text-[13px] !leading-[19.5px]"/></div>
           <button aria-label="New chat or group" title="New chat or group" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#d6dad0] bg-[#fdfdfa] text-[#15201c] hover:bg-[#f2f4ee]" onClick={() => setNewPanel('chat')}><SquarePen size={16}/></button>
         </div>
-        <div className="mt-2 flex gap-1.5 overflow-x-auto">{filters.map(f => <button key={f.key} onClick={() => setFilter(f.key)} className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs ${filter === f.key ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-[#d6dad0] text-[#47534d]'}`}>{f.label}</button>)}</div>
+        {inboxFilters}
       </div>
       <div className="flex-1 space-y-1 overflow-y-auto px-2 py-1 motion-safe:animate-[spring-directory-enter_450ms_cubic-bezier(0.16,1,0.3,1)_both]">{visible.length ? visible.map(chat => {
   const pending = latestFiles.get(chat.id)

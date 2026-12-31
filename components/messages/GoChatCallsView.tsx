@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Info, MessageSquare, MoreVertical, Phone, PhoneCall, Search, Video, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { ChatAvatar } from './ChatAvatar'
@@ -31,7 +32,7 @@ function historyLabel(entry: GoChatHistoryEntry) {
     : entry.outcome.charAt(0).toUpperCase() + entry.outcome.slice(1)
 }
 
-export function GoChatCallsList({ selected, onSelect, onNewCall }: { selected: string | null; onSelect: (entry: GoChatHistoryEntry) => void; onNewCall: () => void }) {
+export function GoChatCallsList({ selected, onSelect, onNewCall, navigation }: { selected: string | null; onSelect: (entry: GoChatHistoryEntry) => void; onNewCall: () => void; navigation: ReactNode }) {
   const client = useMemo(() => createClient(), [])
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
@@ -66,13 +67,11 @@ export function GoChatCallsList({ selected, onSelect, onNewCall }: { selected: s
     return () => { live = false; window.clearTimeout(timer) }
   }, [client, filter, search, offset, retry])
   return <>
-    <div className="gochat-top-section border-b border-[#e5e8e0] px-[14px] pb-[10px] pt-3">
-      <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-medium text-[#15201c]">Calls</h2>
-        <button type="button" onClick={onNewCall} aria-label="New call" title="New call" className="flex size-9 items-center justify-center rounded-full bg-[#1daa61] text-white hover:bg-[#159653]"><PhoneCall size={18}/></button>
-      </div>
-      <div className="relative"><Search aria-hidden="true" className="crm-toolbar-search-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/>
+    <div className="shrink-0 border-b border-[#e5e8e0] px-[14px] pb-[10px] pt-3">
+      <div className="flex items-center gap-2"><div className="relative min-w-0 flex-1"><Search aria-hidden="true" className="crm-toolbar-search-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/>
         <input type="search" aria-label="Search calls" placeholder="Search calls" value={search} onChange={event => { setSearch(event.target.value); setOffset(0) }} className="form-field search-input-with-icon crm-toolbar-search gochat-search-field h-9 w-full !text-[13px]"/>
-      </div>
+      </div><button type="button" onClick={onNewCall} aria-label="New call" title="New call" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#d6dad0] bg-[#fdfdfa] text-[#15201c] hover:bg-[#f2f4ee]"><PhoneCall size={16}/></button></div>
+      {navigation}
       <div className="mt-2 flex gap-1.5 overflow-x-auto" aria-label="Call filters">{filters.map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => { setFilter(key); setOffset(0) }} className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs ${filter === key ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-[#d6dad0] text-[#47534d]'}`}>{label}</button>)}</div>
     </div>
     <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1">

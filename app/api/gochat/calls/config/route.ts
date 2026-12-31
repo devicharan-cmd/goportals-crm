@@ -30,19 +30,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ transport: 'room', url, token: await token.toJwt() }, { headers: { 'Cache-Control': 'no-store' } })
   }
 
-  const id = process.env.CLOUDFLARE_TURN_KEY_ID
-  const secret = process.env.CLOUDFLARE_TURN_KEY_SECRET
-  if (!id || !secret) return NextResponse.json({ transport: 'mesh', iceServers: fallbackIce, relayAvailable: false }, { headers: { 'Cache-Control': 'no-store' } })
-  try {
-    const response = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`, {
-      method: 'POST', headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ttl: 86400 }), cache: 'no-store', signal: AbortSignal.timeout(5000),
-    })
-    if (!response.ok) throw new Error('TURN unavailable')
-    const result = await response.json() as { iceServers?: RTCIceServer[] }
-    if (!result.iceServers?.length) throw new Error('TURN unavailable')
-    return NextResponse.json({ transport: 'mesh', iceServers: result.iceServers, relayAvailable: true }, { headers: { 'Cache-Control': 'no-store' } })
-  } catch {
-    return NextResponse.json({ transport: 'mesh', iceServers: fallbackIce, relayAvailable: false }, { headers: { 'Cache-Control': 'no-store' } })
-  }
+  return NextResponse.json({ transport: 'mesh', iceServers: fallbackIce }, { headers: { 'Cache-Control': 'no-store' } })
 }

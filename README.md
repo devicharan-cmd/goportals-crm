@@ -60,6 +60,10 @@ GoChat has its own unread badge. Messages do not appear in the CRM notification 
 
 ### Audio calls
 
+The GoChat Calls tab shows searchable call history with All, Voice, Video and Missed filters. Call info shows grouped records, durations and group participants, with actions to open chats or call again. Apply `344_gochat_call_history.sql` manually in Supabase after migration 343 before using calls or history.
+
+Video calls use the existing GoChat WebRTC and room connections. Camera and microphone permissions are requested when starting or accepting a video call. Group video calls require the same room service configuration as group audio calls.
+
 Apply `338_gochat_audio_calls.sql` after migration 337. Audio calls use browser WebRTC with Opus and built-in echo cancellation, noise suppression, and automatic gain control. Direct calls use peer connections. Group calls use a room service and can switch to a direct connection with at most six participants if the room service's free allowance is exhausted. Set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` on the server for group calls. Direct and fallback calls use the public STUN endpoint. STUN alone cannot connect every network pair.
 
 The room provider's included participant minutes reset on the first day of each calendar month in UTC. A browser tab must remain open to receive a live incoming call. Call history is recorded when a call ends. Audio calls currently use encrypted transport; end-to-end media encryption through the room provider has not been enabled. Do not describe group calls as end-to-end encrypted until that is configured and verified.

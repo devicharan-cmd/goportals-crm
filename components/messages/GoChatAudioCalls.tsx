@@ -3,19 +3,31 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Image from 'next/image'
-import { ChevronDown, Mic, MicOff, UserPlus, X, Lock, Smile, MessageSquare, Check, ExternalLink, Phone } from 'lucide-react'
+import { ChevronDown, Mic, MicOff, UserPlus, X, Lock, Smile, MessageSquare, Check, ExternalLink, Phone, Video, VideoOff } from 'lucide-react'
 import goChatGlobe from '@/app/icon.png'
 import { Room, RoomEvent } from 'livekit-client'
 import { createClient } from '@/lib/supabase/client'
 
 export type AudioCallChat = { id: string; kind: 'direct' | 'group'; title: string; members: { id: string; name: string; avatar: string | null }[] }
 type CallPerson = { id: string; name: string; avatar: string | null; status: 'invited' | 'joined' | 'declined' | 'left'; joinedAt: string | null }
-type Call = { id: string; conversationId: string; kind?: 'direct' | 'group'; title?: string | null; callerId: string; transport: 'mesh' | 'room'; status: 'ringing' | 'active' | 'ended'; createdAt: string; startedAt: string | null; endedAt: string | null; endReason: string | null; participants: CallPerson[] }
+type Call = { id: string; conversationId: string; kind?: 'direct' | 'group'; title?: string | null; callerId: string; transport: 'mesh' | 'room'; mediaType: 'voice' | 'video'; status: 'ringing' | 'active' | 'ended'; createdAt: string; startedAt: string | null; endedAt: string | null; endReason: string | null; participants: CallPerson[] }
 type Config = { transport: 'mesh'; iceServers: RTCIceServer[] } | { transport: 'room'; url: string; token: string }
 type Signal = { id: number; call_id: string; sender_id: string; payload: { type: 'offer' | 'answer' | 'candidate'; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit } }
 type Session = { key: string; stream: MediaStream; room?: Room; peers: Map<string, RTCPeerConnection>; audios: Map<string, HTMLAudioElement>; lastSignal: number; closed: boolean; ensurePeer?: (id: string) => RTCPeerConnection; signalChannel?: ReturnType<ReturnType<typeof createClient>['channel']>; signalTimer?: number }
 
-export type GoChatAudioCallHandle = { start: (chat: AudioCallChat) => void }
+export type GoChatAudioCallHandle = { start: (chat: AudioCallChat, mediaType?: 'voice' | 'video') => void }
+
+function CallVideo({ stream, muted = false }: { stream: MediaStream; muted?: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    element.srcObject = stream
+    void element.play().catch(() => undefined)
+    return () => { element.srcObject = null }
+  }, [stream])
+  return <video ref={ref} autoPlay playsInline muted={muted} className="h-full w-full rounded-xl object-cover"/>
+}
 
 const callError = (error: unknown) => error instanceof Error ? error.message : typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : 'The call could not be started.'
 const microphoneError = (error: unknown) => {
@@ -26,13 +38,20 @@ const microphoneError = (error: unknown) => {
   if (name === 'NotReadableError' || name === 'AbortError') return 'The microphone could not be opened. Check your device and browser permissions, then try again.'
   return 'The microphone could not be started. Check your browser and microphone settings, then try again.'
 }
-const captureMicrophone = () => {
+const mediaError = (error: unknown, video: boolean) => {
+  if (!video) return microphoneError(error)
+  const name = error instanceof Error ? error.name : ''
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Allow camera and microphone access in your browser’s site settings, then try again.'
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'A camera or microphone was not found. Connect both devices and try again.'
+  return 'The camera or microphone could not be started. Check your browser and device settings, then try again.'
+}
+const captureMicrophone = (video = false) => {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     return Promise.reject(new Error('Microphone access requires a secure browser connection.'))
   }
   return navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    video: false
+    video
   })
 }
 const durationLabel = (startedAt: string | null, tick: number) => {
@@ -121,6 +140,9 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const [calls, setCalls] = useState<Call[]>([])
   const [callId, setCallId] = useState<string | null>(null)
   const [groupDraft, setGroupDraft] = useState<AudioCallChat | null>(null)
+  const [draftMedia, setDraftMedia] = useState<'voice' | 'video'>('voice')
+  const [cameraOff, setCameraOff] = useState(false)
+  const [videoStreams, setVideoStreams] = useState<Record<string, MediaStream>>({})
   const [selectedInvitees, setSelectedInvitees] = useState<string[]>([])
   const [addPeople, setAddPeople] = useState(false)
   const [callPopup, setCallPopup] = useState<Window | null>(null)
@@ -338,13 +360,13 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
 
   useEffect(() => () => releasePendingMicrophone(), [releasePendingMicrophone])
 
-  const prepareMicrophone = useCallback(async () => {
+  const prepareMicrophone = useCallback(async (video = false) => {
     releasePendingMicrophone()
     try {
-      pendingMicrophone.current = await captureMicrophone()
+      pendingMicrophone.current = await captureMicrophone(video)
       return true
     } catch (failure) {
-      setError(microphoneError(failure))
+      setError(mediaError(failure, video))
       return false
     }
   }, [releasePendingMicrophone])
@@ -373,16 +395,16 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     return () => window.clearInterval(timer)
   }, [call?.id, call?.status])
 
-  const begin = useCallback(async (target: AudioCallChat, invitees: string[]) => {
+  const begin = useCallback(async (target: AudioCallChat, invitees: string[], media: 'voice' | 'video' = 'voice') => {
     if (starting.current) return
     if (!invitees.length) { setError('Choose someone to call.'); return }
     starting.current = true
     setBusy(true); setError(null)
     try {
-      if (!await prepareMicrophone()) return
+      if (!await prepareMicrophone(media === 'video')) return
       openCallWindow()
       const transport = target.kind === 'direct' ? 'mesh' : 'room'
-      const result = await client.rpc('chat_call_start', { p_conversation_id: target.id, p_invitees: invitees, p_transport: transport })
+      const result = await client.rpc(media === 'video' ? 'chat_call_start_video' : 'chat_call_start', { p_conversation_id: target.id, p_invitees: invitees, p_transport: transport })
       if (result.error) { releasePendingMicrophone(); hideOnPopupClose.current = false; popupRef.current?.close(); setError(result.error.message); return }
       setGroupDraft(null); setCallId(result.data as string); void refresh()
     } catch (failure) {
@@ -393,16 +415,16 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     } finally { starting.current = false; setBusy(false) }
   }, [client, refresh, openCallWindow, prepareMicrophone, releasePendingMicrophone])
 
-  const start = useCallback((target: AudioCallChat) => {
+  const start = useCallback((target: AudioCallChat, media: 'voice' | 'video' = 'voice') => {
     setError(null)
     if (calls.some(item => item.status !== 'ended' && item.participants.some(person => person.id === me.id && ['invited', 'joined'].includes(person.status)))) {
       openCallWindow()
       setCallId(calls.find(item => item.status !== 'ended' && item.participants.some(person => person.id === me.id && ['invited', 'joined'].includes(person.status)))?.id ?? null)
       return
     }
-    if (target.kind === 'group') { setGroupDraft(target); setSelectedInvitees(target.members.filter(person => person.id !== me.id).slice(0, 31).map(person => person.id)); return }
+    if (target.kind === 'group') { setDraftMedia(media); setGroupDraft(target); setSelectedInvitees(target.members.filter(person => person.id !== me.id).slice(0, 31).map(person => person.id)); return }
     const other = target.members.find(person => person.id !== me.id)
-    if (other) void begin(target, [other.id])
+    if (other) void begin(target, [other.id], media)
   }, [begin, calls, me.id, openCallWindow])
   useImperativeHandle(ref, () => ({ start }), [start])
 
@@ -410,7 +432,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     if (!call || busy) return
     setBusy(true); setError(null)
     if (action === 'join') {
-      if (!await prepareMicrophone()) { setBusy(false); return }
+      if (!await prepareMicrophone(call.mediaType === 'video')) { setBusy(false); return }
       openCallWindow()
     }
     let result
@@ -443,6 +465,8 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     if (!current) { releaseTabLock.current?.(); releaseTabLock.current = null; return }
     current.closed = true
     current.stream.getTracks().forEach(track => track.stop())
+    setVideoStreams({})
+    setCameraOff(false)
     current.peers.forEach(peer => peer.close())
     current.audios.forEach(audio => { audio.pause(); audio.srcObject = null })
     if (current.signalTimer) window.clearInterval(current.signalTimer)
@@ -477,13 +501,14 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
         let stream = pendingMicrophone.current
         pendingMicrophone.current = null
         if (!stream) {
-          try { stream = await captureMicrophone() }
-          catch (failure) { throw new Error(microphoneError(failure)) }
+          try { stream = await captureMicrophone(call.mediaType === 'video') }
+          catch (failure) { throw new Error(mediaError(failure, call.mediaType === 'video')) }
         }
         if (cancelled) { stream.getTracks().forEach(track => track.stop()); releaseTabLock.current?.(); releaseTabLock.current = null; return }
         void navigator.mediaDevices.enumerateDevices().then(setDevices).catch(() => undefined)
         const current: Session = { key, stream, peers: new Map(), audios: new Map(), lastSignal: 0, closed: false }
         session.current = current
+        if (call.mediaType === 'video') setVideoStreams(previous => ({ ...previous, local: new MediaStream(stream.getVideoTracks()) }))
         const response = await fetch('/api/gochat/calls/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ callId: call.id }) })
         const config = await response.json() as Config & { error?: string }
         if (!response.ok) throw new Error(config.error || 'Call service unavailable.')
@@ -492,6 +517,11 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
           const room = new Room({ adaptiveStream: true, reconnectPolicy: undefined })
           current.room = room
           room.on(RoomEvent.TrackSubscribed, track => {
+            if (track.kind === 'video') {
+              const stream = new MediaStream([track.mediaStreamTrack])
+              setVideoStreams(previous => ({ ...previous, [track.mediaStreamTrack.id]: stream }))
+              return
+            }
             if (track.kind !== 'audio') return
             const element = track.attach() as HTMLAudioElement
             element.autoplay = true
@@ -500,6 +530,10 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             current.audios.set(track.mediaStreamTrack.id, element)
           })
           room.on(RoomEvent.TrackUnsubscribed, track => {
+            if (track.kind === 'video') {
+              setVideoStreams(previous => { const next = { ...previous }; delete next[track.mediaStreamTrack.id]; return next })
+              return
+            }
             const element = current.audios.get(track.mediaStreamTrack.id)
             if (element) { track.detach(element); current.audios.delete(track.mediaStreamTrack.id) }
           })
@@ -510,6 +544,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             await room.connect(config.url, config.token, { autoSubscribe: true })
             if (current.closed) return
             await room.localParticipant.publishTrack(stream.getAudioTracks()[0], { name: 'microphone' })
+            for (const track of stream.getVideoTracks()) await room.localParticipant.publishTrack(track, { name: 'camera' })
             setConnection('')
           } catch (failure) {
             const message = callError(failure)
@@ -538,6 +573,12 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             stream.getTracks().forEach(track => peer!.addTrack(track, stream))
             peer.onicecandidate = event => { if (event.candidate) void send(personId, { type: 'candidate', candidate: event.candidate.toJSON() }) }
             peer.ontrack = event => {
+              if (event.track.kind === 'video') {
+                const stream = new MediaStream([event.track])
+                setVideoStreams(previous => ({ ...previous, [personId]: stream }))
+                event.track.onended = () => setVideoStreams(previous => { const next = { ...previous }; delete next[personId]; return next })
+                return
+              }
               let audio = current.audios.get(personId)
               if (!audio) { audio = new Audio(); audio.autoplay = true; current.audios.set(personId, audio) }
               audio.srcObject = event.streams[0] ?? new MediaStream([event.track])
@@ -699,17 +740,17 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   return createPortal(<>
     {groupDraft && <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/55 p-4" role="presentation">
       <div role="dialog" aria-modal="true" aria-label="Start group voice call" className="w-full max-w-md rounded-2xl bg-white p-6 text-[#182126] shadow-2xl">
-        <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Start voice call</h2><button aria-label="Close" onClick={() => setGroupDraft(null)}><X/></button></div>
+      <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Start {draftMedia} call</h2><button aria-label="Close" onClick={() => setGroupDraft(null)}><X/></button></div>
         <p className="mt-1 text-sm text-[#66726c]">Choose members from {groupDraft.title}. Up to 32 people can join a group call.</p>
         <div className="mt-4 max-h-72 overflow-y-auto">{groupDraft.members.filter(person => person.id !== me.id).map(person => <label key={person.id} className="flex items-center gap-3 rounded-lg px-2 py-3 hover:bg-[#f4f6f4]"><input type="checkbox" checked={selectedInvitees.includes(person.id)} onChange={event => setSelectedInvitees(current => event.target.checked ? [...current, person.id].slice(0, 31) : current.filter(id => id !== person.id))}/><span>{person.name}</span></label>)}</div>
         {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-        <button disabled={busy || !selectedInvitees.length} onClick={() => void begin(groupDraft, selectedInvitees)} className="mt-4 w-full rounded-full bg-[#1daa61] px-4 py-3 font-medium text-white disabled:opacity-50">Call {selectedInvitees.length} {selectedInvitees.length === 1 ? 'person' : 'people'}</button>
+        <button disabled={busy || !selectedInvitees.length} onClick={() => void begin(groupDraft, selectedInvitees, draftMedia)} className="mt-4 w-full rounded-full bg-[#1daa61] px-4 py-3 font-medium text-white disabled:opacity-50">Call {selectedInvitees.length} {selectedInvitees.length === 1 ? 'person' : 'people'}</button>
       </div>
     </div>}
     {call && callHidden && !callPopup && call.status !== 'ended' && (myStatus === 'invited' || myStatus === 'joined') && <button type="button" onClick={openCallWindow} className="fixed bottom-5 right-5 z-[140] flex items-center gap-2 rounded-full bg-[#0b1419] px-5 py-3 text-white shadow-xl"><Phone size={18}/>Return to call</button>}
     {call && (!callHidden || callPopup) && call.status !== 'ended' && (myStatus === 'invited' || myStatus === 'joined') && createPortal(<div ref={callWindowRef} style={callPopup ? { position: 'fixed', inset: 0, margin: 0, width: '100%', height: '100%', borderRadius: 0 } : {
       ...(callPosition ? { left: callPosition.x, top: callPosition.y, right: 'auto', bottom: 'auto', margin: 0 } : {}),
-    }} className="fixed inset-0 z-[140] m-auto flex h-[min(720px,calc(100vh-24px))] w-[min(940px,calc(100vw-24px))] max-h-[100vh] max-w-[100vw] min-h-[240px] min-w-[280px] flex-col overflow-hidden rounded-xl border border-[#344149] bg-[#0b1419] p-[10px] text-white shadow-2xl" role="dialog" aria-label="Voice call" aria-modal={false}>
+    }} className="fixed inset-0 z-[140] m-auto flex h-[min(720px,calc(100vh-24px))] w-[min(940px,calc(100vw-24px))] max-h-[100vh] max-w-[100vw] min-h-[240px] min-w-[280px] flex-col overflow-hidden rounded-xl border border-[#344149] bg-[#0b1419] p-[10px] text-white shadow-2xl" role="dialog" aria-label={call.mediaType === 'video' ? 'Video call' : 'Voice call'} aria-modal={false}>
       <div
         className="relative flex h-10 shrink-0 items-center justify-between gap-3 text-sm touch-none select-none cursor-default"
         onPointerDown={event => {
@@ -739,12 +780,18 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
           <Image src={goChatGlobe} alt="" width={24} height={24} className="size-6 shrink-0 rounded-full"/>
           <span className="truncate">GoChat</span>
         </span>
-        <span className="pointer-events-none absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap text-[#b4bdc0] max-sm:hidden"><Lock size={13}/>Encrypted audio</span>
+        <span className="pointer-events-none absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap text-[#b4bdc0] max-sm:hidden"><Lock size={13}/>{call.mediaType === 'video' ? 'Encrypted video' : 'Encrypted audio'}</span>
         {!callPopup && <button type="button" title="Open call window" aria-label="Open call window" onClick={openCallWindow} className="ml-auto rounded-lg p-2 hover:bg-white/10"><ExternalLink size={17}/></button>}
       </div>
       <div className="relative flex min-h-0 flex-1 gap-2 overflow-hidden">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center overflow-auto rounded-xl bg-[#11191d] text-center">
-        {expandedCall ? <>
+        {call.mediaType === 'video' && myStatus === 'joined' && Object.keys(videoStreams).length > 0 ? <>
+          <div className="grid h-full w-full auto-rows-fr grid-cols-2 gap-2 p-2">
+            {Object.entries(videoStreams).map(([id, stream]) => <div key={id} className="min-h-0 overflow-hidden rounded-xl bg-[#20292d]">
+              {id === 'local' && cameraOff ? <div className="flex h-full items-center justify-center text-sm">Camera off</div> : <CallVideo stream={stream} muted={id === 'local'}/>}
+            </div>)}
+          </div>
+        </> : expandedCall ? <>
           <div className="flex max-w-[900px] flex-wrap justify-center gap-5">{joined.map(person => <div key={person.id} className="flex w-36 flex-col items-center gap-2"><div className="flex size-[112px] items-center justify-center overflow-hidden rounded-full bg-[#344149] text-4xl text-white">{person.avatar ? <Image src={person.avatar} alt="" width={112} height={112} unoptimized className="size-full object-cover"/> : person.name.charAt(0).toUpperCase()}</div><span className="w-full truncate text-white">{person.id === me.id ? 'You' : person.name}</span><span className="text-xs text-[#aeb8bd]">{peerStates[person.id] === 'failed' ? 'Reconnecting…' : ''}</span></div>)}</div>
           {call.kind === 'group' && <div className="mt-6 text-2xl text-white">{name}</div>}
           <p className="mt-3 text-[#b4bdc0]">{durationLabel(call.startedAt, tick)}</p>
@@ -754,7 +801,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             <div className="mt-5 max-w-[80vw] truncate text-[28px] font-normal leading-tight text-white">{person.name}</div>
           </div>)}
           {call.startedAt && <div aria-hidden="true" className="mt-5 h-1 w-20 rounded-full bg-[radial-gradient(circle,#28c76f_1px,transparent_1.5px)] bg-[length:6px_4px]" />}
-          <p className="mt-5 text-xl text-[#b4bdc0]">{myStatus === 'invited' ? 'Incoming voice call' : durationLabel(call.startedAt, tick)}</p>
+          <p className="mt-5 text-xl text-[#b4bdc0]">{myStatus === 'invited' ? `Incoming ${call.mediaType === 'video' ? 'video' : 'voice'} call` : durationLabel(call.startedAt, tick)}</p>
         </>}
         {connection && connection !== 'Connecting…' && <p role="status" className="mt-4 text-sm text-[#f4ca75]">{connection}</p>}
         {(connection.startsWith('Connection lost') || connection === 'Unable to connect' || connection.includes('Reconnect to try again')) && <button className="mt-3 rounded-full bg-[#273239] px-5 py-2 text-sm" onClick={() => setRetryNonce(value => value + 1)}>Reconnect</button>}
@@ -804,6 +851,11 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
       <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 py-3">
         {myStatus === 'invited' ? <><button disabled={busy} onClick={() => void act('decline')} className="rounded-full bg-[#d93935] px-6 py-3">Decline</button><button disabled={busy} onClick={() => void act('join')} className="rounded-full bg-[#1daa61] px-6 py-3">Accept</button></> : <>
           <div className="flex items-center gap-1">
+          {call.mediaType === 'video' && <button type="button" aria-label={cameraOff ? 'Turn camera on' : 'Turn camera off'} title={cameraOff ? 'Turn camera on' : 'Turn camera off'} onClick={() => {
+            const next = !cameraOff
+            session.current?.stream.getVideoTracks().forEach(track => { track.enabled = !next })
+            setCameraOff(next)
+          }} className="flex size-12 items-center justify-center rounded-full bg-[#242c30] hover:bg-white/10">{cameraOff ? <VideoOff size={21}/> : <Video size={21}/>}</button>}
           <div ref={deviceMenuRef} className="relative flex items-center rounded-full bg-[#242c30] text-white">
             <button title={muted ? 'Unmute microphone' : 'Mute microphone'} aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} onClick={() => setMuted(value => !value)} className="flex h-12 w-11 cursor-pointer items-center justify-center rounded-l-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">{muted ? <MicOff size={21}/> : <Mic size={21}/>}</button>
             <button title="Audio devices" aria-label="Audio devices" aria-expanded={deviceMenu} onClick={() => setDeviceMenu(value => !value)} className="flex h-12 w-8 cursor-pointer items-center justify-center rounded-r-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"><ChevronDown size={17}/></button>

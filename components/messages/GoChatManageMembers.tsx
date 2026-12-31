@@ -6,6 +6,7 @@ import { ArrowLeft, Check, MessageSquareText, UsersRound, X } from 'lucide-react
 import { GoChatMemberIcon } from './GoChatMemberIcon'
 import { createClient } from '@/lib/supabase/client'
 import { ChatAvatar } from './ChatAvatar'
+import { GoChatProfilePhoto } from './GoChatProfilePhoto'
 import type { Person } from './MessagesView'
 import { GoChatShareHistoryDialog } from './GoChatAddMembersDialog'
 import { GoChatSharedContent } from './GoChatSharedContent'
@@ -424,7 +425,7 @@ export function GoChatMemberContactInfo({ member, isSelf, viewerId, directConver
       <h2>Contact info</h2>
     </header>
     <div className="gochat-info-profile">
-      <div className="gochat-info-avatar"><ChatAvatar person={member} large/></div>
+      <div className="gochat-info-avatar"><GoChatProfilePhoto src={member.avatar} name={member.name}><ChatAvatar person={member} large/></GoChatProfilePhoto></div>
       <div className="gochat-info-title"><h3>{member.name}</h3></div>
       {!isSelf && <button type="button" className="gochat-member-contact-message" onClick={onMessage}>
         <span><MessageSquareText size={22}/></span>Message

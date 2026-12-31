@@ -33,7 +33,7 @@ export function GoChatConversationHeader({ person, group, title, subtitle, video
   const actions = [
     ...(group && canAddMember ? [{ action: 'add-member', label: 'Add member', Icon: UserPlus }] : []),
     { action: 'info', label: group ? 'Group info' : 'Contact info', Icon: Info },
-    { action: muted ? 'unmute' : 'mute', label: muted ? 'Unmute notifications' : 'Mute notifications', Icon: BellOff },
+    { action: muted ? 'unmute' : 'mute', label: muted ? 'Unmute notifications' : 'Mute notifications', Icon: BellOff, disabled: true },
     { action: 'theme', label: 'Chat theme', Icon: Palette },
     { action: pinned ? 'unpin' : 'pin', label: pinned ? 'Unpin chat' : 'Pin chat', Icon: Pin },
     { action: 'export', label: 'Export chat', Icon: Download },

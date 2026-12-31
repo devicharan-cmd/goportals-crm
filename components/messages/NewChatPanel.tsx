@@ -153,7 +153,8 @@ export function NewChatPanel(props: Props) {
     const source = props.mode === 'chat' ? props.directory : props.groupCandidates
     const query = search.trim().toLocaleLowerCase()
     return source.filter(person => !query || directoryName(person).toLocaleLowerCase().includes(query))
-      .sort((a, b) => directoryName(a).localeCompare(directoryName(b)))
+      .sort((a, b) => (props.mode === 'chat' ? Number(a.role === 'client') - Number(b.role === 'client') : 0)
+        || directoryName(a).localeCompare(directoryName(b)))
   }, [props.mode, props.directory, props.groupCandidates, search])
   const selectedPeople = props.groupCandidates.filter(person => props.groupMembers.includes(person.id))
 
@@ -182,9 +183,11 @@ export function NewChatPanel(props: Props) {
         </span>New group</button>}
         {people.map((person, index) => {
           const letter = directoryName(person).slice(0, 1).toLocaleUpperCase() || '#'
+          const isClient = person.role === 'client'
           const previous = people[index - 1] ? directoryName(people[index - 1]).slice(0, 1).toLocaleUpperCase() : undefined
+          const firstClient = isClient && people[index - 1]?.role !== 'client'
           return <div key={person.id}>
-            {letter !== previous && <div className="px-5 pb-1 pt-5 text-xs font-semibold text-[#66726c]">{letter}</div>}
+            {(isClient ? firstClient : letter !== previous) && <div className="px-5 pb-1 pt-5 text-xs font-semibold text-[#66726c]">{isClient ? 'Client' : letter}</div>}
             <button type="button" disabled={props.busy} onClick={() => props.onStartChat(person)} className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-[#f2f4ee] disabled:opacity-50"><PersonAvatar person={person}/><span className="min-w-0 truncate text-sm font-medium text-[#15201c]">{directoryName(person)}</span></button>
           </div>
         })}

@@ -5,10 +5,11 @@ import { LuPaperclip } from 'react-icons/lu'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AtSign, Ban, Camera, CircleMinus, Download, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, List, ChevronDown, ChevronRight } from 'lucide-react'
+import { AtSign, Ban, Camera, CircleMinus, Download, Trash2, LogOut, Check, Clock, FileText, Image as ImageIcon, MessageSquare, Search, Send, Smile, SquarePen, X, List, ChevronDown, ChevronRight, Palette } from 'lucide-react'
 import { exportChatArchive } from '@/lib/gochat/export-chat'
 import { GoChatExportDialog } from './GoChatExportDialog'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
+import { GoChatProfilePhoto } from '@/components/messages/GoChatProfilePhoto'
 import { GoChatMentionPicker } from './GoChatMentionPicker'
 import { mentionOffset, trimMentionText, updateMentionOffsets, type GoChatMention } from '@/lib/gochat/mentions'
 import { GoChatFileForwardPicker, type FileForwardRecipient } from './GoChatFileForwardPicker'
@@ -16,6 +17,7 @@ import { GoChatForwardIcon } from './GoChatMenuIcon'
 import { GoChatConversationHeader } from '@/components/messages/GoChatConversationHeader'
 import { useGoChatCalls } from '@/components/messages/GoChatCallProvider'
 import { CallHistoryCard, CallHistoryIcon, callDuration, parseCallHistory } from './GoChatCallHistory'
+import { GoChatCallDetails, GoChatCallsList, type GoChatHistoryEntry } from './GoChatCallsView'
 import { GoChatMenuDialog } from './GoChatMenuDialog'
 import { GoChatExitGroupDialog } from './GoChatExitGroupDialog'
 import { GoChatClearChatDialog } from './GoChatClearChatDialog'
@@ -52,6 +54,7 @@ import { GoChatEditorEmojiPicker } from './GoChatEditorEmojiPicker'
 import { GoChatEmojiText } from './GoChatEmojiText'
 import { ROLE_STYLES } from '@/lib/constants'
 import { dateKeyInTimeZone } from '@/lib/utils'
+import { parsePhoneNumberFromString } from 'libphonenumber-js'
 import type { AppRole } from '@/types/database'
 
 export type Person = { id: string; name: string; role: string; avatar: string | null; clientId?: string | null; companyName?: string | null; companyImageUrl?: string | null; admin?: boolean }
@@ -111,6 +114,12 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [deleteSelection, setDeleteSelection] = useState<string[] | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [callHistoryConfirmId, setCallHistoryConfirmId] = useState<string | null>(null)
+  const [callHistoryMedia, setCallHistoryMedia] = useState<'voice' | 'video'>('voice')
+  const [callHistoryPerson, setCallHistoryPerson] = useState<{ id: string; name: string; avatar: string | null } | null>(null)
+  const [callPicker, setCallPicker] = useState(false)
+  const [callPickerSearch, setCallPickerSearch] = useState('')
+  const [goChatView, setGoChatView] = useState<'chats' | 'calls'>('chats')
+  const [selectedCallHistory, setSelectedCallHistory] = useState<GoChatHistoryEntry | null>(null)
   const [deletingSelection, setDeletingSelection] = useState(false)
   const messagesById = useMemo(() => new Map(messages.map(message => [message.id, message])), [messages])
   const [loadedConversation, setLoadedConversation] = useState<string | null>(null)
@@ -198,6 +207,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [clientGroupCandidates, setClientGroupCandidates] = useState<Person[]>([])
   const [menu, setMenu] = useState(false)
   const [menuDialog, setMenuDialog] = useState<'search' | 'theme' | null>(null)
+  const [contactSearch, setContactSearch] = useState(false)
   const [exportChatId, setExportChatId] = useState<string | null>(null)
   const [exitGroup, setExitGroup] = useState<{ id: string; title: string } | null>(null)
   const [chatPrefs, setChatPrefs] = useState<{ themes: Record<string, string> }>({ themes: {} })
@@ -312,6 +322,17 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const cameraVideo = useRef<HTMLVideoElement>(null)
   const cameraStream = useRef<MediaStream | null>(null)
   const active = chats.find(chat => chat.id === selected)
+  const activeContactId = active?.kind === 'direct' ? active.members.find(member => member.id !== me.id)?.id : undefined
+  const [contactPhone, setContactPhone] = useState<{ id: string; value: string | null } | null>(null)
+  const activeContactPhone = contactPhone?.id === activeContactId ? contactPhone?.value : null
+  useEffect(() => {
+    if (!info || !activeContactId) return
+    let live = true
+    void supabase.from('profiles').select('phone').eq('id', activeContactId).maybeSingle().then(({ data }) => {
+      if (live) setContactPhone({ id: activeContactId, value: data?.phone ?? null })
+    })
+    return () => { live = false }
+  }, [info, activeContactId, supabase])
   const [pendingMemberHistory, setPendingMemberHistory] = useState<Record<string, number>>({})
   const [historyNotice, setHistoryNotice] = useState<string | null>(null)
   const memberNoticeKey = messages.filter(message => message.kind === 'system' && message.body.startsWith('added '))
@@ -955,6 +976,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }, [supabase, syncReceipts, signFiles, markReadThrough, me.id])
 
   function openConversation(id: string | null, selectionDiscarded = false) {
+    setGoChatView('chats')
+    setSelectedCallHistory(null)
     if (id === selectedRef.current) return
     if (selection && !selectionDiscarded) {
       pendingFileNavigation.current = { id }
@@ -1732,18 +1755,11 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     if (!active) return
     setMenu(false)
     if (action === 'info') { setMessageInfoId(null); setInfo(true); return }
-    if (action === 'search' || action === 'theme') { setMenuDialog(action); return }
+    if (action === 'search' || action === 'theme') { setContactSearch(false); setMenuDialog(action); return }
     if (action === 'add-member') { setAddingMember(true); return }
     if (action === 'close') { openConversation(null); return }
     if (action === 'export') {
-      if (active.kind === 'group') { setExportChatId(active.id); return }
-      try {
-        const history = await readChatHistory(active.id)
-        const content = history.map(message => `[${new Date(message.createdAt).toLocaleString()}] ${message.senderName || 'Unknown'}: ${message.body || message.attachmentName || ''}`).join('\n')
-        const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }))
-        const link = document.createElement('a'); link.href = url; link.download = 'gochat-export.txt'; link.click()
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      } catch { setError('Could not export this chat.') }
+      setExportChatId(active.id)
       return
     }
     if (action === 'leave') {
@@ -2026,16 +2042,39 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }, [selection])
 
   return <div className="gochat-workspace relative flex h-[calc(100dvh-64px)] min-h-0 w-full touch-auto overflow-hidden bg-[#fdfdfa]">
-    {callHistoryConfirmId && (() => {
+    {callPicker && createPortal(<div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/35 p-4" onClick={() => setCallPicker(false)}>
+      <div role="dialog" aria-modal="true" aria-label="New call" onClick={event => event.stopPropagation()} className="flex max-h-[75vh] w-full max-w-md flex-col rounded-2xl bg-[#fdfdfa] p-5 shadow-xl">
+        <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-medium">New call</h2><button type="button" aria-label="Close" onClick={() => setCallPicker(false)}><X size={20}/></button></div>
+        <input autoFocus aria-label="Search people to call" placeholder="Search people" value={callPickerSearch} onChange={event => setCallPickerSearch(event.target.value)} className="form-field mb-3 h-10"/>
+        <div className="min-h-0 overflow-y-auto">{directory.filter(person => person.id !== me.id && person.name.toLowerCase().includes(callPickerSearch.trim().toLowerCase())).map(person => <div key={person.id} className="flex items-center gap-3 rounded-lg p-2 hover:bg-black/5">
+          <ChatAvatar person={{ name: person.name, avatar: person.avatar }}/>
+          <span className="min-w-0 flex-1 truncate text-sm">{person.name}</span>
+          {(['video', 'voice'] as const).map(media => <button type="button" key={media} aria-label={media + ' call ' + person.name} title={media + ' call'} className="rounded-full p-2 hover:bg-black/5" onClick={() => { setCallPicker(false); setCallHistoryMedia(media); setCallHistoryPerson(person) }}>{media === 'video' ? <TbVideo size={20}/> : <TbPhone size={20}/>}</button>)}
+        </div>)}</div>
+      </div>
+    </div>, document.body)}
+    {(callHistoryConfirmId || callHistoryPerson) && (() => {
       const target = chats.find(chat => chat.id === callHistoryConfirmId)
-      if (!target) return null
-      return createPortal(<div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/35 p-4" onClick={() => setCallHistoryConfirmId(null)}>
+      if (!target && !callHistoryPerson) return null
+      const close = () => { setCallHistoryConfirmId(null); setCallHistoryPerson(null) }
+      const confirm = async () => {
+        if (target) { audioCalls?.current?.start(target, callHistoryMedia); close(); return }
+        if (!callHistoryPerson) return
+        const person = callHistoryPerson
+        const result = await supabase.rpc('chat_start_direct', { p_other: person.id })
+        if (result.error) { showErrorToast(result.error.message); return }
+        audioCalls?.current?.start({ id: result.data as string, kind: 'direct', title: person.name, members: [
+          { id: me.id, name: 'You', avatar: null }, person
+        ] }, callHistoryMedia)
+        close()
+      }
+      return createPortal(<div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/35 p-4" onClick={close}>
         <div role="dialog" aria-modal="true" aria-labelledby="gochat-call-confirm-title" className="flex min-h-[222px] w-full max-w-[625px] flex-col rounded-[22px] bg-[#f9f9f9] p-[30px] text-[#111b21] shadow-xl"
-          onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Escape') setCallHistoryConfirmId(null) }}>
-          <h2 id="gochat-call-confirm-title" className="text-2xl font-normal">Call {chatName(target, me.id)}</h2>
+          onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Escape') close() }}>
+          <h2 id="gochat-call-confirm-title" className="text-2xl font-normal">Call {target ? chatName(target, me.id) : callHistoryPerson?.name}</h2>
           <div className="mt-auto flex items-center justify-end gap-5">
-            <button type="button" autoFocus onClick={() => setCallHistoryConfirmId(null)} className="cursor-pointer rounded-full px-3 py-3 text-base font-medium text-[#008069] hover:bg-black/5">Cancel</button>
-            <button type="button" onClick={() => { setCallHistoryConfirmId(null); audioCalls?.current?.start(target) }} className="flex cursor-pointer items-center gap-3 rounded-full bg-[#1daa61] px-6 py-3 text-base font-semibold text-white hover:bg-[#159653]"><TbPhone size={20}/>Voice call</button>
+            <button type="button" autoFocus onClick={close} className="cursor-pointer rounded-full px-3 py-3 text-base font-medium text-[#008069] hover:bg-black/5">Cancel</button>
+            <button type="button" onClick={() => void confirm()} className="flex cursor-pointer items-center gap-3 rounded-full bg-[#1daa61] px-6 py-3 text-base font-semibold text-white hover:bg-[#159653]">{callHistoryMedia === 'video' ? <TbVideo size={20}/> : <TbPhone size={20}/>} {callHistoryMedia === 'video' ? 'Video call' : 'Voice call'}</button>
           </div>
         </div>
       </div>, document.body)
@@ -2050,7 +2089,12 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           <button type="button" autoFocus onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }} className="mt-2 h-10 w-full rounded-full px-4 text-sm font-semibold text-[var(--crm-review)] hover:bg-black/5">Cancel</button>
         </div>
       </div>, document.body)}
-    <aside className={`gochat-chat-list-panel gochat-scroll w-full shrink-0 border-r border-[#e5e8e0] md:w-[438px] ${active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
+    <aside className={`gochat-chat-list-panel gochat-scroll w-full shrink-0 border-r border-[#e5e8e0] md:w-[438px] ${goChatView === 'calls' ? selectedCallHistory ? 'hidden md:flex' : 'flex' : active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
+      {!newPanel && <nav aria-label="GoChat views" className="flex gap-4 border-b border-[#e5e8e0] px-[14px] pt-2">
+        {(['chats', 'calls'] as const).map(view => <button type="button" key={view} aria-current={goChatView === view ? 'page' : undefined} onClick={() => { setGoChatView(view); setSelectedCallHistory(null) }}
+          className={`border-b-2 px-1 py-2 text-[13px] font-medium ${goChatView === view ? 'border-[#1d4b40] text-[#1d4b40]' : 'border-transparent text-[#66726c]'}`}>{view === 'chats' ? 'Chats' : 'Calls'}</button>)}
+      </nav>}
+      {goChatView === 'calls' && !newPanel ? <GoChatCallsList selected={selectedCallHistory?.id ?? null} onSelect={setSelectedCallHistory} onNewCall={() => { setCallPickerSearch(''); setCallPicker(true) }}/> : <>
       <ChatPanelTransition panel={newPanel === 'group' && groupStep === 'details' ? 'details' : newPanel ?? 'inbox'}>
       {newPanel ? <NewChatPanel
         mode={newPanel}
@@ -2149,7 +2193,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
               : `"${reactionPreview.body}"`}
           </span>
           : <>{outgoing && !deleted && (pendingIsLatest ? <Clock size={16} className="shrink-0" aria-label="Pending"/> : delivered ? <DoubleCheck read={read}/> : <Check size={16} className="shrink-0" aria-label="Sent"/>)}
-            {last?.kind === 'system' && parseCallHistory(last.body) && <span className="flex shrink-0 items-center"><CallHistoryIcon outgoing={last.senderId === me.id} missed={['missed', 'declined'].includes(parseCallHistory(last.body)!.status)} size={14}/></span>}
+            {last?.kind === 'system' && parseCallHistory(last.body) && <span className="flex shrink-0 items-center">{parseCallHistory(last.body)?.media === 'video' ? <TbVideo size={14}/> : <CallHistoryIcon outgoing={last.senderId === me.id} missed={['missed', 'declined'].includes(parseCallHistory(last.body)!.status)} size={14}/>}</span>}
             {last?.kind === 'system' && last.body === 'pinned a message' && <TbPinned size={15} className="shrink-0 text-[#66726c]" aria-label="Pinned message"/>}
             {chat.pinnedAt && <TbPinned size={15} className="shrink-0 text-[#66726c]" aria-label="Pinned chat"/>}
             {groupMessage && <span className="shrink-0 whitespace-nowrap">{outgoing ? 'You' : groupSender}:</span>}
@@ -2178,17 +2222,33 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       </div>
       </>}
       </ChatPanelTransition>
+      </>}
     </aside>
+    {goChatView === 'calls' && !newPanel ? <GoChatCallDetails entry={selectedCallHistory} onBack={() => setSelectedCallHistory(null)}
+      canCall={!!selectedCallHistory && chats.some(chat => chat.id === selectedCallHistory.conversationId)}
+      onMessage={() => { if (selectedCallHistory) openConversation(selectedCallHistory.conversationId) }}
+      onGroupInfo={() => { if (selectedCallHistory) { openConversation(selectedCallHistory.conversationId); setInfo(true) } }}
+      onCall={media => { if (selectedCallHistory) { setCallHistoryMedia(media); setCallHistoryConfirmId(selectedCallHistory.conversationId) } }}
+      onPersonAction={(id, media) => {
+        const person = selectedCallHistory?.participants?.find(p => p.id === id)
+        if (!person || id === me.id) return
+        if (media === 'message') {
+          void supabase.rpc('chat_start_direct', { p_other: id }).then(async result => {
+            if (result.error) { showErrorToast(result.error.message); return }
+            await loadInbox(); openConversation(result.data as string)
+          })
+        } else { setCallHistoryMedia(media); setCallHistoryPerson(person) }
+      }}/> :
     <section style={active && chatPrefs.themes[active.id] ? { backgroundColor: chatPrefs.themes[active.id] } : undefined} className={`gochat-scroll gochat-conversation-surface relative min-w-0 flex-1 ${active && !newPanel ? 'flex' : 'hidden md:flex'} flex-col`}>
       {active ? <><GoChatConversationHeader
         person={chatAvatarPerson(active, me.id, signedUrls)}
         group={active.kind === 'group'}
         title={chatName(active, me.id)}
         subtitle={typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? groupMemberNames(active, me.id) : 'Contact info'}
-        videoAction={<><ChatCallComingSoon kind="video" disabled={!!selection}/><button type="button" disabled={!!selection} aria-label="Voice call" title="Voice call" onClick={() => audioCalls?.current?.start(active)} className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2"><TbPhone aria-hidden="true" size={24} strokeWidth={1.5}/></button></>}
+        videoAction={<><button type="button" disabled={!!selection} aria-label="Video call" title="Video call" onClick={() => audioCalls?.current?.start(active, 'video')} className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2"><TbVideo aria-hidden="true" size={24} strokeWidth={1.5}/></button><button type="button" disabled={!!selection} aria-label="Voice call" title="Voice call" onClick={() => audioCalls?.current?.start(active)} className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2"><TbPhone aria-hidden="true" size={24} strokeWidth={1.5}/></button></>}
         disabled={!!selection || forwardSelection !== null}
-        menuOpen={menu} pinned={!!active.pinnedAt} canAddMember={!!active.members.find(member => member.id === me.id)?.admin}
-        canClearChat={active.kind !== 'group' || !!active.members.find(member => member.id === me.id)?.admin} muted={!!active.mutedUntil}
+        menuOpen={menu} pinned={!!active.pinnedAt} muted={!!active.mutedUntil} canAddMember={!!active.members.find(member => member.id === me.id)?.admin}
+        canClearChat={active.kind !== 'group' || !!active.members.find(member => member.id === me.id)?.admin}
         onBack={() => openConversation(null)} onInfo={() => { setMessageInfoId(null); setInfo(true) }}
         onMenu={() => setMenu(value => !value)} onPreference={action => void handleChatMenu(action)}
       />
@@ -2238,7 +2298,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         {deleteSelection.includes(m.id) && <Check size={14} strokeWidth={2.5}/>}
       </span>
     </label>}
-  {m.kind === 'system' ? parseCallHistory(m.body) ? <CallHistoryCard body={m.body} outgoing={m.senderId === me.id} createdAt={m.createdAt} onCall={() => setCallHistoryConfirmId(active.id)}/> : <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' || m.body === 'left the group' || m.body.startsWith('removed ') || m.body.startsWith('added ') || m.body.startsWith('sent message history to ') ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}{pendingMemberHistory[m.id] !== undefined && <>{' '}<button type="button" className="gochat-notice-history-link" onClick={() => setHistoryNotice(m.id)}>Send message history</button></>}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
+  {m.kind === 'system' ? parseCallHistory(m.body) ? <CallHistoryCard body={m.body} outgoing={m.senderId === me.id} createdAt={m.createdAt} onCall={() => { setCallHistoryMedia(parseCallHistory(m.body)?.media ?? 'voice'); setCallHistoryConfirmId(active.id) }}/> : <div className={m.body === 'pinned a message' || m.body === 'unpinned a message' || m.body === 'left the group' || m.body.startsWith('removed ') || m.body.startsWith('added ') || m.body.startsWith('sent message history to ') ? 'gochat-pin-notice' : 'max-w-[85%] rounded-[0.625rem] bg-white/90 px-3 py-1 text-center text-[11px] text-[#66726c] shadow-sm ring-1 ring-stone-200/60'}>{groupNoticeText(m.body, m.senderId, m.senderName, active, me.id)}{pendingMemberHistory[m.id] !== undefined && <>{' '}<button type="button" className="gochat-notice-history-link" onClick={() => setHistoryNotice(m.id)}>Send message history</button></>}</div> : <GoChatMessageBubble message={m} mine={m.senderId === me.id} group={active.kind === 'group'}
   sender={active.members.find(member => member.id === m.senderId)}
   viewerId={me.id} reactionNames={Object.fromEntries(active.members.map(member => [member.id, member.name]))}
   reactionAvatars={Object.fromEntries(active.members.map(member => [member.id, member.avatar]))}
@@ -2405,7 +2465,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           if (navigation) openConversation(navigation.id, true)
         }} onDiscardCancel={() => { pendingFileNavigation.current = null }}
         onSend={queueFiles}/>}
-    </section>
+    </section>}
     {messageInfoId && active && !selection && !newPanel && (() => {
       const message = messages.find(item => item.id === messageInfoId && item.senderId === me.id && !item.deletedAt && !item.delivery)
       return message ? <GoChatMessageInfo key={message.id} message={message} members={active.members.filter(member => member.id !== me.id)}
@@ -2415,14 +2475,16 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         receipt={receipts[message.id]} suspended={!!forwardId} onClose={closeMessageInfo}
         onForward={() => { setFileForwardError(null); setForwardId(message.id) }}/> : null
     })()}
-    {info && active && !selection && !pinPermissionsOpen && !manageContact && !manageMembers && <aside className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar ${active.kind === 'group' ? 'gochat-group-info' : ''} absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[303px] min-[768px]:flex-[0_0_303px]`}>
+    {info && active && !selection && !pinPermissionsOpen && !manageContact && !manageMembers && <aside aria-label={active.kind === 'group' ? 'Group info' : 'Contact info'} className={`${goChatReferenceFont.className} gochat-info-panel gochat-info-sidebar ${active.kind === 'group' ? 'gochat-group-info' : 'gochat-direct-info'} absolute inset-y-0 right-0 z-10 w-full overflow-y-auto md:relative min-[768px]:w-[303px] min-[768px]:flex-[0_0_303px]`}>
       <header className="mb-6 flex items-center gap-3">
         <button type="button" onClick={() => setInfo(false)} aria-label="Close info" className="gochat-info-close"><X size={19}/></button>
         <h2 className="font-semibold">{active.kind === 'group' ? 'Group info' : 'Contact info'}</h2>
       </header>
       <div className="gochat-info-profile">
         <div className="gochat-info-avatar">
-          <ChatAvatar group={active.kind === 'group'} person={chatAvatarPerson(active, me.id, signedUrls)} large/>
+          <GoChatProfilePhoto src={chatAvatarPerson(active, me.id, signedUrls).avatar} name={chatName(active, me.id)}>
+            <ChatAvatar group={active.kind === 'group'} person={chatAvatarPerson(active, me.id, signedUrls)} large/>
+          </GoChatProfilePhoto>
           {active.kind === 'group' && canEditGroup && <div className="gochat-info-camera-wrap">
             <button type="button" className="gochat-info-camera" title="Change group image" aria-label="Change group image"
               onClick={event => {
@@ -2440,15 +2502,20 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           {active.kind === 'group' && canEditGroup && <button type="button" aria-label="Edit group name" title="Edit group name"
             onClick={() => setGroupNameEditor({ id: active.id, name: active.title })}><SquarePen size={18}/></button>}
         </div>
+        {active.kind === 'direct' && activeContactPhone &&
+          <p className="gochat-info-phone">{parsePhoneNumberFromString(activeContactPhone)?.formatInternational() ?? activeContactPhone}</p>}
         {active.kind === 'group' && <p className="gochat-info-subtitle">Group · <span>{active.members.length} members</span></p>}
         {active.kind === 'direct' && <button type="button" className="gochat-member-contact-message"
-          onClick={() => { setInfo(false); setMenuDialog('search') }}>
+          onClick={() => { setInfo(false); setContactSearch(true); setMenuDialog('search') }}>
           <span><Search size={22}/></span>Search
         </button>}
       </div>
       {active.kind === 'direct' && <>
         <GoChatSharedContent conversationId={active.id} viewerId={me.id} refreshKey={active.updatedAt} onForward={forwardShared}/>
         <GoChatNotificationPreview/>
+        <section className="gochat-contact-preferences" aria-label="Chat appearance">
+          <button type="button" onClick={() => void handleChatMenu('theme')}><Palette size={22}/>Chat theme</button>
+        </section>
       </>}
       {active.kind === 'direct' && (() => {
         const contact = active.members.find(member => member.id !== me.id)
@@ -2461,6 +2528,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           </button>)}
         </section>
       })()}
+      {active.kind === 'direct' && <section className="gochat-contact-actions" aria-label="Chat settings">
+        <button type="button" onClick={() => void handleChatMenu('export')}><Download size={22}/>Export chat</button>
+        <button type="button" className="gochat-contact-clear" onClick={() => void handleChatMenu('clear')}><CircleMinus size={22}/>Clear chat</button>
+      </section>}
       {active.kind === 'group' && <div className="gochat-info-members-section">
         <div className="gochat-info-section-heading">
           <h4>{active.members.length} members</h4>
@@ -2542,7 +2613,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       exportChatArchive(active.title, selected, me.id, message =>
         groupNoticeText(message.body, message.senderId, message.senderName, active, me.id))
     }}/>}
-    {clearChatId && active?.id === clearChatId && <GoChatClearChatDialog title={active.title} isGroup={active.kind === 'group'} onClose={() => setClearChatId(null)}
+    {clearChatId && active?.id === clearChatId && <GoChatClearChatDialog title={chatName(active, me.id)} isGroup={active.kind === 'group'} onClose={() => setClearChatId(null)}
       onConfirm={async scope => {
         if (active.kind === 'group' && !active.members.find(member => member.id === me.id)?.admin) return 'Group admin required.'
         if (scope === 'everyone') {
@@ -2620,9 +2691,9 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       onQuestion={setPollQuestion} onOptions={setPollOptions}
       onClose={() => { setPollOpen(false); setPollQuestion(''); setPollOptions(['', '']) }}
       onCreate={createPoll}/>}
-    {menuDialog && active && <GoChatMenuDialog key={`${active.id}:${menuDialog}`} mode={menuDialog}
-      onClose={() => setMenuDialog(null)} onSearch={async query => (await readChatHistory(active.id)).filter(message => !message.deletedAt && message.body.toLowerCase().includes(query.toLowerCase()))}
-      onJump={message => { setMenuDialog(null); void jumpToMessage(message.id, message) }}
+    {menuDialog && active && <GoChatMenuDialog key={`${active.id}:${menuDialog}`} mode={menuDialog} sidebar={menuDialog === 'search' && contactSearch}
+      onClose={() => { setMenuDialog(null); setContactSearch(false) }} onSearch={async query => (await readChatHistory(active.id)).filter(message => !message.deletedAt && message.body.toLowerCase().includes(query.toLowerCase()))}
+      onJump={message => { setMenuDialog(null); setContactSearch(false); void jumpToMessage(message.id, message) }}
       onTheme={color => { saveChatPrefs({ ...chatPrefs, themes: { ...chatPrefs.themes, [active.id]: color } }); setMenuDialog(null) }}
 />}
     {forwardId && <GoChatFileForwardPicker recipients={fileForwardRecipients} messageCount={forwardBatch.length || 1}
@@ -2637,26 +2708,6 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   </div>
 }
 
-function ChatCallComingSoon({ disabled, kind }: { disabled: boolean; kind: 'video' }) {
-  const [clicked, setClicked] = useState(false)
-  useEffect(() => {
-    if (!clicked) return
-    const timer = window.setTimeout(() => setClicked(false), 2500)
-    return () => window.clearTimeout(timer)
-  }, [clicked])
-
-  return <div className="group relative shrink-0">
-    <button type="button" disabled={disabled} aria-label={`${kind === 'video' ? 'Video' : 'Voice'} call, coming soon`} aria-describedby={disabled ? undefined : `gochat-${kind}-tooltip`}
-      onClick={() => setClicked(true)} onKeyDown={event => { if (event.key === 'Escape') setClicked(false) }}
-      className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2">
-      {kind === 'video' ? <TbVideo aria-hidden="true" size={24} strokeWidth={1.5}/> : <TbPhone aria-hidden="true" size={24} strokeWidth={1.5}/>}
-    </button>
-    {!disabled && <span id={`gochat-${kind}-tooltip`} role="tooltip"
-      className={`pointer-events-none absolute right-0 top-full z-30 mt-1 whitespace-nowrap rounded-md bg-black px-2 py-1 text-xs font-medium text-white ${clicked ? 'visible' : 'invisible group-hover:visible group-focus-visible:visible'}`}>
-      Coming soon
-    </span>}
-  </div>
-}
 
 function EmptyDirectConversation() {
   return <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, paddingBottom: 8 }}>
@@ -2692,8 +2743,9 @@ function chatPreview(chat: Chat, viewerId: string) {
   if (!last) return 'Start a conversation'
   const call = last.kind === 'system' ? parseCallHistory(last.body) : null
   if (call) {
-    const label = call.status === 'missed' ? 'Missed voice call' : call.status === 'declined' ? 'Voice call declined'
-      : call.status === 'disconnected' ? 'Voice call disconnected' : 'Voice call ended'
+    const media = call.media === 'video' ? 'video' : 'voice'
+    const label = call.status === 'missed' ? `Missed ${media} call` : call.status === 'declined' ? `${media === 'video' ? 'Video' : 'Voice'} call declined`
+      : call.status === 'disconnected' ? `${media === 'video' ? 'Video' : 'Voice'} call disconnected` : `${media === 'video' ? 'Video' : 'Voice'} call ended`
     return call.seconds !== null ? `${label} · ${callDuration(call.seconds)}` : label
   }
   if (last.kind === 'system' && last.body === 'unpinned a message') return 'Activity unavailable'

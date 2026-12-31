@@ -3,7 +3,7 @@
 import Image from 'next/image'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Bell, Check, ChevronRight, Download, Forward, Image as ImageIcon, Images, RotateCw, Video, X } from 'lucide-react'
+import { ArrowLeft, Bell, Check, ChevronLeft, ChevronRight, Download, Forward, Image as ImageIcon, Images, RotateCw, Video, X } from 'lucide-react'
 import { DoubleCheck } from './GoChatMessageBubble'
 import { createClient } from '@/lib/supabase/client'
 import { downloadedGoChatFiles, downloadGoChatFile, getGoChatDownloadState, refreshGoChatDownloadState, subscribeGoChatDownloads } from '@/lib/gochat/download'
@@ -118,6 +118,14 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey, grou
   const [downloaded, setDownloaded] = useState<Set<string>>(new Set())
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [preview, setPreview] = useState<Message | null>(null)
+  const previewClose = useRef<HTMLButtonElement>(null)
+  const previewOpen = !!preview
+  useEffect(() => {
+    if (!previewOpen) return
+    const previous = document.activeElement
+    previewClose.current?.focus()
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true }) }
+  }, [previewOpen])
   const [selected, setSelected] = useState<string[]>([])
   const [receipts, setReceipts] = useState<Record<string, { delivered: number; read_count: number; recipients: number }>>({})
   const [actionError, setActionError] = useState('')
@@ -190,8 +198,10 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey, grou
   }
   const imagePaths = useMemo(() => {
     const visible = content.media.slice(0, tab === 'media' ? limit : 4)
-    return visible.flatMap(m => m.kind === 'image' && m.attachmentPath ? [m.attachmentPath] : []).join('\n')
-  }, [content.media, tab, limit])
+    const paths = visible.flatMap(m => m.kind === 'image' && m.attachmentPath ? [m.attachmentPath] : [])
+    if (preview?.attachmentPath && !paths.includes(preview.attachmentPath)) paths.push(preview.attachmentPath)
+    return paths.join('\n')
+  }, [content.media, tab, limit, preview])
   useEffect(() => {
     if (!imagePaths) return
     let live = true
@@ -279,7 +289,7 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey, grou
         <button ref={panelHeader} type="button" onClick={closePanel} aria-label="Back" title="Back"><ArrowLeft size={21}/></button>
         <h2>Media, links and docs</h2>
       </>}</header>
-      <nav aria-label="Shared content">{(['media', 'docs', 'links'] as const).map(t => <button type="button" key={t}
+      <nav aria-label="Shared content">{(['media', 'links', 'docs'] as const).map(t => <button type="button" key={t}
         aria-current={tab === t ? 'page' : undefined} className={tab === t ? 'is-active' : ''} onClick={() => { setTab(t); setLimit(48); setPreview(null) }}>{t}</button>)}</nav>
       {actionError && <p role="alert" className="gochat-shared-action-error">{actionError}</p>}
       {loading ? <p className="gochat-shared-muted">Loading…</p> : error ?
@@ -329,12 +339,28 @@ export function GoChatSharedContent({ conversationId, viewerId, refreshKey, grou
           </div>)}
         </div>}
       {(tab === 'links' ? content.links.length : rows.length) > limit && <button className="gochat-shared-more" type="button" onClick={() => setLimit(v => v + 48)}>Load more</button>}
-      {preview && <div className="gochat-shared-preview-overlay">
-        <button type="button" onClick={() => setPreview(null)} aria-label="Close preview"><X size={22}/></button>
-        {thumb(preview) ? <Image src={thumb(preview)!} alt={preview.kind === 'video' ? 'Video thumbnail' : 'Shared photo'} width={270} height={270} unoptimized/>
+      {preview && <div className="gochat-shared-preview-overlay" role="dialog" aria-modal="true" aria-label={preview.kind === 'video' ? 'Video preview' : 'Photo preview'}
+        onKeyDown={event => {
+          if (event.key !== 'Tab') return
+          const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), video[controls]'))
+          if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1)?.focus() }
+          else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus() }
+        }}>
+        <button ref={previewClose} type="button" onClick={() => setPreview(null)} aria-label="Close preview"><X size={22}/></button>
+        {preview.kind === 'video' && preview.attachmentPath ? <video key={preview.id} controls playsInline preload="metadata"
+          poster={thumb(preview) ?? undefined} src={urls[preview.attachmentPath]}/>
+          : thumb(preview) ? <Image src={thumb(preview)!} alt="Shared photo" width={270} height={270} unoptimized/>
           : <p>Preview unavailable</p>}
-        <p>{preview.senderId === viewerId ? 'You' : preview.senderName || 'Member'}</p>
-        {!downloaded.has(preview.id) && <SharedDownloadAction id={preview.id}/>}
+        <p>{preview.senderId === viewerId ? 'You' : preview.senderName || 'Member'} · {dayLabel(preview.createdAt)}</p>
+        {preview.body && <p className="gochat-shared-preview-caption">{preview.body}</p>}
+        <div className="gochat-shared-preview-actions">
+          <button type="button" aria-label="Previous media" disabled={content.media.findIndex(m => m.id === preview.id) <= 0}
+            onClick={() => setPreview(content.media[content.media.findIndex(m => m.id === preview.id) - 1])}><ChevronLeft size={22}/></button>
+          <button type="button" aria-label="Next media" disabled={content.media.findIndex(m => m.id === preview.id) >= content.media.length - 1}
+            onClick={() => setPreview(content.media[content.media.findIndex(m => m.id === preview.id) + 1])}><ChevronRight size={22}/></button>
+          {onForward && <button type="button" aria-label="Forward media" onClick={() => onForward([preview.id])}><Forward size={20}/></button>}
+          {!downloaded.has(preview.id) && <SharedDownloadAction id={preview.id} compact/>}
+        </div>
       </div>}
     </div>}
   </section>

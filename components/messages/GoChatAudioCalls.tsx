@@ -3,13 +3,14 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Image from 'next/image'
-import { ChevronDown, Mic, MicOff, UserPlus, X, Lock, Smile, MessageSquare, Check, ExternalLink, Phone, Video, VideoOff } from 'lucide-react'
+import { ChevronDown, Mic, MicOff, UserPlus, X, Lock, Smile, MessageSquare, Check, ExternalLink, Phone, Video, VideoOff, Hand } from 'lucide-react'
 import goChatGlobe from '@/app/icon.png'
 import { Room, RoomEvent } from 'livekit-client'
 import { createClient } from '@/lib/supabase/client'
 
 export type AudioCallChat = { id: string; kind: 'direct' | 'group'; title: string; members: { id: string; name: string; avatar: string | null }[] }
 type CallPerson = { id: string; name: string; avatar: string | null; status: 'invited' | 'joined' | 'declined' | 'left'; joinedAt: string | null }
+type RaisedHand = { id: string; raisedAt: string }
 type Call = { id: string; conversationId: string; kind?: 'direct' | 'group'; title?: string | null; callerId: string; transport: 'mesh' | 'room'; mediaType: 'voice' | 'video'; status: 'ringing' | 'active' | 'ended'; createdAt: string; startedAt: string | null; endedAt: string | null; endReason: string | null; participants: CallPerson[] }
 type Config = { transport: 'mesh'; iceServers: RTCIceServer[] } | { transport: 'room'; url: string; token: string }
 type Signal = { id: number; call_id: string; sender_id: string; payload: { type: 'offer' | 'answer' | 'candidate'; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit } }
@@ -157,6 +158,10 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const [reactionPicker, setReactionPicker] = useState(false)
   const reactionPickerRef = useRef<HTMLDivElement>(null)
   const [reaction, setReaction] = useState('')
+  const [raisedHands, setRaisedHands] = useState<RaisedHand[]>([])
+  const [handsPanel, setHandsPanel] = useState(false)
+  const [handBusy, setHandBusy] = useState(false)
+  const handSoundMuted = useRef(false)
   const reactionTimer = useRef<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -165,6 +170,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const dragOffset = useRef<{ x: number; y: number } | null>(null)
   const [muted, setMuted] = useState(false)
   const [speakerMuted, setSpeakerMuted] = useState(false)
+  handSoundMuted.current = speakerMuted
   const [deviceMenu, setDeviceMenu] = useState(false)
   const [deviceTab, setDeviceTab] = useState<'audioinput' | 'audiooutput'>('audioinput')
   const deviceMenuRef = useRef<HTMLDivElement>(null)
@@ -286,10 +292,81 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   useEffect(() => {
     setDeviceMenu(false)
     setReactionPicker(false)
+    setHandsPanel(false)
     setAddPeople(false)
     setPeopleSearch('')
     setPeopleSelection([])
   }, [callId])
+
+  useEffect(() => {
+    if (!currentCallId || myStatus !== 'joined') return
+    let stopped = false
+    const since = new Date().toISOString()
+    const seen = new Set<number>()
+    const show = (emoji: string) => {
+      if (!callEmojis.includes(emoji)) return
+      setReaction(emoji)
+      if (reactionTimer.current) window.clearTimeout(reactionTimer.current)
+      reactionTimer.current = window.setTimeout(() => setReaction(''), 2500)
+    }
+    const read = async () => {
+      const result = await client.from('chat_call_signals').select('id,payload')
+        .eq('call_id', currentCallId).eq('recipient_id', me.id)
+        .eq('payload->>type', 'reaction').gte('created_at', since).order('id', { ascending: false }).limit(100)
+      if (stopped || result.error) return
+      for (const row of [...(result.data ?? [])].reverse()) {
+        if (seen.has(row.id)) continue
+        seen.add(row.id)
+        show(row.payload?.emoji)
+      }
+    }
+    const channel = client.channel(`gochat-reactions-${currentCallId}-${crypto.randomUUID()}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_call_signals', filter: `recipient_id=eq.${me.id}` }, () => void read())
+      .subscribe(() => void read())
+    const timer = window.setInterval(() => void read(), 3000)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+      if (reactionTimer.current) window.clearTimeout(reactionTimer.current)
+      setReaction('')
+      void client.removeChannel(channel)
+    }
+  }, [client, currentCallId, me.id, myStatus])
+
+  useEffect(() => {
+    setRaisedHands([])
+    if (!currentCallId || myStatus !== 'joined') return
+    let stopped = false
+    let request = 0
+    let previous: Map<string, string> | null = null
+    let sound: HTMLAudioElement | undefined
+    const read = async () => {
+      const sequence = ++request
+      const result = await client.rpc('chat_call_raised_hands', { p_call_id: currentCallId })
+      if (stopped || sequence !== request || result.error) return
+      const hands = (result.data ?? []) as RaisedHand[]
+      if (previous && previous.size === 0 && hands.length > 0 && !handSoundMuted.current) {
+        sound?.pause()
+        sound = new Audio('/sounds/gochat/hand-raised.wav')
+        void sound.play().catch(() => undefined)
+      }
+      previous = new Map(hands.map(hand => [hand.id, hand.raisedAt]))
+      setRaisedHands(hands)
+      if (!hands.length) setHandsPanel(false)
+    }
+    const channel = client.channel(`gochat-hands-${currentCallId}-${crypto.randomUUID()}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_call_signals', filter: `recipient_id=eq.${me.id}` }, payload => {
+        if (payload.new.call_id === currentCallId && payload.new.payload?.type === 'hand') void read()
+      }).subscribe(() => void read())
+    const timer = window.setInterval(() => void read(), 3000)
+    void read()
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+      sound?.pause()
+      void client.removeChannel(channel)
+    }
+  }, [client, currentCallId, me.id, myStatus])
 
   useEffect(() => {
     if (!currentCallId || myStatus !== 'joined') return
@@ -729,6 +806,19 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const expandedCall = call?.kind === 'group' || (call?.participants.filter(person => ['joined', 'invited'].includes(person.status)).length ?? 0) > 2
   const name = call?.kind === 'group' ? (call?.title || 'Group call') : call?.participants.find(person => person.id !== me.id)?.name ?? 'Voice call'
   const joined = call?.participants.filter(person => person.status === 'joined') ?? []
+  const myHandRaised = raisedHands.some(hand => hand.id === me.id)
+  const setHand = async (raised: boolean) => {
+    if (!call || handBusy) return
+    setHandBusy(true)
+    setReactionPicker(false)
+    try {
+      const result = await client.rpc('chat_call_set_hand', { p_call_id: call.id, p_raised: raised })
+      if (result.error) { setError(result.error.message); return }
+      setRaisedHands(current => raised
+        ? [...current.filter(hand => hand.id !== me.id), { id: me.id, raisedAt: new Date().toISOString() }]
+        : current.filter(hand => hand.id !== me.id))
+    } finally { setHandBusy(false) }
+  }
   const available = callContacts.filter(person => person.name.toLowerCase().includes(peopleSearch.trim().toLowerCase()))
   const frequent = peopleSearch.trim() ? [] : available.map(person => ({
     person, count: calls.filter(previous => previous.id !== call?.id && previous.participants.some(p => p.id === person.id && p.joinedAt)).length,
@@ -785,6 +875,11 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
       </div>
       <div className="relative flex min-h-0 flex-1 gap-2 overflow-hidden">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center overflow-auto rounded-xl bg-[#11191d] text-center">
+        {expandedCall && raisedHands.length > 0 && <button aria-label="View raised hands" aria-expanded={handsPanel}
+          onClick={() => { setHandsPanel(value => !value); setAddPeople(false) }}
+          className="absolute left-3 top-3 z-10 flex cursor-pointer items-center gap-2 rounded-full bg-[#273239] px-3 py-2 text-sm text-white hover:bg-[#344149]">
+          <Hand size={16} className="text-[#f4ca75]"/>{raisedHands.length} {raisedHands.length === 1 ? 'hand' : 'hands'} raised
+        </button>}
         {call.mediaType === 'video' && myStatus === 'joined' && Object.keys(videoStreams).length > 0 ? <>
           <div className="grid h-full w-full auto-rows-fr grid-cols-2 gap-2 p-2">
             {Object.entries(videoStreams).map(([id, stream]) => <div key={id} className="min-h-0 overflow-hidden rounded-xl bg-[#20292d]">
@@ -792,7 +887,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             </div>)}
           </div>
         </> : expandedCall ? <>
-          <div className="flex max-w-[900px] flex-wrap justify-center gap-5">{joined.map(person => <div key={person.id} className="flex w-36 flex-col items-center gap-2"><div className="flex size-[112px] items-center justify-center overflow-hidden rounded-full bg-[#344149] text-4xl text-white">{person.avatar ? <Image src={person.avatar} alt="" width={112} height={112} unoptimized className="size-full object-cover"/> : person.name.charAt(0).toUpperCase()}</div><span className="w-full truncate text-white">{person.id === me.id ? 'You' : person.name}</span><span className="text-xs text-[#aeb8bd]">{peerStates[person.id] === 'failed' ? 'Reconnecting…' : ''}</span></div>)}</div>
+          <div className="flex max-w-[900px] flex-wrap justify-center gap-5">{joined.map(person => <div key={person.id} className="flex w-36 flex-col items-center gap-2"><div className="flex size-[112px] items-center justify-center overflow-hidden rounded-full bg-[#344149] text-4xl text-white">{person.avatar ? <Image src={person.avatar} alt="" width={112} height={112} unoptimized className="size-full object-cover"/> : person.name.charAt(0).toUpperCase()}</div>{raisedHands.some(hand => hand.id === person.id) && <span className="flex items-center gap-1 text-xs text-[#f4ca75]"><Hand size={14}/>Hand raised</span>}<span className="w-full truncate text-white">{person.id === me.id ? 'You' : person.name}</span><span className="text-xs text-[#aeb8bd]">{peerStates[person.id] === 'failed' ? 'Reconnecting…' : ''}</span></div>)}</div>
           {call.kind === 'group' && <div className="mt-6 text-2xl text-white">{name}</div>}
           <p className="mt-3 text-[#b4bdc0]">{durationLabel(call.startedAt, tick)}</p>
         </> : <>
@@ -807,6 +902,25 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
         {(connection.startsWith('Connection lost') || connection === 'Unable to connect' || connection.includes('Reconnect to try again')) && <button className="mt-3 rounded-full bg-[#273239] px-5 py-2 text-sm" onClick={() => setRetryNonce(value => value + 1)}>Reconnect</button>}
         {error && <p role="alert" className="mt-4 max-w-lg px-4 text-sm text-[#ffadad]">{error}</p>}
         {reaction && <div role="status" aria-label="Call reaction" className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-[#273239] px-4 py-2 text-3xl shadow-lg">{reaction}</div>}
+        {handsPanel && expandedCall && <aside aria-label="Raised hands" className="absolute inset-y-0 right-0 z-20 flex w-[min(280px,100%)] flex-col rounded-xl bg-[#20292d] p-3 text-left text-white shadow-xl">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-base font-semibold">Raised hands ({raisedHands.length})</h3>
+            <button aria-label="Close raised hands" onClick={() => setHandsPanel(false)} className="cursor-pointer rounded-full p-2 hover:bg-white/10"><X size={18}/></button>
+          </div>
+          <div className="min-h-0 overflow-y-auto">
+            {raisedHands.map((hand, index) => {
+              const person = joined.find(item => item.id === hand.id)
+              if (!person) return null
+              return <div key={hand.id} className="flex items-center gap-2 rounded-lg px-2 py-2">
+                <span className="flex size-7 items-center justify-center rounded-full bg-[#344149] text-sm">{index + 1}</span>
+                <span className="min-w-0 flex-1 truncate text-sm">{hand.id === me.id ? 'You' : person.name}</span>
+                {hand.id === me.id
+                  ? <button disabled={handBusy} onClick={() => void setHand(false)} className="cursor-pointer text-sm text-[#27c27d]">Lower</button>
+                  : <Hand size={16} className="text-[#f4ca75]"/>}
+              </div>
+            })}
+          </div>
+        </aside>}
       </div>
         {addPeople && <aside className="gochat-call-add-people absolute inset-y-0 right-0 z-10 flex w-[min(360px,100%)] shrink-0 flex-col rounded-xl bg-[#11191d] p-4 text-left text-white sm:static sm:w-[clamp(240px,26%,360px)]">
           <div className="flex items-center gap-3">
@@ -891,6 +1005,12 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
                 if (reactionTimer.current) window.clearTimeout(reactionTimer.current)
                 reactionTimer.current = window.setTimeout(() => setReaction(''), 2500)
               }}>{emoji}</button>)}
+              {expandedCall && myStatus === 'joined' && <button disabled={handBusy}
+                aria-label={myHandRaised ? 'Lower hand' : 'Raise hand'}
+                onClick={() => void setHand(!myHandRaised)}
+                className="flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border-l border-white/20 px-2 py-1 text-sm hover:bg-white/10">
+                <Hand size={20} className="text-[#f4ca75]"/>{myHandRaised ? 'Lower' : 'Raise'}
+              </button>}
             </div>}
           </div>
           <button title="Add people" aria-label="Add people" aria-expanded={addPeople} onClick={() => { setAddPeople(value => !value); setDeviceMenu(false); setReactionPicker(false) }} className={`cursor-pointer rounded-xl p-3 hover:bg-white/10 ${addPeople ? 'bg-white/10' : ''}`}><UserPlus/></button>

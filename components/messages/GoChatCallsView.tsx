@@ -16,9 +16,6 @@ export type GoChatHistoryEntry = {
   related?: GoChatHistoryEntry[]
 }
 
-const filters = [ ['all', 'All'], ['voice', 'Voice'], ['video', 'Video'], ['missed', 'Missed'] ] as const
-type Filter = typeof filters[number][0]
-
 function historyTime(value: string) {
   const date = new Date(value)
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -34,7 +31,6 @@ function historyLabel(entry: GoChatHistoryEntry) {
 
 export function GoChatCallsList({ selected, onSelect, onNewCall, navigation }: { selected: string | null; onSelect: (entry: GoChatHistoryEntry) => void; onNewCall: () => void; navigation: ReactNode }) {
   const client = useMemo(() => createClient(), [])
-  const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
   const [entries, setEntries] = useState<GoChatHistoryEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -51,12 +47,12 @@ export function GoChatCallsList({ selected, onSelect, onNewCall, navigation }: {
     else groups.push([entry])
     return groups
   }, []), [entries])
-  useEffect(() => { setOffset(0) }, [filter, search])
+  useEffect(() => { setOffset(0) }, [search])
   useEffect(() => {
     let live = true
     setLoading(true); setError(false)
     const timer = window.setTimeout(() => {
-      void Promise.resolve(client.rpc('chat_call_history', { p_filter: filter, p_search: search.trim(), p_offset: offset })).then(result => {
+      void Promise.resolve(client.rpc('chat_call_history', { p_filter: 'all', p_search: search.trim(), p_offset: offset })).then(result => {
         if (!live) return
         if (result.error) { setError(true); return }
         const rows = (result.data ?? []) as GoChatHistoryEntry[]
@@ -65,14 +61,13 @@ export function GoChatCallsList({ selected, onSelect, onNewCall, navigation }: {
       }).catch(() => { if (live) setError(true) }).finally(() => { if (live) setLoading(false) })
     }, search ? 250 : 0)
     return () => { live = false; window.clearTimeout(timer) }
-  }, [client, filter, search, offset, retry])
+  }, [client, search, offset, retry])
   return <>
     <div className="shrink-0 border-b border-[#e5e8e0] px-[14px] pb-[10px] pt-3">
       <div className="flex items-center gap-2"><div className="relative min-w-0 flex-1"><Search aria-hidden="true" className="crm-toolbar-search-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/>
         <input type="search" aria-label="Search calls" placeholder="Search calls" value={search} onChange={event => { setSearch(event.target.value); setOffset(0) }} className="form-field search-input-with-icon crm-toolbar-search gochat-search-field h-9 w-full !text-[13px]"/>
       </div><button type="button" onClick={onNewCall} aria-label="New call" title="New call" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#d6dad0] bg-[#fdfdfa] text-[#15201c] hover:bg-[#f2f4ee]"><PhoneCall size={16}/></button></div>
       {navigation}
-      <div className="mt-2 flex gap-1.5 overflow-x-auto" aria-label="Call filters">{filters.map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => { setFilter(key); setOffset(0) }} className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs ${filter === key ? 'border-[#1d4b40] bg-[#1d4b40] text-white' : 'border-[#d6dad0] text-[#47534d]'}`}>{label}</button>)}</div>
     </div>
     <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1">
       {loading && !offset ? <p className="p-5 text-sm text-[#66726c]">Loading calls…</p> : error ? <div className="p-5 text-sm text-[#66726c]">Could not load call history. <button className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : !entries.length ? <p className="p-5 text-sm text-[#66726c]">No calls found.</p> : runs.map(run => { const entry = run[0]; return <button type="button" key={entry.id} onClick={() => onSelect({ ...entry, related: run })} aria-current={selected === entry.id ? 'true' : undefined} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left ${selected === entry.id ? 'bg-[var(--crm-app-bg)]' : 'hover:bg-[#f8f9f6]'}`}>

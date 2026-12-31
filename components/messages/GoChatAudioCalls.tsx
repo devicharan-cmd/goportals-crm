@@ -72,8 +72,61 @@ function HangUpIcon() {
 }
 
 // Keep one audio context unlocked by a user gesture for call alerts.
-function useCallRingtone(mode: 'incoming' | 'outgoing' | null, muted: boolean, popup: Window | null) {
+function useCallRingtone(mode: 'incoming' | 'outgoing' | null, muted: boolean, popup: Window | null, call: Call | null, calls: Call[], meId: string) {
   const context = useRef<AudioContext | null>(null)
+  const buffers = useRef(new Map<string, AudioBuffer>())
+  const previousCall = useRef<{ id: string; accepted: boolean; caller: boolean } | null>(null)
+  const playedEnd = useRef<string | null>(null)
+  const mutedRef = useRef(muted)
+  mutedRef.current = muted
+  const loadTone = useCallback(async (audio: AudioContext, name: string) => {
+    const cached = buffers.current.get(name)
+    if (cached) return cached
+    const response = await fetch(`/sounds/gochat/${name}.wav`)
+    if (!response.ok) throw new Error('Call sound unavailable')
+    const buffer = await audio.decodeAudioData(await response.arrayBuffer())
+    buffers.current.set(name, buffer)
+    return buffer
+  }, [])
+  const playEnd = useCallback((id: string) => {
+    if (playedEnd.current === id) return
+    playedEnd.current = id
+    if (previousCall.current?.id === id) previousCall.current = null
+    if (mutedRef.current) return
+    let audio: AudioContext
+    try {
+      audio = context.current ?? new AudioContext()
+      context.current = audio
+      if (audio.state === 'suspended') void audio.resume().catch(() => undefined)
+    } catch { return }
+    void loadTone(audio, 'hangup').then(buffer => {
+      if (audio.state !== 'running') return
+      const source = audio.createBufferSource()
+      source.buffer = buffer
+      source.connect(audio.destination)
+      source.onended = () => source.disconnect()
+      source.start()
+    }).catch(() => undefined)
+  }, [loadTone])
+  useEffect(() => {
+    if (call && call.status !== 'ended') {
+      const mine = call.participants.find(person => person.id === meId)
+      if (mine?.status === 'joined' || mine?.status === 'invited') {
+        const prior = previousCall.current
+        previousCall.current = {
+          id: call.id,
+          accepted: mine.status === 'joined' && !!call.startedAt || (prior?.id === call.id && prior.accepted) || false,
+          caller: call.callerId === meId,
+        }
+      }
+    }
+    const prior = previousCall.current
+    if (!prior) return
+    const ended = calls.find(item => item.id === prior.id && item.status === 'ended')
+    if (!ended) return
+    previousCall.current = null
+    if (prior.accepted || (prior.caller && ended.endReason === 'declined')) playEnd(prior.id)
+  }, [call, calls, meId, playEnd])
   useEffect(() => {
     const unlock = () => {
       try {
@@ -104,37 +157,52 @@ function useCallRingtone(mode: 'incoming' | 'outgoing' | null, muted: boolean, p
       context.current = audio
       if (audio.state === 'suspended') void audio.resume().catch(() => undefined)
     } catch { return }
-    const playing = new Set<OscillatorNode>()
-    const ring = () => {
-      if (audio.state !== 'running') return
-      const now = audio.currentTime
-      const bursts = mode === 'incoming' ? [0, 0.32] : [0]
-      for (const offset of bursts) {
-        const duration = mode === 'incoming' ? 0.22 : 0.85
+    if (mode === 'outgoing') {
+      const playing = new Set<OscillatorNode>()
+      const ring = () => {
+        if (audio.state !== 'running') return
+        const now = audio.currentTime
         const gain = audio.createGain()
-        gain.gain.setValueAtTime(0, now + offset)
-        gain.gain.linearRampToValueAtTime(0.045, now + offset + 0.025)
-        gain.gain.setValueAtTime(0.045, now + offset + duration - 0.04)
-        gain.gain.linearRampToValueAtTime(0, now + offset + duration)
+        gain.gain.setValueAtTime(0, now)
+        gain.gain.linearRampToValueAtTime(0.045, now + 0.025)
+        gain.gain.setValueAtTime(0.045, now + 0.85 - 0.04)
+        gain.gain.linearRampToValueAtTime(0, now + 0.85)
         gain.connect(audio.destination)
-        for (const frequency of mode === 'incoming' ? [660, 880] : [440, 480]) {
+        let remaining = 2
+        for (const frequency of [440, 480]) {
           const tone = audio.createOscillator()
           tone.frequency.value = frequency
           tone.connect(gain)
           playing.add(tone)
-          tone.onended = () => { playing.delete(tone); tone.disconnect() }
-          tone.start(now + offset)
-          tone.stop(now + offset + duration)
+          tone.onended = () => { playing.delete(tone); tone.disconnect(); if (--remaining === 0) gain.disconnect() }
+          tone.start(now)
+          tone.stop(now + 0.85)
         }
       }
+      ring()
+      const timer = window.setInterval(ring, 3000)
+      return () => {
+        window.clearInterval(timer)
+        playing.forEach(tone => { try { tone.stop(); tone.disconnect() } catch { /* Already stopped. */ } })
+      }
     }
-    ring()
-    const timer = window.setInterval(ring, mode === 'incoming' ? 2200 : 3000)
+    let source: AudioBufferSourceNode | undefined
+    let stopped = false
+    void loadTone(audio, mode).then(buffer => {
+      if (stopped || audio.state !== 'running') return
+      source = audio.createBufferSource()
+      source.buffer = buffer
+      source.loop = true
+      source.connect(audio.destination)
+      source.start()
+    }).catch(() => undefined)
     return () => {
-      window.clearInterval(timer)
-      playing.forEach(tone => { try { tone.stop(); tone.disconnect() } catch { /* Already stopped. */ } })
+      stopped = true
+      try { source?.stop() } catch { /* Already stopped. */ }
+      source?.disconnect()
     }
-  }, [mode, muted])
+  }, [mode, muted, loadTone])
+  return playEnd
 }
 export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: string }; openChat: (id: string) => void }>(function GoChatAudioCalls({ me, openChat }, ref) {
   const client = useMemo(() => createClient(), [])
@@ -191,11 +259,14 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const myStatus = call?.participants.find(person => person.id === me.id)?.status
   const currentCallId = call?.id
   const currentCallStatus = call?.status
-  useCallRingtone(
+  const playEndTone = useCallRingtone(
     call?.status !== 'ended' && myStatus === 'invited' ? 'incoming' :
       call?.status === 'ringing' && call.callerId === me.id ? 'outgoing' : null,
     speakerMuted,
-    callPopup
+    callPopup,
+    call,
+    calls,
+    me.id
   )
 
   useEffect(() => {
@@ -523,6 +594,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     if (result.error) { releasePendingMicrophone(); setError(result.error.message); return }
     if (action === 'join') { setCallId(call.id) }
     if (action !== 'join') {
+      playEndTone(call.id)
       releasePendingMicrophone()
       closeSession()
       setCalls(current => current.map(item => item.id !== call.id ? item : {

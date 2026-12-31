@@ -10,6 +10,18 @@ import { createClient } from '@/lib/supabase/client'
 
 export type AudioCallChat = { id: string; kind: 'direct' | 'group'; title: string; members: { id: string; name: string; avatar: string | null }[] }
 type CallPerson = { id: string; name: string; avatar: string | null; status: 'invited' | 'joined' | 'declined' | 'left'; joinedAt: string | null }
+type ParticipantNotice = { key: number; name: string; action: 'joined' | 'left' }
+type ParticipantEvent = { id: string; profileId: string; name: string; action: 'joined' | 'left'; playJoinSound: boolean }
+
+function ParticipantNoticeItem({ notice, dismiss }: { notice: ParticipantNotice; dismiss: (key: number) => void }) {
+  useEffect(() => {
+    const timer = window.setTimeout(() => dismiss(notice.key), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice.key, dismiss])
+  return <div className="max-w-full rounded-full bg-[#273239] px-4 py-2 text-center text-sm text-[#f1f4f5] shadow-lg">
+    {notice.name} {notice.action} the call
+  </div>
+}
 type RaisedHand = { id: string; raisedAt: string }
 type Call = { id: string; conversationId: string; kind?: 'direct' | 'group'; title?: string | null; callerId: string; transport: 'mesh' | 'room'; mediaType: 'voice' | 'video'; status: 'ringing' | 'active' | 'ended'; createdAt: string; expiresAt?: string; serverNow?: string; localExpiry?: number; startedAt: string | null; endedAt: string | null; endReason: string | null; participants: CallPerson[] }
 type Config = { transport: 'mesh'; iceServers: RTCIceServer[] } | { transport: 'room'; url: string; token: string }
@@ -261,6 +273,61 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const myStatus = call?.participants.find(person => person.id === me.id)?.status
   const currentCallId = call?.id
   const currentCallStatus = call?.status
+  const participantFeedActive = !!currentCallId && myStatus === 'joined' && currentCallStatus !== 'ended'
+  const [participantNotices, setParticipantNotices] = useState<ParticipantNotice[]>([])
+  const expandedNotices = useRef(false)
+  expandedNotices.current = call?.kind === 'group' || (call?.participants.length ?? 0) > 2
+  const dismissParticipantNotice = useCallback((key: number) => {
+    setParticipantNotices(current => current.filter(notice => notice.key !== key))
+  }, [])
+  useEffect(() => {
+    setParticipantNotices([])
+    if (!currentCallId || !participantFeedActive) return
+    let cancelled = false
+    let fetching = false
+    let cursor = '0'
+    let initialized = false
+    let joinedSound: HTMLAudioElement | undefined
+    let pendingJoinSounds = 0
+    let playingJoinSound = false
+    const playNextJoinSound = () => {
+      if (cancelled || playingJoinSound || !pendingJoinSounds) return
+      if (handSoundMuted.current) { pendingJoinSounds = 0; return }
+      pendingJoinSounds--
+      playingJoinSound = true
+      joinedSound = new Audio('/sounds/gochat/participant-joined.wav')
+      joinedSound.onended = () => { playingJoinSound = false; playNextJoinSound() }
+      void joinedSound.play().catch(() => { playingJoinSound = false; pendingJoinSounds = 0 })
+    }
+    const readEvents = async () => {
+      if (fetching) return
+      fetching = true
+      const replay = !initialized
+      try {
+        while (!cancelled) {
+          const { data, error: failure } = await client.rpc('chat_call_participant_events_since', { p_call_id: currentCallId, p_after: cursor })
+          if (cancelled || failure) return
+          const events = (data ?? []) as ParticipantEvent[]
+          initialized = true
+          if (!events.length) return
+          cursor = events[events.length - 1].id
+          if (expandedNotices.current) {
+            const notices = events.filter(event => event.profileId !== me.id).map(event => ({ key: Number(event.id), name: event.name, action: event.action }))
+            if (notices.length) setParticipantNotices(current => [...current, ...notices])
+            if (!replay && !handSoundMuted.current) {
+              pendingJoinSounds += events.filter(event => event.profileId !== me.id && event.action === 'joined' && event.playJoinSound).length
+              playNextJoinSound()
+            }
+          }
+          if (events.length < 100) return
+        }
+      } catch { /* Retry from the last received cursor on the next poll. */ }
+      finally { fetching = false }
+    }
+    void readEvents()
+    const timer = window.setInterval(() => void readEvents(), 2000)
+    return () => { cancelled = true; window.clearInterval(timer); joinedSound?.pause() }
+  }, [currentCallId, participantFeedActive, client, me.id])
   const playEndTone = useCallRingtone(
     call?.status !== 'ended' && myStatus === 'invited' ? 'incoming' :
       call?.status === 'ringing' && call.callerId === me.id ? 'outgoing' : null,
@@ -972,6 +1039,9 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
       </div>
       <div className="relative flex min-h-0 flex-1 gap-2 overflow-hidden">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center overflow-auto rounded-xl bg-[#11191d] text-center">
+        {participantNotices.length > 0 && <div role="status" aria-live="polite" aria-atomic="false" className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-col items-center gap-2">
+          {participantNotices.slice(0, 1).map(notice => <ParticipantNoticeItem key={notice.key} notice={notice} dismiss={dismissParticipantNotice}/>)}
+        </div>}
         {expandedCall && raisedHands.length > 0 && <button aria-label="View raised hands" aria-expanded={handsPanel}
           onClick={() => { setHandsPanel(value => !value); setAddPeople(false) }}
           className="absolute left-3 top-3 z-10 flex cursor-pointer items-center gap-2 rounded-full bg-[#273239] px-3 py-2 text-sm text-white hover:bg-[#344149]">

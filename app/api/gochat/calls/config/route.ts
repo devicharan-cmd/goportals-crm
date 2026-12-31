@@ -4,7 +4,10 @@ import { createClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
 
-const fallbackIce: RTCIceServer[] = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:443'] }]
+const fallbackIce: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:443'] },
+]
 
 export async function POST(request: Request) {
   const client = await createClient()

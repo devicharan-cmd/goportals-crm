@@ -6314,7 +6314,7 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: calc(var(--contact-px) * 20) var(--contact-inset) calc(var(--contact-px) * 45);
+  padding: calc(var(--contact-px) * 20) var(--contact-inset) calc(var(--contact-px) * 20);
 }
 .gochat-info-sidebar.gochat-direct-info .gochat-info-avatar,
 .gochat-info-sidebar.gochat-direct-info .gochat-info-avatar > :first-child { width: calc(var(--contact-px) * 120); height: calc(var(--contact-px) * 120); }
@@ -6326,7 +6326,7 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
   display: flex;
   width: calc(var(--contact-px) * 76);
   height: calc(var(--contact-px) * 72);
-  margin: calc(var(--contact-px) * 8) auto 0;
+  margin: calc(var(--contact-px) * 8) auto calc(var(--contact-px) * 4);
   gap: calc(var(--contact-px) * 4);
   font-size: calc(var(--contact-px) * 12);
   line-height: calc(var(--contact-px) * 16);

@@ -3,20 +3,21 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Image from 'next/image'
-import { ChevronDown, Mic, MicOff, PhoneOff, Phone, UserPlus, X, Volume2, VolumeX, Minimize2, Maximize2 } from 'lucide-react'
+import { ChevronDown, Mic, MicOff, UserPlus, X, Lock, Smile, MessageSquare, Check, ExternalLink, Phone } from 'lucide-react'
+import goChatGlobe from '@/app/icon.png'
 import { Room, RoomEvent } from 'livekit-client'
 import { createClient } from '@/lib/supabase/client'
 
 export type AudioCallChat = { id: string; kind: 'direct' | 'group'; title: string; members: { id: string; name: string; avatar: string | null }[] }
 type CallPerson = { id: string; name: string; avatar: string | null; status: 'invited' | 'joined' | 'declined' | 'left'; joinedAt: string | null }
-type Call = { id: string; conversationId: string; callerId: string; transport: 'mesh' | 'room'; status: 'ringing' | 'active' | 'ended'; createdAt: string; startedAt: string | null; endedAt: string | null; endReason: string | null; participants: CallPerson[] }
+type Call = { id: string; conversationId: string; kind?: 'direct' | 'group'; title?: string | null; callerId: string; transport: 'mesh' | 'room'; status: 'ringing' | 'active' | 'ended'; createdAt: string; startedAt: string | null; endedAt: string | null; endReason: string | null; participants: CallPerson[] }
 type Config = { transport: 'mesh'; iceServers: RTCIceServer[]; relayAvailable: boolean } | { transport: 'room'; url: string; token: string }
 type Signal = { id: number; call_id: string; sender_id: string; payload: { type: 'offer' | 'answer' | 'candidate'; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit } }
 type Session = { key: string; stream: MediaStream; room?: Room; peers: Map<string, RTCPeerConnection>; audios: Map<string, HTMLAudioElement>; lastSignal: number; closed: boolean; ensurePeer?: (id: string) => RTCPeerConnection; signalChannel?: ReturnType<ReturnType<typeof createClient>['channel']>; signalTimer?: number }
 
 export type GoChatAudioCallHandle = { start: (chat: AudioCallChat) => void }
 
-const callError = (error: unknown) => error instanceof Error ? error.message : 'The call could not be started.'
+const callError = (error: unknown) => error instanceof Error ? error.message : typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : 'The call could not be started.'
 const durationLabel = (startedAt: string | null, tick: number) => {
   if (!startedAt) return 'Ringing…'
   const seconds = Math.max(0, Math.floor((tick - Date.parse(startedAt)) / 1000))
@@ -28,19 +29,40 @@ const nextMonthlyReset = () => {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
 }
 
-export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: string }; chats: AudioCallChat[] }>(function GoChatAudioCalls({ me, chats }, ref) {
+const callEmojis = ['👍', '❤️', '😂', '😮', '😢', '🙏']
+function HangUpIcon() {
+  return <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 6C7.9 6 4.2 7.4 1.5 9.6c-.4.3-.6.8-.5 1.3l1.1 2.9c.2.5.7.8 1.2.6l3.3-1.1c.4-.1.7-.4.7-.8V9.7a15.4 15.4 0 0 1 9.4 0v2.8c0 .4.3.7.7.8l3.3 1.1c.5.2 1-.1 1.2-.6l1.1-2.9c.2-.5-.1-1-.5-1.3C19.8 7.4 16.1 6 12 6Z"/></svg>
+}
+export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: string }; chats: AudioCallChat[]; openChat: (id: string) => void }>(function GoChatAudioCalls({ me, chats, openChat }, ref) {
   const client = useMemo(() => createClient(), [])
   const [calls, setCalls] = useState<Call[]>([])
   const [callId, setCallId] = useState<string | null>(null)
   const [groupDraft, setGroupDraft] = useState<AudioCallChat | null>(null)
   const [selectedInvitees, setSelectedInvitees] = useState<string[]>([])
   const [addPeople, setAddPeople] = useState(false)
+  const [callPopup, setCallPopup] = useState<Window | null>(null)
+  const [callHidden, setCallHidden] = useState(false)
+  const popupRef = useRef<Window | null>(null)
+  const hideOnPopupClose = useRef(true)
+  const [peopleSearch, setPeopleSearch] = useState('')
+  const [peopleSelection, setPeopleSelection] = useState<string[]>([])
+  const [callContacts, setCallContacts] = useState<{ id: string; name: string; avatar: string | null }[]>([])
+  const [contactsLoading, setContactsLoading] = useState(false)
+  const [contactsError, setContactsError] = useState('')
+  const [reactionPicker, setReactionPicker] = useState(false)
+  const reactionPickerRef = useRef<HTMLDivElement>(null)
+  const [reaction, setReaction] = useState('')
+  const reactionTimer = useRef<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [minimized, setMinimized] = useState(false)
+  const [callPosition, setCallPosition] = useState<{ x: number; y: number } | null>(null)
+  const callWindowRef = useRef<HTMLDivElement>(null)
+  const dragOffset = useRef<{ x: number; y: number } | null>(null)
   const [muted, setMuted] = useState(false)
   const [speakerMuted, setSpeakerMuted] = useState(false)
   const [deviceMenu, setDeviceMenu] = useState(false)
+  const [deviceTab, setDeviceTab] = useState<'audioinput' | 'audiooutput'>('audioinput')
+  const deviceMenuRef = useRef<HTMLDivElement>(null)
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
   const [microphoneId, setMicrophoneId] = useState<string>('')
   const [speakerId, setSpeakerId] = useState<string>('')
@@ -58,6 +80,158 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const chat = chats.find(item => item.id === call?.conversationId)
   const currentCallId = call?.id
   const currentCallStatus = call?.status
+
+  useEffect(() => {
+    if (!addPeople || !currentCallId) return
+    let live = true
+    setContactsLoading(true)
+    setContactsError('')
+    setCallContacts([])
+    void Promise.resolve(client.rpc('chat_call_directory', { p_call_id: currentCallId })).then(result => {
+      if (!live) return
+      setContactsLoading(false)
+      if (result.error) setContactsError('Could not load contacts. Close and reopen this panel to try again.')
+      else setCallContacts((result.data ?? []) as { id: string; name: string; avatar: string | null }[])
+    }).catch(() => {
+      if (live) { setContactsLoading(false); setContactsError('Could not load contacts. Close and reopen this panel to try again.') }
+    })
+    return () => { live = false }
+  }, [addPeople, currentCallId, client])
+
+  const openCallWindow = useCallback(() => {
+    if (popupRef.current && !popupRef.current.closed) { popupRef.current.focus(); return }
+    const popup = window.open('', 'gochat-voice-call', 'popup=yes,width=940,height=720,resizable=yes,scrollbars=yes')
+    if (!popup) { setCallHidden(false); return }
+    popupRef.current = popup
+    popup.document.title = 'GoChat'
+    popup.document.body.style.cssText = 'margin:0;background:#0b1419;'
+    popup.document.body.textContent = ''
+    const base = popup.document.createElement('base')
+    base.href = document.baseURI
+    popup.document.head.appendChild(base)
+    for (const source of document.querySelectorAll('link[rel="stylesheet"], style')) {
+      popup.document.head.appendChild(source.cloneNode(true))
+    }
+    hideOnPopupClose.current = true
+    popup.addEventListener('pagehide', () => {
+      if (popupRef.current === popup) {
+        popupRef.current = null
+        setCallPopup(null)
+        setCallHidden(hideOnPopupClose.current)
+      }
+    }, { once: true })
+    setCallHidden(false)
+    setCallPopup(popup)
+  }, [])
+
+  useEffect(() => () => {
+    hideOnPopupClose.current = false
+    popupRef.current?.close()
+  }, [])
+
+  useEffect(() => {
+    if (!currentCallId || currentCallStatus === 'ended') {
+      hideOnPopupClose.current = false
+      popupRef.current?.close()
+      setCallHidden(false)
+    }
+  }, [currentCallId, currentCallStatus])
+
+  useEffect(() => {
+    if (!deviceMenu) return
+    const targetDocument = callPopup?.document ?? document
+    const outside = (event: PointerEvent) => {
+      if (event.target && !deviceMenuRef.current?.contains(event.target as Node)) setDeviceMenu(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDeviceMenu(false)
+        deviceMenuRef.current?.querySelector('button')?.focus()
+      }
+    }
+    targetDocument.addEventListener('pointerdown', outside)
+    targetDocument.addEventListener('keydown', escape)
+    return () => {
+      targetDocument.removeEventListener('pointerdown', outside)
+      targetDocument.removeEventListener('keydown', escape)
+    }
+  }, [deviceMenu, callPopup])
+
+  useEffect(() => {
+    if (!reactionPicker) return
+    const targetDocument = callPopup?.document ?? document
+    const outside = (event: PointerEvent) => {
+      if (event.target && !reactionPickerRef.current?.contains(event.target as Node)) setReactionPicker(false)
+    }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setReactionPicker(false) }
+    targetDocument.addEventListener('pointerdown', outside)
+    targetDocument.addEventListener('keydown', escape)
+    return () => {
+      targetDocument.removeEventListener('pointerdown', outside)
+      targetDocument.removeEventListener('keydown', escape)
+    }
+  }, [reactionPicker, callPopup])
+
+  useEffect(() => {
+    setDeviceMenu(false)
+    setReactionPicker(false)
+    setAddPeople(false)
+    setPeopleSearch('')
+    setPeopleSelection([])
+  }, [callId])
+
+  useEffect(() => {
+    if (!currentCallId || myStatus !== 'joined') return
+    let stopped = false
+    const since = new Date().toISOString()
+    const seen = new Set<number>()
+    const show = (emoji: string) => {
+      if (!callEmojis.includes(emoji)) return
+      setReaction(emoji)
+      if (reactionTimer.current) window.clearTimeout(reactionTimer.current)
+      reactionTimer.current = window.setTimeout(() => setReaction(''), 2500)
+    }
+    const read = async () => {
+      const result = await client.from('chat_call_signals').select('id,payload')
+        .eq('call_id', currentCallId).eq('recipient_id', me.id)
+        .eq('payload->>type', 'reaction').gte('created_at', since).order('id', { ascending: false }).limit(100)
+      if (stopped || result.error) return
+      for (const row of [...(result.data ?? [])].reverse()) {
+        if (seen.has(row.id)) continue
+        seen.add(row.id)
+        show(row.payload?.emoji)
+      }
+    }
+    const channel = client.channel(`gochat-reactions-${currentCallId}-${crypto.randomUUID()}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_call_signals', filter: `recipient_id=eq.${me.id}` }, () => void read())
+      .subscribe(() => void read())
+    const timer = window.setInterval(() => void read(), 3000)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+      if (reactionTimer.current) window.clearTimeout(reactionTimer.current)
+      setReaction('')
+      void client.removeChannel(channel)
+    }
+  }, [client, currentCallId, me.id, myStatus])
+
+  useEffect(() => {
+    setCallPosition(null)
+    dragOffset.current = null
+  }, [currentCallId])
+
+  useEffect(() => {
+    const resize = () => {
+      const rect = callWindowRef.current?.getBoundingClientRect()
+      if (!rect) return
+      setCallPosition(position => position && ({
+        x: Math.max(0, Math.min(position.x, window.innerWidth - rect.width)),
+        y: Math.max(0, Math.min(position.y, window.innerHeight - rect.height)),
+      }))
+    }
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
 
   useEffect(() => {
     if (currentCallStatus !== 'ended' && myStatus === 'joined' && callId !== currentCallId) setCallId(currentCallId ?? null)
@@ -95,39 +269,53 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const begin = useCallback(async (target: AudioCallChat, invitees: string[]) => {
     if (starting.current) return
     if (!invitees.length) { setError('Choose someone to call.'); return }
+    openCallWindow()
     starting.current = true
     setBusy(true); setError(null)
     try {
       const transport = target.kind === 'direct' ? 'mesh' : 'room'
       const result = await client.rpc('chat_call_start', { p_conversation_id: target.id, p_invitees: invitees, p_transport: transport })
-      if (result.error) { setError(result.error.message); return }
-      setGroupDraft(null); setCallId(result.data as string); setMinimized(false); void refresh()
+      if (result.error) { hideOnPopupClose.current = false; popupRef.current?.close(); setError(result.error.message); return }
+      setGroupDraft(null); setCallId(result.data as string); void refresh()
     } catch (failure) {
+      hideOnPopupClose.current = false
+      popupRef.current?.close()
       setError(callError(failure))
     } finally { starting.current = false; setBusy(false) }
-  }, [client, refresh])
+  }, [client, refresh, openCallWindow])
 
   const start = useCallback((target: AudioCallChat) => {
     setError(null)
     if (calls.some(item => item.status !== 'ended' && item.participants.some(person => person.id === me.id && ['invited', 'joined'].includes(person.status)))) {
+      openCallWindow()
       setCallId(calls.find(item => item.status !== 'ended' && item.participants.some(person => person.id === me.id && ['invited', 'joined'].includes(person.status)))?.id ?? null)
-      setMinimized(false)
       return
     }
     if (target.kind === 'group') { setGroupDraft(target); setSelectedInvitees(target.members.filter(person => person.id !== me.id).slice(0, 31).map(person => person.id)); return }
     const other = target.members.find(person => person.id !== me.id)
     if (other) void begin(target, [other.id])
-  }, [begin, calls, me.id])
+  }, [begin, calls, me.id, openCallWindow])
   useImperativeHandle(ref, () => ({ start }), [start])
 
   async function act(action: 'join' | 'decline' | 'leave' | 'end') {
     if (!call || busy) return
+    if (action === 'join') openCallWindow()
     setBusy(true); setError(null)
     const result = await client.rpc('chat_call_act', { p_call_id: call.id, p_action: action })
     setBusy(false)
     if (result.error) { setError(result.error.message); return }
-    if (action === 'join') { setCallId(call.id); setMinimized(false) }
-    if (action !== 'join') { closeSession(); setCallId(null) }
+    if (action === 'join') { setCallId(call.id) }
+    if (action !== 'join') {
+      closeSession()
+      setCalls(current => current.map(item => item.id !== call.id ? item : {
+        ...item,
+        status: action === 'end' ? 'ended' : item.status,
+        participants: item.participants.map(person => person.id === me.id
+          ? { ...person, status: action === 'decline' ? 'declined' : 'left' }
+          : person),
+      }))
+      setCallId(null)
+    }
     void refresh()
   }
 
@@ -253,6 +441,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
           for (const person of call.participants) if (person.id !== me.id && person.status === 'joined') ensure(person.id)
           const receive = async (signal: Signal) => {
             if (signal.call_id !== call.id || signal.sender_id === me.id || current.closed) return
+            if (!['offer', 'answer', 'candidate'].includes(signal.payload.type)) return
             const peer = ensure(signal.sender_id)
             if (signal.payload.type === 'candidate' && signal.payload.candidate) {
               if (!peer.remoteDescription) queued.set(signal.sender_id, [...(queued.get(signal.sender_id) ?? []), signal.payload.candidate])
@@ -349,9 +538,15 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     } catch { setError('The selected microphone is unavailable. Check its permission or choose another device.') }
   }
 
-  const name = chat?.kind === 'group' ? chat.title : call?.participants.find(person => person.id !== me.id)?.name ?? 'Voice call'
+  const expandedCall = call?.kind === 'group' || chat?.kind === 'group' || (call?.participants.filter(person => ['joined', 'invited'].includes(person.status)).length ?? 0) > 2
+  const name = call?.kind === 'group' || chat?.kind === 'group' ? (call?.title || chat?.title || 'Group call') : call?.participants.find(person => person.id !== me.id)?.name ?? 'Voice call'
   const joined = call?.participants.filter(person => person.status === 'joined') ?? []
-  const available = chat?.members.filter(person => person.id !== me.id && !call?.participants.some(invited => invited.id === person.id && ['joined', 'invited'].includes(invited.status))) ?? []
+  const available = callContacts.filter(person => person.name.toLowerCase().includes(peopleSearch.trim().toLowerCase()))
+  const frequent = peopleSearch.trim() ? [] : available.map(person => ({
+    person, count: calls.filter(previous => previous.id !== call?.id && previous.participants.some(p => p.id === person.id && p.joinedAt)).length,
+  })).filter(item => item.count > 0).sort((a, b) => b.count - a.count).slice(0, 3).map(item => item.person)
+  const otherContacts = available.filter(person => !frequent.some(item => item.id === person.id))
+  const remainingSlots = Math.max(0, (call?.transport === 'mesh' ? 6 : 32) - (call?.participants.filter(person => ['joined', 'invited'].includes(person.status)).length ?? 0))
 
   if (typeof document === 'undefined') return null
   return createPortal(<>
@@ -364,26 +559,145 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
         <button disabled={busy || !selectedInvitees.length} onClick={() => void begin(groupDraft, selectedInvitees)} className="mt-4 w-full rounded-full bg-[#1daa61] px-4 py-3 font-medium text-white disabled:opacity-50">Call {selectedInvitees.length} {selectedInvitees.length === 1 ? 'person' : 'people'}</button>
       </div>
     </div>}
-    {call && call.status !== 'ended' && (myStatus === 'invited' || myStatus === 'joined') && <div className={`fixed z-[140] bg-[#0b1419] text-white shadow-2xl ${minimized ? 'bottom-5 right-5 w-80 rounded-2xl p-4' : 'inset-0 flex flex-col p-[10px]'}`} role="dialog" aria-label="Voice call" aria-modal={!minimized}>
-      <div className="flex items-center justify-between gap-3 px-2 py-2 text-sm"><span className="flex items-center gap-2"><Phone size={18} className="text-[#27c27d]"/> GoChat voice call</span><span className="text-[#b4bdc0]">Encrypted audio</span><button aria-label={minimized ? 'Expand call' : 'Minimize call'} onClick={() => setMinimized(value => !value)}>{minimized ? <Maximize2 size={18}/> : <Minimize2 size={18}/>}</button></div>
-      {!minimized && <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center rounded-xl bg-[#11191d] text-center">
-        <div className="flex flex-wrap justify-center gap-4">{(chat?.kind === 'group' ? joined : call.participants.filter(person => person.id !== me.id)).map(person => <div key={person.id} className="flex w-36 flex-col items-center gap-2"><div className="flex size-[112px] items-center justify-center overflow-hidden rounded-full bg-[#344149] text-4xl">{person.avatar ? <Image src={person.avatar} alt="" width={112} height={112} unoptimized className="size-full object-cover"/> : person.name.charAt(0).toUpperCase()}</div><span className="w-full truncate">{person.id === me.id ? 'You' : person.name}</span><span className="text-xs text-[#aeb8bd]">{peerStates[person.id] === 'failed' ? 'Reconnecting…' : person.status === 'invited' ? 'Ringing…' : peerStates[person.id] === 'connected' ? 'Connected' : ''}</span></div>)}</div>
-        <h2 className="mt-6 text-2xl">{name}</h2><p className="mt-3 text-[#b4bdc0]">{myStatus === 'invited' ? 'Incoming voice call' : durationLabel(call.startedAt, tick)}</p>
-        {connection && <p role="status" className="mt-4 text-sm text-[#f4ca75]">{connection}</p>}
+    {call && callHidden && !callPopup && call.status !== 'ended' && (myStatus === 'invited' || myStatus === 'joined') && <button type="button" onClick={openCallWindow} className="fixed bottom-5 right-5 z-[140] flex items-center gap-2 rounded-full bg-[#0b1419] px-5 py-3 text-white shadow-xl"><Phone size={18}/>Return to call</button>}
+    {call && (!callHidden || callPopup) && call.status !== 'ended' && (myStatus === 'invited' || myStatus === 'joined') && createPortal(<div ref={callWindowRef} style={callPopup ? { position: 'fixed', inset: 0, margin: 0, width: '100%', height: '100%', borderRadius: 0 } : {
+      ...(callPosition ? { left: callPosition.x, top: callPosition.y, right: 'auto', bottom: 'auto', margin: 0 } : {}),
+    }} className="fixed inset-0 z-[140] m-auto flex h-[min(720px,calc(100vh-24px))] w-[min(940px,calc(100vw-24px))] max-h-[100vh] max-w-[100vw] min-h-[240px] min-w-[280px] flex-col overflow-hidden rounded-xl border border-[#344149] bg-[#0b1419] p-[10px] text-white shadow-2xl" role="dialog" aria-label="Voice call" aria-modal={false}>
+      <div
+        className="relative flex h-10 shrink-0 items-center justify-between gap-3 text-sm touch-none select-none cursor-default"
+        onPointerDown={event => {
+          if (callPopup || event.button !== 0 || (event.target as HTMLElement).closest('button')) return
+          const rect = callWindowRef.current?.getBoundingClientRect()
+          if (!rect) return
+          dragOffset.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={event => {
+          if (!dragOffset.current) return
+          const rect = callWindowRef.current?.getBoundingClientRect()
+          if (!rect) return
+          setCallPosition({
+            x: Math.max(0, Math.min(event.clientX - dragOffset.current.x, window.innerWidth - rect.width)),
+            y: Math.max(0, Math.min(event.clientY - dragOffset.current.y, window.innerHeight - rect.height)),
+          })
+        }}
+        onPointerUp={event => {
+          if (!dragOffset.current) return
+          dragOffset.current = null
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+        }}
+        onPointerCancel={() => { dragOffset.current = null }}
+      >
+        <span className="flex min-w-0 items-center gap-2 pl-1">
+          <Image src={goChatGlobe} alt="" width={24} height={24} className="size-6 shrink-0 rounded-full"/>
+          <span className="truncate">GoChat</span>
+        </span>
+        <span className="pointer-events-none absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap text-[#b4bdc0] max-sm:hidden"><Lock size={13}/>Encrypted audio</span>
+        {!callPopup && <button type="button" title="Open call window" aria-label="Open call window" onClick={openCallWindow} className="ml-auto rounded-lg p-2 hover:bg-white/10"><ExternalLink size={17}/></button>}
+      </div>
+      <div className="relative flex min-h-0 flex-1 gap-2 overflow-hidden">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center overflow-auto rounded-xl bg-[#11191d] text-center">
+        {expandedCall ? <>
+          <div className="flex max-w-[900px] flex-wrap justify-center gap-5">{joined.map(person => <div key={person.id} className="flex w-36 flex-col items-center gap-2"><div className="flex size-[112px] items-center justify-center overflow-hidden rounded-full bg-[#344149] text-4xl text-white">{person.avatar ? <Image src={person.avatar} alt="" width={112} height={112} unoptimized className="size-full object-cover"/> : person.name.charAt(0).toUpperCase()}</div><span className="w-full truncate text-white">{person.id === me.id ? 'You' : person.name}</span><span className="text-xs text-[#aeb8bd]">{peerStates[person.id] === 'failed' ? 'Reconnecting…' : ''}</span></div>)}</div>
+          {(call.kind === 'group' || chat?.kind === 'group') && <div className="mt-6 text-2xl text-white">{name}</div>}
+          <p className="mt-3 text-[#b4bdc0]">{durationLabel(call.startedAt, tick)}</p>
+        </> : <>
+          {call.participants.filter(person => person.id !== me.id).slice(0, 1).map(person => <div key={person.id} className="flex flex-col items-center">
+            <div className="flex size-[120px] items-center justify-center overflow-hidden rounded-full bg-[#344149] text-4xl text-white">{person.avatar ? <Image src={person.avatar} alt="" width={120} height={120} unoptimized className="size-full object-cover"/> : person.name.charAt(0).toUpperCase()}</div>
+            <div className="mt-5 max-w-[80vw] truncate text-[28px] font-normal leading-tight text-white">{person.name}</div>
+          </div>)}
+          {call.startedAt && <div aria-hidden="true" className="mt-5 h-1 w-20 rounded-full bg-[radial-gradient(circle,#28c76f_1px,transparent_1.5px)] bg-[length:6px_4px]" />}
+          <p className="mt-5 text-xl text-[#b4bdc0]">{myStatus === 'invited' ? 'Incoming voice call' : durationLabel(call.startedAt, tick)}</p>
+        </>}
+        {connection && connection !== 'Connecting…' && <p role="status" className="mt-4 text-sm text-[#f4ca75]">{connection}</p>}
         {(connection.startsWith('Connection lost') || connection === 'Unable to connect') && <button className="mt-3 rounded-full bg-[#273239] px-5 py-2 text-sm" onClick={() => setRetryNonce(value => value + 1)}>Reconnect</button>}
         {error && <p role="alert" className="mt-4 max-w-lg px-4 text-sm text-[#ffadad]">{error}</p>}
-        {addPeople && <aside className="absolute inset-y-0 right-0 w-[min(380px,100%)] overflow-y-auto border-l border-white/10 bg-[#11191d] p-5 text-left"><div className="flex justify-between"><h3 className="text-xl">Add people</h3><button aria-label="Close add people" onClick={() => setAddPeople(false)}><X/></button></div><p className="mt-3 text-sm text-[#b4bdc0]">{joined.length}/{call.transport === 'mesh' ? 6 : 32} in call</p>{available.map(person => <button key={person.id} className="mt-2 flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-white/10" onClick={async () => { const result = await client.rpc('chat_call_invite', { p_call_id: call.id, p_profile_id: person.id }); if (result.error) setError(result.error.message); else void refresh() }}><span className="flex size-9 items-center justify-center rounded-full bg-[#344149]">{person.name.charAt(0)}</span>{person.name}</button>)}{!available.length && <p className="mt-6 text-sm text-[#b4bdc0]">No other group members available.</p>}</aside>}
-      </div>}
-      <div className="flex items-center justify-center gap-3 py-3">
+        {reaction && <div role="status" aria-label="Call reaction" className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-[#273239] px-4 py-2 text-3xl shadow-lg">{reaction}</div>}
+      </div>
+        {addPeople && <aside className="absolute inset-y-0 right-0 z-10 flex w-[min(360px,100%)] shrink-0 flex-col rounded-xl bg-[#11191d] p-5 text-left text-white sm:static sm:w-[min(360px,40%)]">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-xl font-semibold text-white">Add people</h3>
+            <span className="text-sm text-[#aeb8bd]">{peopleSelection.length}/{remainingSlots}</span>
+            <button aria-label="Close add people" onClick={() => setAddPeople(false)} className="cursor-pointer rounded-full p-2 hover:bg-white/10"><X size={20}/></button>
+          </div>
+          <input aria-label="Search people" placeholder="Search" value={peopleSearch} onChange={event => setPeopleSearch(event.target.value)} className="mt-5 rounded-md border border-white/10 border-b-[#1daa61] bg-[#202629] px-3 py-2 text-white outline-none focus:border-[#1daa61]"/>
+          <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
+            {contactsLoading && <p className="py-4 text-sm text-[#b4bdc0]">Loading contacts…</p>}
+            {contactsError && <p role="alert" className="py-4 text-sm text-[#ffadad]">{contactsError}</p>}
+            {!contactsLoading && !contactsError && [
+              { title: 'Frequently contacted', people: frequent },
+              { title: peopleSearch.trim() ? 'Search results' : 'All contacts', people: otherContacts },
+            ].filter(section => section.people.length > 0).map(section => <section key={section.title}>
+            <p className="mb-2 mt-3 text-sm text-[#b4bdc0]">{section.title}</p>
+            {section.people.map(person => {
+              const alreadyAdded = call.participants.some(participant => participant.id === person.id && ['joined', 'invited'].includes(participant.status))
+              const disabled = alreadyAdded || (!peopleSelection.includes(person.id) && peopleSelection.length >= remainingSlots)
+              return <label key={person.id} className={`flex items-center gap-3 rounded-lg px-1 py-2 ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-white/10'}`}>
+              <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#344149] text-lg">{person.avatar ? <Image src={person.avatar} alt="" width={48} height={48} unoptimized className="size-full object-cover"/> : person.name.charAt(0).toUpperCase()}</span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-medium text-white">{person.name}</span>{alreadyAdded && <span className="block text-xs text-[#b4bdc0]">Already added to the call</span>}</span>
+              <input type="checkbox" disabled={disabled} checked={alreadyAdded || peopleSelection.includes(person.id)} onChange={event => setPeopleSelection(current => event.target.checked ? [...current, person.id] : current.filter(id => id !== person.id))} className="size-5 accent-[#1daa61]"/>
+            </label>})}
+            </section>)}
+            {!contactsLoading && !contactsError && !available.length && <p className="py-4 text-sm text-[#b4bdc0]">No matching contacts available.</p>}
+          </div>
+          {peopleSelection.length > 0 && <button className="mt-3 cursor-pointer rounded-full bg-[#1daa61] px-5 py-2 font-medium text-white disabled:opacity-50" disabled={busy} onClick={async () => {
+            setBusy(true)
+            for (const id of peopleSelection) {
+              const result = await client.rpc('chat_call_invite', { p_call_id: call.id, p_profile_id: id })
+              if (result.error) { setError(result.error.message); setBusy(false); void refresh(); return }
+              setPeopleSelection(current => current.filter(value => value !== id))
+            }
+            setBusy(false); setAddPeople(false); setPeopleSearch(''); void refresh()
+          }}>Invite</button>}
+        </aside>}
+      </div>
+      <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 py-3">
         {myStatus === 'invited' ? <><button disabled={busy} onClick={() => void act('decline')} className="rounded-full bg-[#d93935] px-6 py-3">Decline</button><button disabled={busy} onClick={() => void act('join')} className="rounded-full bg-[#1daa61] px-6 py-3">Accept</button></> : <>
-          <button title={muted ? 'Unmute microphone' : 'Mute microphone'} aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} onClick={() => setMuted(value => !value)} className="rounded-full bg-[#273239] p-3">{muted ? <MicOff/> : <Mic/>}</button>
-          <button title={speakerMuted ? 'Enable speaker' : 'Mute speaker'} aria-label={speakerMuted ? 'Enable speaker' : 'Mute speaker'} onClick={() => setSpeakerMuted(value => !value)} className="rounded-full bg-[#273239] p-3">{speakerMuted ? <VolumeX/> : <Volume2/>}</button>
-          <div className="relative"><button title="Audio devices" aria-label="Audio devices" onClick={() => setDeviceMenu(value => !value)} className="rounded-full bg-[#273239] p-3"><ChevronDown/></button>{deviceMenu && <div className="absolute bottom-full left-0 z-20 mb-3 max-h-72 w-72 overflow-y-auto rounded-xl border border-white/15 bg-[#222d33] p-3 text-left shadow-xl"><p className="mb-2 text-xs text-[#b4bdc0]">Microphone</p>{devices.filter(device => device.kind === 'audioinput').map((device, index) => <button key={device.deviceId || index} onClick={() => void changeMicrophone(device.deviceId)} className={`block w-full truncate rounded-lg px-2 py-2 text-left text-sm hover:bg-white/10 ${microphoneId === device.deviceId ? 'bg-white/10' : ''}`}>{device.label || `Microphone ${index + 1}`}</button>)}<p className="mb-2 mt-3 text-xs text-[#b4bdc0]">Speaker</p>{devices.filter(device => device.kind === 'audiooutput').map((device, index) => <button key={device.deviceId || index} onClick={() => { setSpeakerId(device.deviceId); setDeviceMenu(false) }} className={`block w-full truncate rounded-lg px-2 py-2 text-left text-sm hover:bg-white/10 ${speakerId === device.deviceId ? 'bg-white/10' : ''}`}>{device.label || `Speaker ${index + 1}`}</button>)}</div>}</div>
-          {chat?.kind === 'group' && <button title="Add people" aria-label="Add people" onClick={() => setAddPeople(value => !value)} className="rounded-full bg-[#273239] p-3"><UserPlus/></button>}
-          <button title="Leave call" aria-label="Leave call" disabled={busy} onClick={() => void act('leave')} className="ml-auto rounded-full bg-[#d93935] px-7 py-3"><PhoneOff/></button>
+          <div className="flex items-center gap-1">
+          <div ref={deviceMenuRef} className="relative flex items-center rounded-full bg-[#242c30] text-white">
+            <button title={muted ? 'Unmute microphone' : 'Mute microphone'} aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} onClick={() => setMuted(value => !value)} className="flex h-12 w-11 cursor-pointer items-center justify-center rounded-l-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">{muted ? <MicOff size={21}/> : <Mic size={21}/>}</button>
+            <button title="Audio devices" aria-label="Audio devices" aria-expanded={deviceMenu} onClick={() => setDeviceMenu(value => !value)} className="flex h-12 w-8 cursor-pointer items-center justify-center rounded-r-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"><ChevronDown size={17}/></button>
+            {deviceMenu && <div className="absolute bottom-full left-0 z-20 mb-2 w-64 max-w-[70vw] rounded-xl border border-white/15 bg-[#242c30] p-2 text-left shadow-xl">
+              <div className="mb-2 flex gap-1 rounded-lg bg-black/15 p-1">
+                {(['audioinput', 'audiooutput'] as const).map(kind => <button key={kind} onClick={() => setDeviceTab(kind)} className={`flex-1 cursor-pointer rounded-md px-2 py-1.5 text-sm ${deviceTab === kind ? 'bg-white/15 text-white' : 'text-[#b4bdc0] hover:bg-white/10'}`}>{kind === 'audioinput' ? 'Microphone' : 'Speaker'}</button>)}
+              </div>
+              <div className="max-h-48 overflow-y-auto">
+                {deviceTab === 'audiooutput' && <button onClick={() => setSpeakerMuted(value => !value)} className="block w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10">{speakerMuted ? 'Enable speaker' : 'Mute speaker'}</button>}
+                {devices.filter(device => device.kind === deviceTab).map((device, index) => {
+                  const selected = (deviceTab === 'audioinput' ? microphoneId : speakerId) === device.deviceId
+                  return <button key={device.deviceId || index} title={device.label} onClick={() => {
+                    if (deviceTab === 'audioinput') void changeMicrophone(device.deviceId)
+                    else { setSpeakerId(device.deviceId); setDeviceMenu(false) }
+                  }} className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10">
+                    <span className="min-w-0 flex-1 truncate">{device.label || `${deviceTab === 'audioinput' ? 'Microphone' : 'Speaker'} ${index + 1}`}</span>{selected && <Check size={16} className="shrink-0 text-[#27c27d]"/>}
+                  </button>
+                })}
+                {!devices.some(device => device.kind === deviceTab) && <p className="px-3 py-2 text-sm text-[#b4bdc0]">No devices available</p>}
+              </div>
+            </div>}
+          </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-1">
+          <div ref={reactionPickerRef} className="relative">
+            <button title="React" aria-label="React" aria-expanded={reactionPicker} onClick={() => setReactionPicker(value => !value)} className="cursor-pointer rounded-xl p-3 hover:bg-white/10"><Smile/></button>
+            {reactionPicker && <div className="absolute bottom-full left-1/2 z-20 mb-2 flex -translate-x-1/2 gap-1 rounded-full bg-[#273239] p-2 shadow-xl">
+              {callEmojis.map(emoji => <button key={emoji} aria-label={`React ${emoji}`} className="cursor-pointer rounded-full p-1 text-2xl hover:scale-110 hover:bg-white/10" onClick={async () => {
+                const result = await client.rpc('chat_call_react', { p_call_id: call.id, p_emoji: emoji })
+                setReactionPicker(false)
+                if (result.error) { setError(result.error.message); return }
+                setReaction(emoji)
+                if (reactionTimer.current) window.clearTimeout(reactionTimer.current)
+                reactionTimer.current = window.setTimeout(() => setReaction(''), 2500)
+              }}>{emoji}</button>)}
+            </div>}
+          </div>
+          <button title="Add people" aria-label="Add people" aria-expanded={addPeople} onClick={() => { setAddPeople(value => !value); setDeviceMenu(false); setReactionPicker(false) }} className={`cursor-pointer rounded-xl p-3 hover:bg-white/10 ${addPeople ? 'bg-white/10' : ''}`}><UserPlus/></button>
+          {chat && <button title="Open chat" aria-label="Open chat" onClick={() => { openChat(call.conversationId); if (callPopup) { hideOnPopupClose.current = true; callPopup.close(); window.focus() } else setCallHidden(true) }} className="cursor-pointer rounded-xl p-3 hover:bg-white/10"><MessageSquare/></button>}
+          </div>
+          <button title="Leave call" aria-label="Leave call" disabled={busy} onClick={() => void act('leave')} className="flex h-12 w-[76px] cursor-pointer items-center justify-center rounded-full bg-[#d93935] text-white hover:bg-[#bd302d]"><HangUpIcon/></button>
         </>}
       </div>
-    </div>}
+    </div>, callPopup?.document.body ?? document.body)}
     {!call && error && !groupDraft && <div role="alert" className="fixed bottom-5 right-5 z-[150] max-w-sm rounded-xl bg-[#263238] px-4 py-3 text-sm text-white shadow-xl">{error}<button aria-label="Dismiss" onClick={() => setError(null)} className="ml-3 align-middle"><X size={16}/></button></div>}
   </>, document.body)
 })

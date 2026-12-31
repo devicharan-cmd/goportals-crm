@@ -33,6 +33,72 @@ const callEmojis = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 function HangUpIcon() {
   return <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 6C7.9 6 4.2 7.4 1.5 9.6c-.4.3-.6.8-.5 1.3l1.1 2.9c.2.5.7.8 1.2.6l3.3-1.1c.4-.1.7-.4.7-.8V9.7a15.4 15.4 0 0 1 9.4 0v2.8c0 .4.3.7.7.8l3.3 1.1c.5.2 1-.1 1.2-.6l1.1-2.9c.2-.5-.1-1-.5-1.3C19.8 7.4 16.1 6 12 6Z"/></svg>
 }
+
+// Keep one audio context unlocked by a user gesture for call alerts.
+function useCallRingtone(mode: 'incoming' | 'outgoing' | null, muted: boolean, popup: Window | null) {
+  const context = useRef<AudioContext | null>(null)
+  useEffect(() => {
+    const unlock = () => {
+      try {
+        const audio = context.current ?? new AudioContext()
+        context.current = audio
+        if (audio.state === 'suspended') void audio.resume().catch(() => undefined)
+      } catch { /* Audio alerts may be unavailable in this browser. */ }
+    }
+    const documents = [document, ...(popup && !popup.closed ? [popup.document] : [])]
+    documents.forEach(doc => {
+      doc.addEventListener('pointerdown', unlock, true)
+      doc.addEventListener('keydown', unlock, true)
+    })
+    return () => documents.forEach(doc => {
+      doc.removeEventListener('pointerdown', unlock, true)
+      doc.removeEventListener('keydown', unlock, true)
+    })
+  }, [popup])
+  useEffect(() => () => {
+    if (context.current) void context.current.close().catch(() => undefined)
+    context.current = null
+  }, [])
+  useEffect(() => {
+    if (!mode || muted) return
+    let audio: AudioContext
+    try {
+      audio = context.current ?? new AudioContext()
+      context.current = audio
+      if (audio.state === 'suspended') void audio.resume().catch(() => undefined)
+    } catch { return }
+    const playing = new Set<OscillatorNode>()
+    const ring = () => {
+      if (audio.state !== 'running') return
+      const now = audio.currentTime
+      const bursts = mode === 'incoming' ? [0, 0.32] : [0]
+      for (const offset of bursts) {
+        const duration = mode === 'incoming' ? 0.22 : 0.85
+        const gain = audio.createGain()
+        gain.gain.setValueAtTime(0, now + offset)
+        gain.gain.linearRampToValueAtTime(0.045, now + offset + 0.025)
+        gain.gain.setValueAtTime(0.045, now + offset + duration - 0.04)
+        gain.gain.linearRampToValueAtTime(0, now + offset + duration)
+        gain.connect(audio.destination)
+        for (const frequency of mode === 'incoming' ? [660, 880] : [440, 480]) {
+          const tone = audio.createOscillator()
+          tone.frequency.value = frequency
+          tone.connect(gain)
+          playing.add(tone)
+          tone.onended = () => { playing.delete(tone); tone.disconnect() }
+          tone.start(now + offset)
+          tone.stop(now + offset + duration)
+        }
+      }
+    }
+    ring()
+    const timer = window.setInterval(ring, mode === 'incoming' ? 2200 : 3000)
+    return () => {
+      window.clearInterval(timer)
+      playing.forEach(tone => { try { tone.stop(); tone.disconnect() } catch { /* Already stopped. */ } })
+    }
+  }, [mode, muted])
+}
 export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: string }; chats: AudioCallChat[]; openChat: (id: string) => void }>(function GoChatAudioCalls({ me, chats, openChat }, ref) {
   const client = useMemo(() => createClient(), [])
   const [calls, setCalls] = useState<Call[]>([])
@@ -80,6 +146,12 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const chat = chats.find(item => item.id === call?.conversationId)
   const currentCallId = call?.id
   const currentCallStatus = call?.status
+  useCallRingtone(
+    call?.status !== 'ended' && myStatus === 'invited' ? 'incoming' :
+      call?.status === 'ringing' && call.callerId === me.id ? 'outgoing' : null,
+    speakerMuted,
+    callPopup
+  )
 
   useEffect(() => {
     if (!addPeople || !currentCallId) return

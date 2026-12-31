@@ -2004,7 +2004,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   }, [selection])
 
   return <div className="gochat-workspace relative flex h-[calc(100dvh-64px)] min-h-0 w-full touch-auto overflow-hidden bg-[#fdfdfa]">
-    <GoChatAudioCalls ref={audioCalls} me={me} chats={chats}/>
+    <GoChatAudioCalls ref={audioCalls} me={me} chats={chats} openChat={id => openConversation(id)}/>
     {deleteConfirm && deleteSelection && createPortal(
       <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }}>
         <div role="dialog" aria-modal="true" aria-labelledby="gochat-delete-selected-title"

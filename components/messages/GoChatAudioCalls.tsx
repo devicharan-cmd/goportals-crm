@@ -18,6 +18,23 @@ type Session = { key: string; stream: MediaStream; room?: Room; peers: Map<strin
 export type GoChatAudioCallHandle = { start: (chat: AudioCallChat) => void }
 
 const callError = (error: unknown) => error instanceof Error ? error.message : typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : 'The call could not be started.'
+const microphoneError = (error: unknown) => {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return 'Microphone access requires HTTPS or localhost.'
+  const name = error instanceof Error ? error.name : ''
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Microphone access is blocked. Allow microphone access in your browser’s site settings, then try again.'
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No microphone was found. Connect or enable a microphone, then try again.'
+  if (name === 'NotReadableError' || name === 'AbortError') return 'The microphone could not be opened. Check your device and browser permissions, then try again.'
+  return 'The microphone could not be started. Check your browser and microphone settings, then try again.'
+}
+const captureMicrophone = () => {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    return Promise.reject(new Error('Microphone access requires a secure browser connection.'))
+  }
+  return navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    video: false
+  })
+}
 const durationLabel = (startedAt: string | null, tick: number) => {
   if (!startedAt) return 'Ringing…'
   const seconds = Math.max(0, Math.floor((tick - Date.parse(startedAt)) / 1000))
@@ -137,6 +154,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const [retryNonce, setRetryNonce] = useState(0)
   const [peerStates, setPeerStates] = useState<Record<string, string>>({})
   const session = useRef<Session | null>(null)
+  const pendingMicrophone = useRef<MediaStream | null>(null)
   const starting = useRef(false)
   const releaseTabLock = useRef<(() => void) | null>(null)
   const callIdRef = useRef(callId)
@@ -314,6 +332,24 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     if (!failure) setCalls((data ?? []) as Call[])
   }, [client])
 
+  const releasePendingMicrophone = useCallback(() => {
+    pendingMicrophone.current?.getTracks().forEach(track => track.stop())
+    pendingMicrophone.current = null
+  }, [])
+
+  useEffect(() => () => releasePendingMicrophone(), [releasePendingMicrophone])
+
+  const prepareMicrophone = useCallback(async () => {
+    releasePendingMicrophone()
+    try {
+      pendingMicrophone.current = await captureMicrophone()
+      return true
+    } catch (failure) {
+      setError(microphoneError(failure))
+      return false
+    }
+  }, [releasePendingMicrophone])
+
   useEffect(() => {
     void refresh()
     const channel = client.channel(`gochat-calls-${me.id}-${crypto.randomUUID()}`)
@@ -341,20 +377,22 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const begin = useCallback(async (target: AudioCallChat, invitees: string[]) => {
     if (starting.current) return
     if (!invitees.length) { setError('Choose someone to call.'); return }
-    openCallWindow()
     starting.current = true
     setBusy(true); setError(null)
     try {
+      if (!await prepareMicrophone()) return
+      openCallWindow()
       const transport = target.kind === 'direct' ? 'mesh' : 'room'
       const result = await client.rpc('chat_call_start', { p_conversation_id: target.id, p_invitees: invitees, p_transport: transport })
-      if (result.error) { hideOnPopupClose.current = false; popupRef.current?.close(); setError(result.error.message); return }
+      if (result.error) { releasePendingMicrophone(); hideOnPopupClose.current = false; popupRef.current?.close(); setError(result.error.message); return }
       setGroupDraft(null); setCallId(result.data as string); void refresh()
     } catch (failure) {
+      releasePendingMicrophone()
       hideOnPopupClose.current = false
       popupRef.current?.close()
       setError(callError(failure))
     } finally { starting.current = false; setBusy(false) }
-  }, [client, refresh, openCallWindow])
+  }, [client, refresh, openCallWindow, prepareMicrophone, releasePendingMicrophone])
 
   const start = useCallback((target: AudioCallChat) => {
     setError(null)
@@ -371,13 +409,23 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
 
   async function act(action: 'join' | 'decline' | 'leave' | 'end') {
     if (!call || busy) return
-    if (action === 'join') openCallWindow()
     setBusy(true); setError(null)
-    const result = await client.rpc('chat_call_act', { p_call_id: call.id, p_action: action })
-    setBusy(false)
-    if (result.error) { setError(result.error.message); return }
+    if (action === 'join') {
+      if (!await prepareMicrophone()) { setBusy(false); return }
+      openCallWindow()
+    }
+    let result
+    try {
+      result = await client.rpc('chat_call_act', { p_call_id: call.id, p_action: action })
+    } catch (failure) {
+      releasePendingMicrophone()
+      setError(callError(failure))
+      return
+    } finally { setBusy(false) }
+    if (result.error) { releasePendingMicrophone(); setError(result.error.message); return }
     if (action === 'join') { setCallId(call.id) }
     if (action !== 'join') {
+      releasePendingMicrophone()
       closeSession()
       setCalls(current => current.map(item => item.id !== call.id ? item : {
         ...item,
@@ -427,7 +475,12 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
         }
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser cannot access a microphone.')
         setConnection('Connecting…')
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
+        let stream = pendingMicrophone.current
+        pendingMicrophone.current = null
+        if (!stream) {
+          try { stream = await captureMicrophone() }
+          catch (failure) { throw new Error(microphoneError(failure)) }
+        }
         if (cancelled) { stream.getTracks().forEach(track => track.stop()); releaseTabLock.current?.(); releaseTabLock.current = null; return }
         void navigator.mediaDevices.enumerateDevices().then(setDevices).catch(() => undefined)
         const current: Session = { key, stream, peers: new Map(), audios: new Map(), lastSignal: 0, closed: false }
@@ -576,7 +629,9 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     if (callIdRef.current === call.id) {
       closeSession()
       setCallId(null)
-      if (call.endReason === 'small_call_limit') setError('The call ended because direct calling supports up to six people. Everyone was notified.')
+      setError(call.endReason === 'small_call_limit'
+        ? 'The call ended because direct calling supports up to six people. Everyone was notified.'
+        : null)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [call?.id, call?.status, call?.endReason])

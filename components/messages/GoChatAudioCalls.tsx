@@ -518,7 +518,9 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
               const fallback = await client.rpc('chat_call_fallback', { p_call_id: call.id })
               if (fallback.error) throw fallback.error
               const reset = ` The group service allowance resets ${nextMonthlyReset()}.`
-              setError(fallback.data === 'ended' ? `This call ended because direct calling supports up to six people. Everyone was notified.${reset}` : `The call is switching to a smaller direct connection.${reset}`)
+              setError(fallback.data === 'ended' && call.kind === 'direct'
+                ? 'The call ended because neither connection path was available.'
+                : fallback.data === 'ended' ? `This call ended because direct calling supports up to six people. Everyone was notified.${reset}` : `The call is switching to a smaller direct connection.${reset}`)
               void refresh()
             } else throw failure
           }
@@ -528,6 +530,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             if (result.error) setConnection('Connection interrupted. Retrying…')
           }
           const queued = new Map<string, RTCIceCandidateInit[]>()
+          let relayRequested = false
           const ensure = (personId: string) => {
             let peer = current.peers.get(personId)
             if (peer) return peer
@@ -546,7 +549,24 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             peer.onconnectionstatechange = () => {
               setPeerStates(previous => ({ ...previous, [personId]: peer!.connectionState }))
               if (peer!.connectionState === 'failed') {
-                if (!config.relayAvailable) setError('A direct connection could not be made across these networks. Relay calling is unavailable right now.')
+                if (call.kind === 'direct' && !relayRequested) {
+                  relayRequested = true
+                  setConnection('Trying a relay connection…')
+                  void Promise.resolve(client.rpc('chat_call_use_room', { p_call_id: call.id })).then(result => {
+                    if (current.closed) return
+                    if (result.error) {
+                      relayRequested = false
+                      setConnection('A connection could not be established. Reconnect to try again.')
+                    } else void refresh()
+                  }).catch(() => {
+                    if (!current.closed) {
+                      relayRequested = false
+                      setConnection('A connection could not be established. Reconnect to try again.')
+                    }
+                  })
+                  return
+                }
+                if (!config.relayAvailable) setConnection('A direct connection could not be established. Reconnect to try again.')
                 peer!.restartIce()
                 if (me.id < personId) void (async () => {
                   const offer = await peer!.createOffer({ iceRestart: true })
@@ -631,6 +651,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
       setCallId(null)
       setError(call.endReason === 'small_call_limit'
         ? 'The call ended because direct calling supports up to six people. Everyone was notified.'
+        : call.endReason === 'relay_unavailable' ? 'The call ended because neither connection path was available.'
         : null)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -737,7 +758,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
           <p className="mt-5 text-xl text-[#b4bdc0]">{myStatus === 'invited' ? 'Incoming voice call' : durationLabel(call.startedAt, tick)}</p>
         </>}
         {connection && connection !== 'Connecting…' && <p role="status" className="mt-4 text-sm text-[#f4ca75]">{connection}</p>}
-        {(connection.startsWith('Connection lost') || connection === 'Unable to connect') && <button className="mt-3 rounded-full bg-[#273239] px-5 py-2 text-sm" onClick={() => setRetryNonce(value => value + 1)}>Reconnect</button>}
+        {(connection.startsWith('Connection lost') || connection === 'Unable to connect' || connection.includes('Reconnect to try again')) && <button className="mt-3 rounded-full bg-[#273239] px-5 py-2 text-sm" onClick={() => setRetryNonce(value => value + 1)}>Reconnect</button>}
         {error && <p role="alert" className="mt-4 max-w-lg px-4 text-sm text-[#ffadad]">{error}</p>}
         {reaction && <div role="status" aria-label="Call reaction" className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-[#273239] px-4 py-2 text-3xl shadow-lg">{reaction}</div>}
       </div>

@@ -5,7 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 export type ChatEvent = {
   conversation_id: string | null
-  event_kind: 'message' | 'message_batch_deleted' | 'group_history_cleared' | 'membership' | 'conversation' | 'typing' | 'state' | 'receipts' | 'call'
+  event_kind: 'message' | 'message_batch_deleted' | 'group_history_cleared' | 'personal_message_hidden' | 'personal_history_cleared' | 'personal_chat_deleted' | 'membership' | 'conversation' | 'typing' | 'state' | 'receipts' | 'call'
   actor_id: string | null
   is_typing: boolean | null
   message_id: string | null

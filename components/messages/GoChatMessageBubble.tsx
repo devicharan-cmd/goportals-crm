@@ -48,6 +48,7 @@ type Props = {
   onMenuForward: () => void
   onEdit: () => void
   onDelete: () => void
+  onDeleteForMe?: () => Promise<boolean>
   onSelectDelete?: () => void
   pinned: boolean
   onPin?: () => void
@@ -89,7 +90,7 @@ export function DoubleCheck({ read }: { read: boolean }) {
 }
 
 export function GoChatMessageBubble({ message: m, mine, group, sender, showSender = true, replyText, replyLabel, replySource, replyThumbnail, replyPdfUrl, onJumpReply, fileUrl, onRequestPdfUrl, receipt, menuOpen, viewerId, reactionNames, reactionAvatars, recentReactions,
-  onMenuChange, onMessageInfo, onPrefetchInfo, onReply, onReplyPrivately, onForward, onMenuForward, onEdit, onDelete, onSelectDelete, pinned, onPin, onReact, onRetry, onVote, onMessageSender, onHideDeleted }: Props) {
+  onMenuChange, onMessageInfo, onPrefetchInfo, onReply, onReplyPrivately, onForward, onMenuForward, onEdit, onDelete, onDeleteForMe, onSelectDelete, pinned, onPin, onReact, onRetry, onVote, onMessageSender, onHideDeleted }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const contextPoint = useRef<{ x: number; y: number } | null>(null)
   const bubble = useRef<HTMLDivElement>(null)
@@ -98,6 +99,8 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
   const fileError = useRef<HTMLDivElement>(null)
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number; maxHeight: number; origin: string } | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [deleteForMeOpen, setDeleteForMeOpen] = useState(false)
+  const [deletingForMe, setDeletingForMe] = useState(false)
   const [fullPicker, setFullPicker] = useState(false)
   const [reactionDetails, setReactionDetails] = useState(false)
   const [detailPosition, setDetailPosition] = useState<{ top: number; left: number } | null>(null)
@@ -484,10 +487,25 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
         {mine && !m.deletedAt && !hasAttachment &&
           <button role="menuitem" className={menuItemClass} onClick={() => { onEdit(); onMenuChange(null) }}><span aria-hidden="true" className="flex w-10 shrink-0 justify-center"><HiOutlinePencil size={18}/></span>Edit</button>
         }
-        {mine && !m.deletedAt && !m.delivery && <>
+        {onDeleteForMe && !m.delivery && <>
           <div role="separator" className="my-1 border-t border-black/10"/>
+          <button role="menuitem" className={deleteMenuItemClass} onClick={() => { onMenuChange(null); setDeleteForMeOpen(true) }}><GoChatMenuIcon name="delete"/>Delete for me</button>
+        </>}
+        {mine && !m.deletedAt && !m.delivery && <>
+          {!onDeleteForMe && <div role="separator" className="my-1 border-t border-black/10"/>}
           <button role="menuitem" className={deleteMenuItemClass} onClick={() => { onMenuChange(null); if (onSelectDelete && !m.deletedAt && !m.delivery) onSelectDelete(); else setDeleteOpen(true) }}><GoChatMenuIcon name="delete"/>Delete</button>
         </>}
+    </div>, document.body)}
+    {deleteForMeOpen && createPortal(<div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => { if (!deletingForMe) setDeleteForMeOpen(false) }}>
+      <div role="dialog" aria-modal="true" aria-label="Delete for me" onClick={event => event.stopPropagation()} className="w-full max-w-[350px] rounded-[24px] border border-[#d6dad0] bg-[#fdfdfa] p-5 shadow-xl">
+        <h2 className="mb-5 text-center text-xl font-medium text-[#15201c]">Delete for me?</h2>
+        <button type="button" disabled={deletingForMe} onClick={async () => {
+          if (!onDeleteForMe) return
+          setDeletingForMe(true)
+          try { if (await onDeleteForMe()) setDeleteForMeOpen(false) } finally { setDeletingForMe(false) }
+        }} className="w-full rounded-full border border-[#d6dad0] px-4 py-2.5 text-sm font-medium text-[#b42318]">Delete for me</button>
+        <button type="button" autoFocus disabled={deletingForMe} onClick={() => setDeleteForMeOpen(false)} className="mt-2 w-full rounded-full px-4 py-2.5 text-sm font-medium text-[#1d4b40]">Cancel</button>
+      </div>
     </div>, document.body)}
     {deleteOpen && createPortal(<div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4" onClick={() => setDeleteOpen(false)}>
       <div role="dialog" aria-modal="true" aria-labelledby={`delete-message-${m.id}`} onClick={event => event.stopPropagation()} className="w-full max-w-[350px] rounded-[24px] border border-[#d6dad0] bg-[#fdfdfa] p-5 shadow-xl">

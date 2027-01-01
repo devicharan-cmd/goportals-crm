@@ -3163,6 +3163,23 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
   position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
   padding: 10px 16px; border-radius: 999px; background: #303030; color: white; font-size: 14px; z-index: 8;
 }
+.gochat-chat-deleted-notice {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #303030;
+  color: #fff;
+  font-size: 14px;
+  line-height: 20px;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+}
 .gochat-manage-search { display: flex; flex: 1; align-items: center; gap: 12px; padding: 0 14px; min-height: 42px; border: 2px solid #1b8755; border-radius: 999px; color: rgb(0 0 0 / 60%); }
 .gochat-manage-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-size: 14px; color: #0a0a0a; }
 .gochat-manage-body { flex: 1; min-height: 0; overflow-y: auto; }
@@ -5133,6 +5150,7 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
 }
 .gochat-clear-dialog button:focus-visible { outline: 2px solid #1b8755; outline-offset: 2px; }
 .gochat-clear-dialog button:disabled { opacity: .6; cursor: wait; }
+.gochat-delete-chat-dialog { width: min(280px, calc(100vw - 32px)); }
 
 /* Sidebar and member captures are in docs/chat-reference-styles/whatsapp-styles.json. */
 .gochat-group-info .gochat-info-member .gochat-info-admin {
@@ -6388,3 +6406,7 @@ button.gochat-info-member:hover { background: var(--color-eef0ed); }
 .gochat-direct-info .gochat-contact-actions > button { width: calc(100% - var(--contact-px) * 20); min-height: calc(var(--contact-px) * 62); margin-inline: calc(var(--contact-px) * 10); padding-inline: calc(var(--contact-px) * 10); gap: calc(var(--contact-px) * 40); border-radius: calc(var(--contact-px) * 12); }
 .gochat-direct-info .gochat-contact-clear { color: rgb(184, 5, 49); }
 .gochat-direct-info :is(.gochat-shared-heading, .gochat-contact-preferences button, .gochat-member-contact-groups button, .gochat-contact-actions button):hover { background-color: #f7f5f3; }
+
+.gochat-clear-dialog button.gochat-clear-confirm { color: #b80531; }
+.gochat-clear-notice { display: flex; align-items: center; gap: 24px; pointer-events: auto; }
+.gochat-clear-notice button { color: #fff; font-weight: 600; cursor: pointer; }

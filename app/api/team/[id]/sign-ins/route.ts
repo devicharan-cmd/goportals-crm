@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 })
-  const { data, error } = await supabase.rpc('team_sign_in_history', {
+  const { data, error } = await supabase.rpc('team_sign_in_activity', {
     p_user_id: id, p_period: period, p_before: before, p_before_id: beforeId,
   })
   if (error) return NextResponse.json({ error: 'Unable to load sign-in history.' }, { status: error.code === '42501' ? 403 : 500 })

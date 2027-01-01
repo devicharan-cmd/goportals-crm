@@ -33,7 +33,7 @@ export function SignInHistoryCard({ userId, initialPage, initialError }: {
     const query = new URLSearchParams({ period: nextPeriod })
     const last = append ? page.entries[page.entries.length - 1] : undefined
     if (last) {
-      query.set('before', last.signed_in_at)
+      query.set('before', last.sort_at)
       query.set('beforeId', last.id)
     }
     try {
@@ -82,9 +82,11 @@ export function SignInHistoryCard({ userId, initialPage, initialError }: {
         }}>
         {page.entries.map(entry => (
           <div key={entry.id} className="grid min-h-12 grid-cols-[0.85fr_1.2fr_1fr] items-center gap-2 border-b border-slate-100 px-5 text-xs text-slate-700">
-            <span className="font-medium text-[#5B771A]">Signed in</span>
-            <span>{dateFormat.format(new Date(entry.signed_in_at))}</span>
-            <span className="whitespace-nowrap">{timeFormat.format(new Date(entry.signed_in_at))}</span>
+            <span className={entry.signed_in_at ? 'font-medium text-[#5B771A]' : 'font-medium text-slate-500'}>
+              {entry.signed_in_at ? 'Signed in' : 'Not signed in'}
+            </span>
+            <span>{dateFormat.format(new Date(entry.sort_at))}</span>
+            <span className="whitespace-nowrap">{entry.signed_in_at ? timeFormat.format(new Date(entry.signed_in_at)) : '—'}</span>
           </div>
         ))}
         {!page.entries.length && !loading && !error && <p className="px-5 py-6 text-sm text-slate-500">No sign-ins in this period.</p>}

@@ -79,7 +79,7 @@ export default async function EmployeeStatsPage(props: { params: Promise<{ id: s
   const deptName = Object.fromEntries(lookups.departments.map(d => [d.id, d.name]))
   const depts = lookups.departmentMembers.filter(m => m.profile_id === person.id).map(m => deptName[m.department_id]).filter(Boolean)
   const active = person.status === 'active'
-  const { data: signIns, error: signInError } = await supabase.rpc('team_sign_in_history', {
+  const { data: signIns, error: signInError } = await supabase.rpc('team_sign_in_activity', {
     p_user_id: person.id, p_period: 'week',
   })
 

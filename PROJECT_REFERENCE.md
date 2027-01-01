@@ -32,6 +32,7 @@ GoPortals is an internal CRM for an e-commerce agency plus a client portal. Clie
 7. Suspended or rejected accounts are routed to `/blocked`.
 8. A suspended client can request reactivation from `/blocked`; the request appears as a badge on the client profile for Super Admins and Managers. Activating the account clears the badge and returns the client to the portal automatically. Existing client, ticket, and task data is retained. Migration 280 must be applied manually before deploying this behavior.
 9. Migration 364 schedules daily Supabase session logout for all CRM users, including clients and staff, at midnight Asia/Kolkata, starting at the first midnight after application. Sessions created after the cutoff remain active. Open CRM and client portal tabs sign out and return to login; users may sign in immediately. Apply the migration before deploying the middleware and watcher. Existing access JWTs retain their normal expiry, as with manual Supabase logout.
+10. Migration 365 records new Auth sessions for sign-in history. The Team member detail page shows the latest seven entries at a time, with Current week (Monday onward), Current month and All filters in Asia/Kolkata. Only viewers with access to that Team member can read the history. The existing latest sign-in timestamp is imported when available; earlier sign-ins cannot be reconstructed.
 
 ## Roles and effective module access
 

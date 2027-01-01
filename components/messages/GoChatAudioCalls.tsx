@@ -303,6 +303,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const myStatus = call?.participants.find(person => person.id === me.id)?.status
   const currentCallId = call?.id
   const currentCallStatus = call?.status
+  const currentCallExpiry = call?.localExpiry
   const participantFeedActive = !!currentCallId && myStatus === 'joined' && currentCallStatus !== 'ended'
   const [participantNotices, setParticipantNotices] = useState<ParticipantNotice[]>([])
   const expandedNotices = useRef(false)
@@ -572,14 +573,14 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   }, [client])
 
   useEffect(() => {
-    if (!call || call.status !== 'ringing' || !call.localExpiry) return
+    if (!currentCallId || currentCallStatus !== 'ringing' || !currentCallExpiry) return
     const expire = () => {
-      setExpiredRingingId(call.id)
+      setExpiredRingingId(currentCallId)
       void Promise.resolve(client.rpc('chat_call_expire')).catch(() => undefined).finally(() => void refresh())
     }
-    const timer = window.setTimeout(expire, Math.max(0, call.localExpiry - Date.now()))
+    const timer = window.setTimeout(expire, Math.max(0, currentCallExpiry - Date.now()))
     return () => window.clearTimeout(timer)
-  }, [call?.id, call?.status, call?.localExpiry, client, refresh])
+  }, [currentCallId, currentCallStatus, currentCallExpiry, client, refresh])
 
   const releasePendingMicrophone = useCallback(() => {
     pendingMicrophone.current?.getTracks().forEach(track => track.stop())
@@ -618,10 +619,10 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   }, [client, me.id, refresh])
 
   useEffect(() => {
-    if (!call || call.status === 'ended') return
+    if (!currentCallId || currentCallStatus === 'ended') return
     const timer = window.setInterval(() => setTick(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [call?.id, call?.status])
+  }, [currentCallId, currentCallStatus])
 
   const begin = useCallback(async (target: AudioCallChat, invitees: string[], media: 'voice' | 'video' = 'voice') => {
     if (starting.current) return

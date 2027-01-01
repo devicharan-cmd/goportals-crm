@@ -10,6 +10,8 @@ import { Avatar, Card, CardHeader, StatCard } from '@/components/ui/primitives'
 import { Badge } from '@/components/ui/badges'
 import { TaskTable } from '@/components/tasks/TaskTable'
 import { WeeklyDoneChart, type WeekBucket } from '@/components/team/WeeklyDoneChart'
+import { SignInHistoryCard } from '@/components/team/SignInHistoryCard'
+import { signInPage, type SignInEntry } from '@/lib/team-sign-in-history'
 import { TASK_STATUS_DOT, TASK_STATUS_LABELS, TASK_TERMINAL_STATUSES } from '@/lib/constants'
 import { capacityColor, capacityTextColor, cn, dateKeyInTimeZone, dueState } from '@/lib/utils'
 import type { Profile, TaskListItem, TaskStatus } from '@/types/database'
@@ -77,6 +79,9 @@ export default async function EmployeeStatsPage(props: { params: Promise<{ id: s
   const deptName = Object.fromEntries(lookups.departments.map(d => [d.id, d.name]))
   const depts = lookups.departmentMembers.filter(m => m.profile_id === person.id).map(m => deptName[m.department_id]).filter(Boolean)
   const active = person.status === 'active'
+  const { data: signIns, error: signInError } = await supabase.rpc('team_sign_in_activity', {
+    p_user_id: person.id, p_period: 'week',
+  })
 
   return (
     <>
@@ -167,10 +172,14 @@ export default async function EmployeeStatsPage(props: { params: Promise<{ id: s
                        empty={{ title: 'Nothing completed yet' }} />
           </Card>
         </div>
-        <Card className="h-fit">
-          <CardHeader title="Tasks completed per week" description="Last 8 weeks" />
-          <div className="p-5 pt-8"><WeeklyDoneChart weeks={weeks} /></div>
-        </Card>
+        <div className="min-w-0 space-y-6">
+          <Card className="h-fit">
+            <CardHeader title="Tasks completed per week" description="Last 8 weeks" />
+            <div className="p-5 pt-8"><WeeklyDoneChart weeks={weeks} /></div>
+          </Card>
+          <SignInHistoryCard key={person.id} userId={person.id}
+            initialPage={signInPage((signIns ?? []) as SignInEntry[])} initialError={!!signInError} />
+        </div>
       </div>
     </>
   )

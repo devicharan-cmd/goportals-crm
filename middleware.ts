@@ -12,10 +12,11 @@ const startsWithAny = (path: string, prefixes: string[]) =>
 
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname
+  const isApi = path === '/api' || path.startsWith('/api/')
+  if (isApi) request.headers.delete('x-user-id')
 
-  // These handlers authenticate themselves. Avoid doing the same remote auth
-  // lookup in middleware before the callback or API handler gets the request.
-  if (path === '/api' || path.startsWith('/api/') || path === '/auth' || path.startsWith('/auth/')) {
+  // Public auth endpoints, cron endpoints and callbacks authenticate themselves.
+  if (path.startsWith('/api/auth/') || path.startsWith('/api/cron/') || path === '/auth' || path.startsWith('/auth/')) {
     // This header is an internal optimization for Server Components. Never
     // let an API/auth request carry a caller-supplied identity into a handler.
     request.headers.delete('x-user-id')
@@ -44,6 +45,32 @@ export async function middleware(request: NextRequest) {
   // on every protected page navigation while still verifying the JWT.
   const { data: verifiedToken, error: claimsError } = await supabase.auth.getClaims()
   const userId = verifiedToken?.claims.sub
+
+  if (userId) {
+    const { data: status, error: sessionError } = await supabase.rpc('crm_daily_logout_status')
+    if (sessionError) {
+      if (startsWithAny(path, PUBLIC_PREFIXES)) return response
+      if (isApi) return NextResponse.json({ error: 'Session verification is temporarily unavailable.' }, { status: 503 })
+      return new NextResponse('Session verification is temporarily unavailable.', { status: 503 })
+    }
+    if (status && status.active === false) {
+      request.cookies.getAll().forEach(({ name }) => {
+        if (name.startsWith('sb-') && (name.includes('auth-token') || name.includes('code-verifier'))) {
+          response.cookies.set(name, '', { path: '/', maxAge: 0 })
+        }
+      })
+      if (isApi) {
+        const denied = NextResponse.json({ error: 'Sign in again.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
+        response.cookies.getAll().forEach(c => denied.cookies.set(c))
+        return denied
+      }
+      if (startsWithAny(path, PUBLIC_PREFIXES)) return response
+      const redirect = NextResponse.redirect(new URL('/login?reason=daily-logout', request.url))
+      response.cookies.getAll().forEach(c => redirect.cookies.set(c))
+      return redirect
+    }
+  }
+  if (isApi) return response
 
   // A browser can retain an expired/revoked refresh token (for example after
   // local auth state was reset). Clear its Supabase auth cookie chunks so the

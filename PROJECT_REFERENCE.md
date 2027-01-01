@@ -31,6 +31,7 @@ GoPortals is an internal CRM for an e-commerce agency plus a client portal. Clie
 6. Client onboarding saves the client company and agreement acceptance. Client approval is a Super Admin or Manager action.
 7. Suspended or rejected accounts are routed to `/blocked`.
 8. A suspended client can request reactivation from `/blocked`; the request appears as a badge on the client profile for Super Admins and Managers. Activating the account clears the badge and returns the client to the portal automatically. Existing client, ticket, and task data is retained. Migration 280 must be applied manually before deploying this behavior.
+9. Migration 364 schedules daily Supabase session logout for all CRM users, including clients and staff, at midnight Asia/Kolkata, starting at the first midnight after application. Sessions created after the cutoff remain active. Open CRM and client portal tabs sign out and return to login; users may sign in immediately. Apply the migration before deploying the middleware and watcher. Existing access JWTs retain their normal expiry, as with manual Supabase logout.
 
 ## Roles and effective module access
 

@@ -168,13 +168,15 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
   useLayoutEffect(() => {
     if (!menuOpen || !bubble.current || !trigger.current || !menu.current) return
     const anchor = trigger.current.getBoundingClientRect()
+    const toolbar = trigger.current.closest('.gochat-message-hover-toolbar')?.getBoundingClientRect() ?? anchor
     const viewport = bubble.current.closest('[data-gochat-message-scroll]')?.getBoundingClientRect()
     const topEdge = Math.max(8, viewport?.top ?? 0) + 8
     const bottomEdge = Math.min(window.innerHeight - 8, viewport?.bottom ?? window.innerHeight) - 8
     const leftEdge = Math.max(8, viewport?.left ?? 0) + 8
     const rightEdge = Math.min(window.innerWidth - 8, viewport?.right ?? window.innerWidth) - 8
-    const above = Math.max(0, anchor.top - 4 - topEdge)
-    const below = Math.max(0, bottomEdge - anchor.bottom - 4)
+    const menuGap = 4
+    const above = Math.max(0, toolbar.top - menuGap - topEdge)
+    const below = Math.max(0, bottomEdge - toolbar.bottom - menuGap)
     const height = menu.current.offsetHeight
     if (contextPoint.current) {
       const { x, y } = contextPoint.current
@@ -191,7 +193,7 @@ export function GoChatMessageBubble({ message: m, mine, group, sender, showSende
     const renderedHeight = Math.min(height, available)
     setMenuPosition({
       left: Math.max(leftEdge, Math.min(rightEdge - menu.current.offsetWidth, anchor.right - menu.current.offsetWidth)),
-      top: openAbove ? anchor.top - 4 - renderedHeight : anchor.bottom + 4,
+      top: openAbove ? toolbar.top - menuGap - renderedHeight : toolbar.bottom + menuGap,
       maxHeight: available,
       origin: `${openAbove ? 'bottom' : 'top'} right`,
     })

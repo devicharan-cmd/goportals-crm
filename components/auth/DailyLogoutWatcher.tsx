@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase/client'
 
 type LogoutStatus = { active: boolean; serverNow: string; nextLogoutAt: string }
 
+const isPublicAuthPage = () => /^\/(login|signup|forgot-password|auth)(\/|$)/.test(window.location.pathname)
+
 export function DailyLogoutWatcher() {
   useEffect(() => {
     const supabase = createClient()
@@ -17,7 +19,12 @@ export function DailyLogoutWatcher() {
       checking = true
       try {
         const { data: { session } } = await supabase.auth.getSession()
-        if (!session || stopped) return
+        if (stopped) return
+        if (!session) {
+          // Revocation can clear local auth before the watcher receives a status.
+          if (!isPublicAuthPage()) window.location.replace('/login?reason=daily-logout')
+          return
+        }
         const { data, error } = await supabase.rpc('crm_daily_logout_status')
         if (error || !data || stopped) return
         const status = data as LogoutStatus
@@ -49,7 +56,7 @@ export function DailyLogoutWatcher() {
     const check = () => { void checkSession().catch(() => undefined) }
     const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
       // Run outside the Auth callback's session lock.
-      if (event === 'SIGNED_OUT' && !/^\/(login|signup|forgot-password|auth)(\/|$)/.test(window.location.pathname)) {
+      if (event === 'SIGNED_OUT' && !isPublicAuthPage()) {
         window.setTimeout(() => { if (!stopped) window.location.replace('/login') }, 0)
         return
       }

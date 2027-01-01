@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { Toaster } from 'react-hot-toast'
+import { DailyLogoutWatcher } from '@/components/auth/DailyLogoutWatcher'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -15,6 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preload" href="/fonts/jakarta-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="font-sans" suppressHydrationWarning>
+        <DailyLogoutWatcher />
         {children}
         <SpeedInsights />
         <Toaster

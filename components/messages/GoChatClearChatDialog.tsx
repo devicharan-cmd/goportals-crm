@@ -31,11 +31,11 @@ export function GoChatClearChatDialog({ title, isGroup, onClose, onConfirm }: {
   }
   return <dialog ref={dialog} className="gochat-clear-dialog gochat-reference-font" aria-labelledby="gochat-clear-title"
     onCancel={event => { event.preventDefault(); if (!pending) onClose() }}>
-    <h2 id="gochat-clear-title">Clear chat “{title}”?</h2>
-    <p>{isGroup ? 'Clear the messages for yourself or permanently for everyone in this group.' : 'This clears the messages for you. The other person will still have their messages.'}</p>
+    <h2 id="gochat-clear-title">{isGroup ? `Clear chat “${title}”?` : `Clear chat with “${title}”?`}</h2>
+    <p>{isGroup ? 'Clear the messages for yourself or permanently for everyone in this group.' : 'This chat will be empty but will remain in your chat list.'}</p>
     {isGroup && <p>Clear for everyone permanently deletes the group’s messages and cannot be undone.</p>}
     {error && <p role="alert">{error}</p>}
-    <div><button type="button" disabled={pending} onClick={() => void confirm('me')}>{isGroup ? 'Clear for me' : 'Clear chat'}</button>
+    <div><button className={!isGroup ? "gochat-clear-confirm" : undefined} type="button" disabled={pending} onClick={() => void confirm('me')}>{isGroup ? 'Clear for me' : 'Clear chat'}</button>
       {isGroup && <button className="gochat-clear-everyone" type="button" disabled={pending} onClick={() => void confirm('everyone')}>Clear for everyone</button>}
       <button ref={cancel} type="button" disabled={pending} onClick={onClose}>Cancel</button></div>
   </dialog>

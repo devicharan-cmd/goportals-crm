@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react'
-import { BellOff, ChevronLeft, CircleMinus, CircleX, Download, Info, LogOut, MoreVertical, Palette, Pin, UserPlus } from 'lucide-react'
+import { BellOff, ChevronLeft, CircleMinus, CircleX, Download, Info, LogOut, MoreVertical, Palette, Pin, Trash2, UserPlus } from 'lucide-react'
 import { ChatAvatar } from '@/components/messages/ChatAvatar'
 
 export function GoChatConversationHeader({ person, group, title, subtitle, videoAction, menuOpen, pinned, canAddMember, canClearChat, muted, disabled = false, onBack, onInfo, onMenu, onPreference }: {
@@ -39,6 +39,7 @@ export function GoChatConversationHeader({ person, group, title, subtitle, video
     { action: 'export', label: 'Export chat', Icon: Download },
     { action: 'close', label: 'Close chat', Icon: CircleX },
     ...(canClearChat ? [{ action: 'clear', label: 'Clear chat', Icon: CircleMinus }] : []),
+    ...(!group ? [{ action: 'delete-chat', label: 'Delete chat', Icon: Trash2 }] : []),
     ...(group ? [{ action: 'leave', label: 'Exit group', Icon: LogOut }] : []),
   ]
   const identity = <>
@@ -63,7 +64,7 @@ export function GoChatConversationHeader({ person, group, title, subtitle, video
       {menuOpen && !disabled && <div role="menu" style={{ fontFamily: '"Roboto Variable", Roboto, "Helvetica Neue", Helvetica, sans-serif' }} className="absolute right-0 top-full z-30 mt-1 max-h-[min(70vh,520px)] w-[212px] overflow-y-auto rounded-xl border border-[#e5e8e0] bg-[#fdfdfa] p-1 shadow-[0_3px_12px_rgba(0,0,0,0.14)]">
         {actions.map(({ action, label, Icon }) => <Fragment key={action}>
           {action === 'clear' && <div role="separator" className="mx-2 my-1 border-t border-black/10"/>}
-          <button type="button" role="menuitem" onClick={() => onPreference(action)} className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[14px] font-normal leading-5 tracking-[0.16px] ${action === 'clear' ? 'text-[#a33434] hover:bg-[#FEF3F2] focus-visible:bg-[#FEF3F2]' : `hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee] ${action === 'leave' ? 'text-[#a33434]' : 'text-[#0a0a0a]'}`}`}><span className="flex w-6 shrink-0 justify-center"><Icon size={18} strokeWidth={2}/></span>{label}</button>
+          <button type="button" role="menuitem" onClick={() => onPreference(action)} className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[14px] font-normal leading-5 tracking-[0.16px] ${action === 'clear' || action === 'delete-chat' ? 'text-[#a33434] hover:bg-[#FEF3F2] focus-visible:bg-[#FEF3F2]' : `hover:bg-[#f2f4ee] focus-visible:bg-[#f2f4ee] ${action === 'leave' ? 'text-[#a33434]' : 'text-[#0a0a0a]'}`}`}><span className="flex w-6 shrink-0 justify-center"><Icon size={18} strokeWidth={2}/></span>{label}</button>
         </Fragment>)}
       </div>}
     </div>

@@ -21,6 +21,7 @@ import { GoChatCallDetails, GoChatCallsList, type GoChatHistoryEntry } from './G
 import { GoChatMenuDialog } from './GoChatMenuDialog'
 import { GoChatExitGroupDialog } from './GoChatExitGroupDialog'
 import { GoChatClearChatDialog } from './GoChatClearChatDialog'
+import { GoChatDeleteChatDialog } from './GoChatDeleteChatDialog'
 import { createClient } from '@/lib/supabase/client'
 import { NewChatPanel } from '@/components/messages/NewChatPanel'
 import { GoChatInboxSkeleton } from '@/components/messages/GoChatSkeleton'
@@ -110,6 +111,57 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [companyImageUrls, setCompanyImageUrls] = useState<Record<string, string>>({})
   const [directoryCompanies, setDirectoryCompanies] = useState<Record<string, string>>({})
   const [messages, setMessages] = useState<Message[]>([])
+  const [clearNotice, setClearNotice] = useState<{ id: string; before: string; due: number } | null>(null)
+  const clearTimers = useRef(new Map<string, number>())
+  const clearStorageKey = `gochat-pending-clear:${me.id}`
+  function readPendingClears(): { id: string; before: string; due: number }[] {
+    try { return JSON.parse(localStorage.getItem(clearStorageKey) || '[]') } catch { return [] }
+  }
+  function savePendingClears(items: ReturnType<typeof readPendingClears>) {
+    try { localStorage.setItem(clearStorageKey, JSON.stringify(items)) } catch { /* The active timer still completes. */ }
+  }
+  function scheduleClear(item: { id: string; before: string; due: number }) {
+    const previous = clearTimers.current.get(item.id)
+    if (previous !== undefined) window.clearTimeout(previous)
+    const timer = window.setTimeout(async () => {
+      clearTimers.current.delete(item.id)
+      const result = await supabase.rpc('chat_clear_personal', {
+        p_conversation_id: item.id, p_before: item.before
+      })
+      savePendingClears(readPendingClears().filter(entry => entry.id !== item.id || entry.before !== item.before))
+      setClearNotice(current => current?.id === item.id && current.before === item.before ? null : current)
+      if (result.error) setError('Could not clear this chat. Please try again.')
+      if (selectedRef.current === item.id) void fetchLatest(item.id)
+      void loadInbox()
+    }, Math.max(0, item.due - Date.now()))
+    clearTimers.current.set(item.id, timer)
+  }
+  useEffect(() => {
+    for (const item of readPendingClears()) scheduleClear(item)
+    return () => {
+      for (const timer of clearTimers.current.values()) window.clearTimeout(timer)
+      clearTimers.current.clear()
+    }
+    // Recover pending clears after a reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clearStorageKey])
+  function queuePersonalClear(id: string) {
+    const item = { id, before: new Date().toISOString(), due: Date.now() + 5000 }
+    savePendingClears([...readPendingClears().filter(entry => entry.id !== id), item])
+    setClearNotice(item)
+    scheduleClear(item)
+    if (selectedRef.current === id) setMessages(current => current.filter(message =>
+      Date.parse(message.createdAt) >= Date.parse(item.before)))
+  }
+  function undoPersonalClear() {
+    if (!clearNotice) return
+    const timer = clearTimers.current.get(clearNotice.id)
+    if (timer !== undefined) window.clearTimeout(timer)
+    clearTimers.current.delete(clearNotice.id)
+    savePendingClears(readPendingClears().filter(entry => entry.id !== clearNotice.id || entry.before !== clearNotice.before))
+    setClearNotice(null)
+    if (selectedRef.current === clearNotice.id) void fetchLatest(clearNotice.id)
+  }
   const [recentReactions, setRecentReactions] = useState<string[]>([])
   const [deleteSelection, setDeleteSelection] = useState<string[] | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
@@ -246,6 +298,13 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   const [addingMember, setAddingMember] = useState(false)
   const [manageMembers, setManageMembers] = useState<'members' | 'changes' | null>(null)
   const [clearChatId, setClearChatId] = useState<string | null>(null)
+  const [deleteChat, setDeleteChat] = useState<{ id: string; title: string } | null>(null)
+  const [deleteNotice, setDeleteNotice] = useState<number | null>(null)
+  useEffect(() => {
+    if (deleteNotice === null) return
+    const timer = window.setTimeout(() => setDeleteNotice(null), 3500)
+    return () => window.clearTimeout(timer)
+  }, [deleteNotice])
   const [manageContact, setManageContact] = useState<GoChatManagedMember | null>(null)
   const [groupNameEditor, setGroupNameEditor] = useState<{ id: string; name: string } | null>(null)
   const [attachOpen, setAttachOpen] = useState(false)
@@ -1200,9 +1259,60 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     }
   }
 
+  function forgetPersonalChat(id: string) {
+    if (selectedRef.current === id) {
+      setInfo(false)
+      openConversation(null, true)
+    }
+    saveDraft(id, null)
+    delete draftSortTimes.current[id]
+    delete pendingMessages.current[id]
+    setChats(current => current.filter(chat => chat.id !== id))
+    void Promise.allSettled([
+      chatOutbox.list(me.id).then(entries => Promise.all(entries.filter(entry => entry.conversationId === id).map(entry => chatOutbox.remove(entry.id)))),
+      fileOutbox.list(me.id).then(entries => Promise.all(entries.filter(entry => entry.conversationId === id).map(entry => fileOutbox.remove(entry.id))))
+    ]).then(results => {
+      if (results.some(result => result.status === 'rejected')) setError('Chat deleted, but some local copies could not be cleared.')
+    })
+  }
+
+  function reconcileVisibleMessages(id: string) {
+    if (selectedRef.current !== id) return
+    const loadedIds = messagesRef.current.filter(message => !message.delivery).map(message => message.id)
+    for (let index = 0; index < loadedIds.length; index += 200) {
+      const batch = loadedIds.slice(index, index + 200)
+      void supabase.from('chat_messages').select('id').eq('conversation_id', id).in('id', batch).then(result => {
+        if (result.error || selectedRef.current !== id) return
+        const visible = new Set((result.data ?? []).map(row => row.id as string))
+        const missing = new Set(batch.filter(messageId => !visible.has(messageId)))
+        if (missing.size) setMessages(current => current.filter(message => !missing.has(message.id)))
+      })
+    }
+  }
+
   useChatEvents(supabase, me.id, event => {
     if (event.event_kind === 'call') return
     const id = event.conversation_id
+    if (event.event_kind === 'personal_chat_deleted' && id) {
+      forgetPersonalChat(id)
+      void loadInbox(id)
+      return
+    }
+    if (event.event_kind === 'personal_history_cleared' && id) {
+      reconcileVisibleMessages(id)
+      void refreshPins(id)
+      void loadInbox(id)
+      return
+    }
+    if (event.event_kind === 'personal_message_hidden' && event.message_id) {
+      if (id && id === selectedRef.current) {
+        const hiddenId = event.message_id
+        setMessages(current => current.filter(message => message.id !== hiddenId))
+        void refreshPins(id)
+      }
+      void loadInbox(id ?? undefined)
+      return
+    }
     if (!id) {
       const selectedId = selectedRef.current
       void loadInbox()
@@ -1296,6 +1406,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     void loadInbox()
     const id = selectedRef.current
     if (id) {
+      // Reconcile personal deletions and clear markers after missed realtime events.
+      reconcileVisibleMessages(id)
       void reconcileDeletedMessages(id)
       refreshMessageDetails(id)
       void refreshPins(id)
@@ -1770,6 +1882,10 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       if (active.kind !== 'group' || active.members.find(member => member.id === me.id)?.admin) setClearChatId(active.id)
       return
     }
+    if (action === 'delete-chat' && active.kind === 'direct') {
+      setDeleteChat({ id: active.id, title: chatName(active, me.id) })
+      return
+    }
     if (action === 'mute' || action === 'unmute' || action === 'pin' || action === 'unpin') await preference(action)
   }
   async function confirmExitGroup(group: { id: string; title: string }) {
@@ -2097,7 +2213,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
           <button type="button" autoFocus onClick={() => { setDeleteConfirm(false); setDeleteSelection(null) }} className="mt-2 h-10 w-full rounded-full px-4 text-sm font-semibold text-[var(--crm-review)] hover:bg-black/5">Cancel</button>
         </div>
       </div>, document.body)}
-    <aside className={`gochat-chat-list-panel gochat-scroll w-full shrink-0 border-r border-[#e5e8e0] md:w-[438px] ${goChatView === 'calls' ? selectedCallHistory ? 'hidden md:flex' : 'flex' : active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
+    <aside className={`gochat-chat-list-panel gochat-scroll relative w-full shrink-0 border-r border-[#e5e8e0] md:w-[438px] ${goChatView === 'calls' ? selectedCallHistory ? 'hidden md:flex' : 'flex' : active && !newPanel ? 'hidden md:flex' : 'flex'} flex-col`}>
       {goChatView === 'calls' && !newPanel ? <GoChatCallsList navigation={inboxFilters} selected={selectedCallHistory?.id ?? null} onSelect={setSelectedCallHistory} onNewCall={() => { setCallPickerSearch(''); setCallPicker(true) }}/> : <>
       <ChatPanelTransition panel={newPanel === 'group' && groupStep === 'details' ? 'details' : newPanel ?? 'inbox'}>
       {newPanel ? <NewChatPanel
@@ -2227,6 +2343,8 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       </>}
       </ChatPanelTransition>
       </>}
+      {clearNotice && <div className="gochat-chat-deleted-notice gochat-clear-notice" role="status">Clearing chat<button type="button" onClick={undoPersonalClear}>Undo</button></div>}
+      {deleteNotice !== null && <div className="gochat-chat-deleted-notice" role="status" aria-live="polite">Chat deleted</div>}
     </aside>
     {goChatView === 'calls' && !newPanel ? <GoChatCallDetails entry={selectedCallHistory} onBack={() => setSelectedCallHistory(null)}
       canCall={!!selectedCallHistory && chats.some(chat => chat.id === selectedCallHistory.conversationId)}
@@ -2335,6 +2453,14 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
   onSelectDelete={canSelectForDelete(m)
     ? () => { setDeleteSelection([m.id]); setDeleteConfirm(false); setEmojiOpen(false); setAttachOpen(false) } : undefined}
   onDelete={() => void messageAction(m.id, 'delete')}
+  onDeleteForMe={active.kind === 'direct' && !m.delivery ? async () => {
+    const result = await supabase.rpc('chat_delete_direct_for_me', { p_message_id: m.id })
+    if (result.error) { setError(result.error.message); return false }
+    if (selectedRef.current === active.id) setMessages(current => current.filter(message => message.id !== m.id))
+    void loadInbox(active.id)
+    void refreshPins(active.id)
+    return true
+  } : undefined}
   onHideDeleted={() => hideDeletedMessage(m.id)}
   onMessageSender={active.kind === 'group' && m.senderId !== me.id && active.members.some(member => member.id === m.senderId) ? (() => { const person = active.members.find(member => member.id === m.senderId); if (person) void startDirect(person) }) : undefined}
   onReact={emoji => void messageAction(m.id, 'react', emoji)}
@@ -2535,6 +2661,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       {active.kind === 'direct' && <section className="gochat-contact-actions" aria-label="Chat settings">
         <button type="button" onClick={() => void handleChatMenu('export')}><Download size={22}/>Export chat</button>
         <button type="button" className="gochat-contact-clear" onClick={() => void handleChatMenu('clear')}><CircleMinus size={22}/>Clear chat</button>
+        <button type="button" className="gochat-contact-clear" onClick={() => void handleChatMenu('delete-chat')}><Trash2 size={22}/>Delete chat</button>
       </section>}
       {active.kind === 'group' && <div className="gochat-info-members-section">
         <div className="gochat-info-section-heading">
@@ -2617,9 +2744,21 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
       exportChatArchive(active.title, selected, me.id, message =>
         groupNoticeText(message.body, message.senderId, message.senderName, active, me.id))
     }}/>}
+    {deleteChat && <GoChatDeleteChatDialog title={deleteChat.title} onClose={() => setDeleteChat(null)} onConfirm={async () => {
+      const result = await supabase.rpc('chat_delete_personal', { p_conversation_id: deleteChat.id })
+      if (result.error) return result.error.message
+      forgetPersonalChat(deleteChat.id)
+      setDeleteNotice(Date.now())
+      void loadInbox(deleteChat.id)
+      return null
+    }}/>}
     {clearChatId && active?.id === clearChatId && <GoChatClearChatDialog title={chatName(active, me.id)} isGroup={active.kind === 'group'} onClose={() => setClearChatId(null)}
       onConfirm={async scope => {
         if (active.kind === 'group' && !active.members.find(member => member.id === me.id)?.admin) return 'Group admin required.'
+        if (active.kind === 'direct') {
+          queuePersonalClear(clearChatId)
+          return null
+        }
         if (scope === 'everyone') {
           if (active.kind !== 'group') return 'Group unavailable.'
           const response = await fetch('/api/gochat/groups/clear', {
@@ -2633,7 +2772,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         }
         if (selectedRef.current === clearChatId) {
           setMessages([])
-          if (scope === 'everyone') void fetchLatest(clearChatId)
+          void fetchLatest(clearChatId)
           void refreshPins(clearChatId)
         }
         await loadInbox()

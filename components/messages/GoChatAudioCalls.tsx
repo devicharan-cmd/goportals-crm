@@ -3,10 +3,12 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Image from 'next/image'
-import { ChevronDown, Mic, MicOff, UserPlus, X, Lock, Smile, MessageSquare, Check, Phone, Video, VideoOff, Hand } from 'lucide-react'
+import { ChevronDown, Mic, MicOff, UserPlus, X, Lock, Smile, MessageSquare, Check, Phone, Video, VideoOff, Hand, ScreenShare, ScreenShareOff } from 'lucide-react'
 import goChatGlobe from '@/app/icon.png'
-import { Room, RoomEvent } from 'livekit-client'
+import { Room, RoomEvent, Track, type RemoteVideoTrack } from 'livekit-client'
+import { MeshScreenShare, type ScreenSignal } from '@/lib/gochat/mesh-screen-share'
 import { createClient } from '@/lib/supabase/client'
+import { GOCHAT_ROOM_LIMIT, initialCallTransport, roomHandoffReady } from '@/lib/gochat/call-handoff'
 
 export type AudioCallChat = { id: string; kind: 'direct' | 'group'; title: string; members: { id: string; name: string; avatar: string | null }[] }
 type CallPerson = { id: string; name: string; avatar: string | null; status: 'invited' | 'joined' | 'declined' | 'left'; joinedAt: string | null }
@@ -25,21 +27,23 @@ function ParticipantNoticeItem({ notice, dismiss }: { notice: ParticipantNotice;
 type RaisedHand = { id: string; raisedAt: string }
 type Call = { id: string; conversationId: string; kind?: 'direct' | 'group'; title?: string | null; callerId: string; transport: 'mesh' | 'room'; mediaType: 'voice' | 'video'; status: 'ringing' | 'active' | 'ended'; createdAt: string; expiresAt?: string; serverNow?: string; localExpiry?: number; startedAt: string | null; endedAt: string | null; endReason: string | null; participants: CallPerson[] }
 type Config = { transport: 'mesh'; iceServers: RTCIceServer[] } | { transport: 'room'; url: string; token: string }
-type Signal = { id: number; call_id: string; sender_id: string; payload: { type: 'offer' | 'answer' | 'candidate'; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit } }
-type Session = { key: string; stream: MediaStream; room?: Room; peers: Map<string, RTCPeerConnection>; audios: Map<string, HTMLAudioElement>; lastSignal: number; closed: boolean; ensurePeer?: (id: string) => RTCPeerConnection; signalChannel?: ReturnType<ReturnType<typeof createClient>['channel']>; signalTimer?: number }
+type Signal = { id: number; call_id: string; sender_id: string; payload: { type: 'offer' | 'answer' | 'candidate'; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit } | ScreenSignal }
+type Session = { key: string; stream: MediaStream; room?: Room; screen?: MeshScreenShare; peers: Map<string, RTCPeerConnection>; audios: Map<string, HTMLAudioElement>; lastSignal: number; closed: boolean; ensurePeer?: (id: string) => RTCPeerConnection; signalChannel?: ReturnType<ReturnType<typeof createClient>['channel']>; signalTimer?: number }
+type RoomHandoff = { generation: string; room: Room; audios: Map<string, HTMLAudioElement>; audioPeers: Set<string>; videos: Map<string, MediaStream>; screens: Map<string, MediaStream>; screenTracks: Map<string, RemoteVideoTrack>; published: boolean; promoted: boolean; closed: boolean }
 
 export type GoChatAudioCallHandle = { start: (chat: AudioCallChat, mediaType?: 'voice' | 'video') => void }
 
-function CallVideo({ stream, muted = false }: { stream: MediaStream; muted?: boolean }) {
+function CallVideo({ stream, muted = false, contain = false, remoteTrack }: { stream: MediaStream; muted?: boolean; contain?: boolean; remoteTrack?: RemoteVideoTrack }) {
   const ref = useRef<HTMLVideoElement>(null)
   useEffect(() => {
     const element = ref.current
     if (!element) return
-    element.srcObject = stream
+    if (remoteTrack) remoteTrack.attach(element)
+    else element.srcObject = stream
     void element.play().catch(() => undefined)
-    return () => { element.srcObject = null }
-  }, [stream])
-  return <video ref={ref} autoPlay playsInline muted={muted} className="h-full w-full rounded-xl object-cover"/>
+    return () => { if (remoteTrack) remoteTrack.detach(element); else element.srcObject = null }
+  }, [stream, remoteTrack])
+  return <video ref={ref} autoPlay playsInline muted={muted} className={`h-full w-full rounded-xl ${contain ? 'object-contain' : 'object-cover'}`}/>
 }
 
 const callError = (error: unknown) => error instanceof Error ? error.message : typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : 'The call could not be started.'
@@ -225,6 +229,27 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const [draftMedia, setDraftMedia] = useState<'voice' | 'video'>('voice')
   const [cameraOff, setCameraOff] = useState(false)
   const [videoStreams, setVideoStreams] = useState<Record<string, MediaStream>>({})
+  const [screenStreams, setScreenStreams] = useState<Record<string, MediaStream>>({})
+  const screenTracks = useRef(new Map<string, RemoteVideoTrack>())
+  const screenCapture = useRef<MediaStream | null>(null)
+  const screenLease = useRef<{ callId: string; sessionId: string } | null>(null)
+  const [screenOwner, setScreenOwner] = useState<string | null>(null)
+  const [sharingScreen, setSharingScreen] = useState(false)
+  const [screenBusy, setScreenBusy] = useState(false)
+  const updateScreen = useCallback((id: string, stream: MediaStream | null) => {
+    setScreenStreams(previous => {
+      const next = { ...previous }
+      if (stream) next[id] = stream
+      else delete next[id]
+      return next
+    })
+  }, [])
+  const releaseScreenLease = useCallback(() => {
+    const lease = screenLease.current
+    screenLease.current = null
+    if (lease) void client.rpc('chat_call_screen_share', { p_call_id: lease.callId, p_action: 'release', p_session_id: lease.sessionId })
+    setScreenOwner(owner => owner === me.id ? null : owner)
+  }, [client, me.id])
   const [selectedInvitees, setSelectedInvitees] = useState<string[]>([])
   const [addPeople, setAddPeople] = useState(false)
   const [callPopup, setCallPopup] = useState<Window | null>(null)
@@ -263,6 +288,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   const [retryNonce, setRetryNonce] = useState(0)
   const [peerStates, setPeerStates] = useState<Record<string, string>>({})
   const session = useRef<Session | null>(null)
+  const handoff = useRef<RoomHandoff | null>(null)
   const pendingMicrophone = useRef<MediaStream | null>(null)
   const starting = useRef(false)
   const releaseTabLock = useRef<(() => void) | null>(null)
@@ -270,6 +296,10 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   callIdRef.current = callId
   const visibleCall = (item: Call) => item.status !== 'ringing' || item.id !== expiredRingingId
   const call = calls.find(item => item.id === callId && visibleCall(item)) ?? calls.find(item => visibleCall(item) && item.status !== 'ended' && item.participants.some(person => person.id === me.id && ['invited', 'joined'].includes(person.status))) ?? null
+  const latestCall = useRef(call)
+  latestCall.current = call
+  const speakerSettings = useRef({ muted: speakerMuted, id: speakerId })
+  speakerSettings.current = { muted: speakerMuted, id: speakerId }
   const myStatus = call?.participants.find(person => person.id === me.id)?.status
   const currentCallId = call?.id
   const currentCallStatus = call?.status
@@ -603,7 +633,7 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
         return
       }
       openCallWindow()
-      const transport = target.kind === 'direct' ? 'mesh' : 'room'
+      const transport = initialCallTransport(invitees.length)
       const result = await client.rpc(media === 'video' ? 'chat_call_start_video' : 'chat_call_start', { p_conversation_id: target.id, p_invitees: invitees, p_transport: transport })
       if (result.error) { releasePendingMicrophone(); hideOnPopupClose.current = false; popupRef.current?.close(); setError(result.error.message); return }
       setGroupDraft(null); setCallId(result.data as string); void refresh()
@@ -662,9 +692,23 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   }
 
   const closeSession = useCallback(() => {
+    const staged = handoff.current
+    if (staged) {
+      staged.closed = true
+      staged.audios.forEach(audio => { audio.pause(); audio.srcObject = null })
+      void staged.room.disconnect(false)
+      handoff.current = null
+    }
     const current = session.current
     if (!current) { releaseTabLock.current?.(); releaseTabLock.current = null; return }
     current.closed = true
+    releaseScreenLease()
+    current.screen?.close()
+    screenCapture.current?.getTracks().forEach(track => { track.onended = null; track.stop() })
+    screenCapture.current = null
+    setSharingScreen(false)
+    setScreenStreams({})
+    screenTracks.current.clear()
     current.stream.getTracks().forEach(track => track.stop())
     setVideoStreams({})
     setCameraOff(false)
@@ -678,12 +722,42 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     releaseTabLock.current = null
     setConnection('')
     setPeerStates({})
-  }, [client])
+  }, [client, releaseScreenLease])
 
   useEffect(() => {
     if (!call || myStatus !== 'joined' || call.status === 'ended') { closeSession(); return }
     const key = `${call.id}:${call.transport}`
     if (session.current?.key === key) return
+    const staged = handoff.current
+    const existing = session.current
+    if (call.transport === 'room' && existing?.key === `${call.id}:mesh` && staged?.published && !staged.closed) {
+      // Keep the microphone and tab lock. The room is already connected and
+      // subscribed, so retire the peer links only after the server commits.
+      staged.promoted = true
+      staged.audios.forEach(audio => { audio.muted = speakerSettings.current.muted })
+      existing.screen?.close()
+      existing.screen = undefined
+      existing.peers.forEach(peer => peer.close())
+      existing.peers.clear()
+      existing.audios.forEach(audio => { audio.pause(); audio.srcObject = null })
+      if (existing.signalTimer) window.clearInterval(existing.signalTimer)
+      if (existing.signalChannel) void client.removeChannel(existing.signalChannel)
+      existing.signalTimer = undefined
+      existing.signalChannel = undefined
+      existing.ensurePeer = undefined
+      existing.key = key
+      existing.room = staged.room
+      existing.audios = staged.audios
+      handoff.current = null
+      setVideoStreams(previous => ({ ...(previous.local ? { local: previous.local } : {}), ...Object.fromEntries(staged.videos) }))
+      setScreenStreams(previous => ({
+        ...(previous[me.id] ? { [me.id]: previous[me.id] } : {}),
+        ...Object.fromEntries(staged.screens),
+      }))
+      screenTracks.current = staged.screenTracks
+      setConnection('')
+      return
+    }
     closeSession()
     let cancelled = false
     void (async () => {
@@ -717,9 +791,13 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
         if (config.transport === 'room') {
           const room = new Room({ adaptiveStream: true, reconnectPolicy: undefined })
           current.room = room
-          room.on(RoomEvent.TrackSubscribed, track => {
+          room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
             if (track.kind === 'video') {
               const stream = new MediaStream([track.mediaStreamTrack])
+              if (publication.source === Track.Source.ScreenShare) {
+                screenTracks.current.set(participant.identity, track as RemoteVideoTrack)
+                updateScreen(participant.identity, stream); return
+              }
               setVideoStreams(previous => ({ ...previous, [track.mediaStreamTrack.id]: stream }))
               return
             }
@@ -730,8 +808,12 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             if (speakerId && 'setSinkId' in element) void element.setSinkId(speakerId).catch(() => undefined)
             current.audios.set(track.mediaStreamTrack.id, element)
           })
-          room.on(RoomEvent.TrackUnsubscribed, track => {
+          room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
             if (track.kind === 'video') {
+              if (publication.source === Track.Source.ScreenShare) {
+                screenTracks.current.delete(participant.identity)
+                updateScreen(participant.identity, null); return
+              }
               setVideoStreams(previous => { const next = { ...previous }; delete next[track.mediaStreamTrack.id]; return next })
               return
             }
@@ -746,6 +828,8 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
             if (current.closed) return
             await room.localParticipant.publishTrack(stream.getAudioTracks()[0], { name: 'microphone' })
             for (const track of stream.getVideoTracks()) await room.localParticipant.publishTrack(track, { name: 'camera' })
+            const screen = screenCapture.current?.getVideoTracks()[0]
+            if (screen) await room.localParticipant.publishTrack(screen, { source: Track.Source.ScreenShare })
             setConnection('')
           } catch (failure) {
             const message = callError(failure)
@@ -769,6 +853,11 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
               await new Promise(resolve => window.setTimeout(resolve, 250 * 2 ** attempt))
             }
           }
+          current.screen = new MeshScreenShare(config.iceServers, send, updateScreen, () => {
+            if (!current.closed) setError('Screen sharing connection interrupted. Stop sharing and try again.')
+          })
+          if (screenCapture.current) void current.screen.sync(screenCapture.current,
+            (latestCall.current?.participants ?? []).filter(p => p.id !== me.id && p.status === 'joined').map(p => p.id))
           const queued = new Map<string, RTCIceCandidateInit[]>()
           const answers = new Map<number, RTCSessionDescriptionInit>()
           const appliedDescriptions = new Set<number>()
@@ -835,6 +924,10 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
           for (const person of call.participants) if (person.id !== me.id && person.status === 'joined') ensure(person.id)
           const receive = async (signal: Signal) => {
             if (signal.call_id !== call.id || signal.sender_id === me.id || current.closed) return
+            if (signal.payload.type.startsWith('screen-')) {
+              await current.screen?.receive(signal.sender_id, signal.payload as ScreenSignal)
+              return
+            }
             if (!['offer', 'answer', 'candidate'].includes(signal.payload.type)) return
             const cachedAnswer = answers.get(signal.id)
             if (cachedAnswer) {
@@ -916,9 +1009,127 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   useEffect(() => () => closeSession(), [closeSession])
 
   useEffect(() => {
+    if (!currentCallId || myStatus !== 'joined' || call?.transport !== 'mesh' || currentCallStatus === 'ended') return
+    let stopped = false
+    let polling = false
+    let failedGeneration: string | undefined
+    const discard = (stage: RoomHandoff) => {
+      stage.closed = true
+      stage.audios.forEach(audio => { audio.pause(); audio.srcObject = null })
+      void stage.room.disconnect(false)
+      if (handoff.current === stage) handoff.current = null
+    }
+    const poll = async () => {
+      const current = session.current
+      if (polling || !current || current.key !== `${currentCallId}:mesh` || current.closed) return
+      polling = true
+      try {
+        const result = await client.rpc('chat_call_handoff', { p_call_id: currentCallId })
+        if (stopped || current.closed || result.error) return
+        const state = result.data as { state: string; generation?: string }
+        let stage = handoff.current
+        if (state.state === 'committed') { void refresh(); return }
+        if (state.state !== 'pending' || !state.generation) {
+          if (stage) discard(stage)
+          if (state.state === 'failed' && state.generation !== failedGeneration) {
+            failedGeneration = state.generation
+            setError('The additional invitation could not be delivered. The existing call is still connected. Try inviting again.')
+          }
+          return
+        }
+        if (stage && stage.generation !== state.generation) { discard(stage); stage = null }
+        if (!stage) {
+          const response = await fetch('/api/gochat/calls/config', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ callId: currentCallId, handoffGeneration: state.generation })
+          })
+          const config = await response.json() as Config
+          if (stopped || current.closed || !response.ok || config.transport !== 'room') return
+          const room = new Room({ adaptiveStream: true })
+          stage = { generation: state.generation, room, audios: new Map(), audioPeers: new Set(), videos: new Map(), screens: new Map(), screenTracks: new Map(), published: false, promoted: false, closed: false }
+          const prepared = stage
+          handoff.current = prepared
+          room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+            if (prepared.closed) return
+            if (track.kind === 'audio') {
+              const audio = track.attach() as HTMLAudioElement
+              audio.autoplay = true
+              audio.muted = !prepared.promoted || speakerSettings.current.muted
+              if (speakerSettings.current.id && 'setSinkId' in audio) void audio.setSinkId(speakerSettings.current.id).catch(() => undefined)
+              prepared.audios.set(track.mediaStreamTrack.id, audio)
+              prepared.audioPeers.add(participant.identity)
+            } else if (track.kind === 'video') {
+              const stream = new MediaStream([track.mediaStreamTrack])
+              if (publication.source === Track.Source.ScreenShare) {
+                prepared.screens.set(participant.identity, stream)
+                prepared.screenTracks.set(participant.identity, track as RemoteVideoTrack)
+                if (prepared.promoted) updateScreen(participant.identity, stream)
+                return
+              }
+              prepared.videos.set(track.mediaStreamTrack.id, stream)
+              if (prepared.promoted) setVideoStreams(previous => ({ ...previous, [track.mediaStreamTrack.id]: stream }))
+            }
+          })
+          room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
+            if (track.kind === 'audio') {
+              const audio = prepared.audios.get(track.mediaStreamTrack.id)
+              if (audio) { track.detach(audio); audio.pause(); audio.srcObject = null }
+              prepared.audios.delete(track.mediaStreamTrack.id)
+              prepared.audioPeers.delete(participant.identity)
+              if (!prepared.promoted && !prepared.closed) {
+                void client.rpc('chat_call_handoff', { p_call_id: currentCallId, p_generation: prepared.generation, p_ready: false })
+              }
+            } else if (track.kind === 'video') {
+              if (publication.source === Track.Source.ScreenShare) {
+                prepared.screens.delete(participant.identity)
+                prepared.screenTracks.delete(participant.identity)
+                if (prepared.promoted) updateScreen(participant.identity, null)
+                return
+              }
+              prepared.videos.delete(track.mediaStreamTrack.id)
+              if (prepared.promoted) setVideoStreams(previous => { const next = { ...previous }; delete next[track.mediaStreamTrack.id]; return next })
+            }
+          })
+          room.on(RoomEvent.Disconnected, () => {
+            prepared.published = false
+            if (!prepared.promoted && !prepared.closed) {
+              void client.rpc('chat_call_handoff', { p_call_id: currentCallId, p_generation: prepared.generation, p_ready: false })
+              discard(prepared)
+            } else if (prepared.promoted && !current.closed) setConnection('Connection lost. Reconnect to try again.')
+          })
+          try {
+            await room.connect(config.url, config.token, { autoSubscribe: true })
+            if (prepared.closed || current.closed || stopped) { discard(prepared); return }
+            for (const track of current.stream.getTracks()) {
+              await room.localParticipant.publishTrack(track, { name: track.kind === 'audio' ? 'microphone' : 'camera' })
+            }
+            const screen = screenCapture.current?.getVideoTracks()[0]
+            if (screen) await room.localParticipant.publishTrack(screen, { source: Track.Source.ScreenShare })
+            prepared.published = true
+          } catch { discard(prepared); return }
+        }
+        const joined = latestCall.current?.participants.filter(person => person.status === 'joined' && person.id !== me.id) ?? []
+        if (!stage.closed && roomHandoffReady(stage.published, joined.map(person => person.id), stage.audioPeers)) {
+          const ack = await client.rpc('chat_call_handoff', { p_call_id: currentCallId, p_generation: stage.generation, p_ready: true })
+          if (!ack.error && (ack.data as { state: string }).state === 'committed') void refresh()
+        }
+      } catch { /* Leave the existing mesh active and retry preparation. */ }
+      finally { polling = false }
+    }
+    void poll()
+    const timer = window.setInterval(() => void poll(), 1500)
+    return () => { stopped = true; window.clearInterval(timer) }
+  // The staged room survives the transport change and is promoted by the connection lifecycle.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentCallId, currentCallStatus, call?.transport, myStatus, client, me.id, refresh])
+
+  useEffect(() => {
     if (!call || call.transport !== 'mesh' || myStatus !== 'joined' || session.current?.key !== `${call.id}:mesh`) return
     const current = session.current
     for (const person of call.participants) if (person.id !== me.id && person.status === 'joined') current.ensurePeer?.(person.id)
+    const ids = call.participants.filter(person => person.id !== me.id && person.status === 'joined').map(person => person.id)
+    current.screen?.prune(ids)
+    if (screenCapture.current) void current.screen?.sync(screenCapture.current, ids)
   }, [call, client, me.id, myStatus, speakerMuted])
 
   useEffect(() => {
@@ -937,6 +1148,127 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
   useEffect(() => { session.current?.stream.getAudioTracks().forEach(track => { track.enabled = !muted }) }, [muted])
   useEffect(() => { session.current?.audios.forEach(audio => { audio.muted = speakerMuted }) }, [speakerMuted])
   useEffect(() => { if (speakerId) session.current?.audios.forEach(audio => { if ('setSinkId' in audio) void audio.setSinkId(speakerId).catch(() => undefined) }) }, [speakerId])
+
+  // Restart a pending handoff so its published tracks reflect the current share.
+  const resetScreenHandoff = useCallback(async () => {
+    const staged = handoff.current
+    const id = callIdRef.current
+    if (!staged || staged.promoted || !id) return
+    staged.closed = true
+    handoff.current = null
+    staged.audios.forEach(audio => { audio.pause(); audio.srcObject = null })
+    await Promise.resolve(client.rpc('chat_call_handoff', { p_call_id: id, p_generation: staged.generation, p_ready: false })).catch(() => undefined)
+    await staged.room.disconnect(false).catch(() => undefined)
+  }, [client])
+
+  const stopScreen = useCallback(async () => {
+    const stream = screenCapture.current
+    if (!stream) return
+    screenCapture.current = null
+    releaseScreenLease()
+    const track = stream.getVideoTracks()[0]
+    stream.getTracks().forEach(item => { item.onended = null; item.stop() })
+    setSharingScreen(false)
+    updateScreen(me.id, null)
+    const current = session.current
+    if (current?.screen) void current.screen.stop()
+    if (current?.room && track) await current.room.localParticipant.unpublishTrack(track, false).catch(() => undefined)
+    await resetScreenHandoff()
+  }, [me.id, releaseScreenLease, resetScreenHandoff, updateScreen])
+
+  useEffect(() => {
+    if (!currentCallId || myStatus !== 'joined' || currentCallStatus === 'ended') {
+      setScreenOwner(null)
+      return
+    }
+    let cancelled = false
+    let pending = false
+    const poll = async () => {
+      if (pending) return
+      pending = true
+      const lease = screenLease.current
+      try {
+        const result = await client.rpc('chat_call_screen_share', {
+          p_call_id: currentCallId,
+          p_action: lease ? 'renew' : 'status',
+          p_session_id: lease?.sessionId ?? null,
+        }).abortSignal(AbortSignal.timeout(7000))
+        if (cancelled || screenLease.current !== lease) return
+        if (result.error) {
+          if (lease) { void stopScreen(); setError('Screen sharing stopped because its connection was lost.') }
+          return
+        }
+        const status = result.data as { ownerId: string | null; mine: boolean }
+        setScreenOwner(status.ownerId)
+        if (lease && !status.mine) { void stopScreen(); setError('Screen sharing stopped because the presenter changed.') }
+      } catch {
+        if (!cancelled && lease && screenLease.current === lease) {
+          void stopScreen()
+          setError('Screen sharing stopped because its connection was lost.')
+        }
+      } finally { pending = false }
+    }
+    void poll()
+    const timer = window.setInterval(() => void poll(), 4000)
+    return () => { cancelled = true; window.clearInterval(timer) }
+  }, [client, currentCallId, currentCallStatus, myStatus, stopScreen])
+
+  const toggleScreen = async () => {
+    if (screenBusy) return
+    if (screenCapture.current) { await stopScreen(); return }
+    if (!navigator.mediaDevices?.getDisplayMedia || !window.isSecureContext) {
+      setError('Screen sharing requires a supported browser on HTTPS or localhost.')
+      return
+    }
+    const current = session.current
+    if (!current || current.closed) return
+    setScreenBusy(true)
+    setError(null)
+    let capture: MediaStream | null = null
+    try {
+      // Invoke directly from the click so the browser can show its picker.
+      capture = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+      const track = capture.getVideoTracks()[0]
+      if (!track || current.closed || session.current !== current) { capture.getTracks().forEach(t => t.stop()); return }
+      const lease = { callId: call!.id, sessionId: crypto.randomUUID() }
+      const claim = await client.rpc('chat_call_screen_share', {
+        p_call_id: lease.callId, p_action: 'claim', p_session_id: lease.sessionId,
+      })
+      if (claim.error) throw new Error(claim.error.message)
+      if (!(claim.data as { mine: boolean }).mine) {
+        capture.getTracks().forEach(t => t.stop())
+        setScreenOwner((claim.data as { ownerId: string | null }).ownerId)
+        setError('Someone is already sharing their screen.')
+        return
+      }
+      screenLease.current = lease
+      if (current.closed || session.current !== current) {
+        capture.getTracks().forEach(t => t.stop()); releaseScreenLease(); return
+      }
+      setScreenOwner(me.id)
+      screenCapture.current = capture
+      track.onended = () => { void stopScreen() }
+      await resetScreenHandoff()
+      if (current.room) await current.room.localParticipant.publishTrack(track, { source: Track.Source.ScreenShare })
+      else if (current.screen) {
+        const ids = (latestCall.current?.participants ?? []).filter(p => p.id !== me.id && p.status === 'joined').map(p => p.id)
+        await current.screen.sync(capture, ids)
+      } else throw new Error('The call is still connecting.')
+      if (screenCapture.current !== capture || current.closed) return
+      setSharingScreen(true)
+      updateScreen(me.id, capture)
+    } catch (failure) {
+      if (capture) {
+        capture.getTracks().forEach(t => { t.onended = null; t.stop() })
+        if (screenCapture.current === capture) screenCapture.current = null
+        if (current.screen) void current.screen.stop()
+        releaseScreenLease()
+      }
+      if (!(failure instanceof Error && ['NotAllowedError', 'AbortError'].includes(failure.name))) {
+        setError('Screen sharing could not start. Please try again.')
+      }
+    } finally { setScreenBusy(false) }
+  }
 
   async function changeMicrophone(id: string) {
     setMicrophoneId(id)
@@ -958,6 +1290,21 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
       }
       current.stream.removeTrack(previous)
       current.stream.addTrack(track)
+      const staged = handoff.current
+      if (staged && !staged.closed) {
+        staged.published = false
+        try {
+          await client.rpc('chat_call_handoff', { p_call_id: call!.id, p_generation: staged.generation, p_ready: false })
+          await staged.room.localParticipant.unpublishTrack(previous, false)
+          await staged.room.localParticipant.publishTrack(track, { name: 'microphone' })
+          staged.published = true
+        } catch {
+          staged.closed = true
+          staged.audios.forEach(audio => { audio.pause(); audio.srcObject = null })
+          void staged.room.disconnect(false)
+          if (handoff.current === staged) handoff.current = null
+        }
+      }
       previous.stop()
       void navigator.mediaDevices.enumerateDevices().then(setDevices)
     } catch { setError('The selected microphone is unavailable. Check its permission or choose another device.') }
@@ -984,7 +1331,8 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
     person, count: calls.filter(previous => previous.id !== call?.id && previous.participants.some(p => p.id === person.id && p.joinedAt)).length,
   })).filter(item => item.count > 0).sort((a, b) => b.count - a.count).slice(0, 3).map(item => item.person)
   const otherContacts = available.filter(person => !frequent.some(item => item.id === person.id))
-  const remainingSlots = Math.max(0, (call?.transport === 'mesh' ? 6 : 32) - (call?.participants.filter(person => ['joined', 'invited'].includes(person.status)).length ?? 0))
+  // Invitations beyond the mesh ceiling initiate a staged room handoff.
+  const remainingSlots = Math.max(0, GOCHAT_ROOM_LIMIT - (call?.participants.filter(person => ['joined', 'invited'].includes(person.status)).length ?? 0))
 
   if (typeof document === 'undefined') return null
   return createPortal(<>
@@ -1047,7 +1395,35 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
           className="absolute left-3 top-3 z-10 flex cursor-pointer items-center gap-2 rounded-full bg-[#273239] px-3 py-2 text-sm text-white hover:bg-[#344149]">
           <Hand size={16} className="text-[#f4ca75]"/>{raisedHands.length} {raisedHands.length === 1 ? 'hand' : 'hands'} raised
         </button>}
-        {call.mediaType === 'video' && myStatus === 'joined' && Object.keys(videoStreams).length > 0 ? <>
+        {myStatus === 'joined' && screenOwner && screenStreams[screenOwner] ? <>
+          <div className="flex h-full w-full flex-col gap-2 p-2">
+            <div className="flex min-h-0 flex-1 flex-col gap-2">
+            {Object.entries(screenStreams).filter(([id]) => id === screenOwner).map(([id, stream]) => <div key={id} className="relative min-h-0 flex-1 overflow-hidden rounded-xl bg-black">
+              <CallVideo stream={stream} muted contain remoteTrack={screenTracks.current.get(id)}/>
+              <span className="absolute bottom-2 left-2 rounded-full bg-black/70 px-3 py-1 text-sm text-white">
+                {id === me.id ? 'You are sharing' : `${call.participants.find(person => person.id === id)?.name ?? 'Participant'} is sharing`}
+              </span>
+              {id === me.id && <button type="button" onClick={() => void stopScreen()}
+                className="absolute right-2 top-2 cursor-pointer rounded-full bg-[#d93935] px-4 py-2 text-sm font-medium text-white hover:bg-[#bd302d]">
+                Stop sharing
+              </button>}
+            </div>)}
+            </div>
+            {call.mediaType === 'voice' && <div aria-label="Call participants" className="flex shrink-0 gap-2 overflow-x-auto">
+              {joined.map(person => <div key={person.id} className="flex h-20 w-28 shrink-0 flex-col items-center justify-center gap-1 rounded-lg bg-[#20292d]">
+                <div className="flex size-10 items-center justify-center overflow-hidden rounded-full bg-[#344149] text-lg text-white">
+                  {person.avatar ? <Image src={person.avatar} alt="" width={40} height={40} unoptimized className="size-full object-cover"/> : person.name.charAt(0).toUpperCase()}
+                </div>
+                <span className="max-w-full truncate px-2 text-xs text-white">{person.id === me.id ? 'You' : person.name}</span>
+              </div>)}
+            </div>}
+            {call.mediaType === 'video' && Object.keys(videoStreams).length > 0 && <div className="flex shrink-0 gap-2 overflow-x-auto">
+              {Object.entries(videoStreams).map(([id, stream]) => <div key={id} className="h-20 w-28 shrink-0 overflow-hidden rounded-lg bg-[#20292d]">
+                {id === 'local' && cameraOff ? <div className="flex h-full items-center justify-center text-xs text-white">Camera off</div> : <CallVideo stream={stream} muted={id === 'local'}/>}
+              </div>)}
+            </div>}
+          </div>
+        </> : call.mediaType === 'video' && myStatus === 'joined' && Object.keys(videoStreams).length > 0 ? <>
           <div className="grid h-full w-full auto-rows-fr grid-cols-2 gap-2 p-2">
             {Object.entries(videoStreams).map(([id, stream]) => <div key={id} className="min-h-0 overflow-hidden rounded-xl bg-[#20292d]">
               {id === 'local' && cameraOff ? <div className="flex h-full items-center justify-center text-sm">Camera off</div> : <CallVideo stream={stream} muted={id === 'local'}/>}
@@ -1161,6 +1537,13 @@ export const GoChatAudioCalls = forwardRef<GoChatAudioCallHandle, { me: { id: st
           </div>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-1">
+          {call.mediaType === 'voice' && <button type="button" disabled={screenBusy || (!!screenOwner && !sharingScreen)}
+            title={sharingScreen ? 'Stop sharing screen' : screenOwner ? 'Another participant is sharing' : 'Share screen'}
+            aria-label={sharingScreen ? 'Stop sharing screen' : screenOwner ? 'Another participant is sharing' : 'Share screen'}
+            aria-pressed={sharingScreen} onClick={() => void toggleScreen()}
+            className={`cursor-pointer rounded-xl p-3 text-white hover:bg-white/10 disabled:opacity-50 ${sharingScreen ? 'bg-[#1daa61]' : ''}`}>
+            {sharingScreen ? <ScreenShareOff/> : <ScreenShare/>}
+          </button>}
           <div ref={reactionPickerRef} className="relative">
             <button title="React" aria-label="React" aria-expanded={reactionPicker} onClick={() => setReactionPicker(value => !value)} className="cursor-pointer rounded-xl p-3 hover:bg-white/10"><Smile/></button>
             {reactionPicker && <div className="absolute bottom-full left-1/2 z-20 mb-2 flex -translate-x-1/2 gap-1 rounded-full bg-[#273239] p-2 shadow-xl">

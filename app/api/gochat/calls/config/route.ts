@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   const client = await createClient()
   const { data: auth } = await client.auth.getUser()
   if (!auth.user) return NextResponse.json({ error: 'Sign in to start or join a call.' }, { status: 401 })
-  let body: { callId?: string }
+  let body: { callId?: string; handoffGeneration?: string }
   try { body = await request.json() } catch { return NextResponse.json({ error: 'Invalid request.' }, { status: 400 }) }
   if (!body.callId || !/^[0-9a-f-]{36}$/i.test(body.callId)) return NextResponse.json({ error: 'Invalid call.' }, { status: 400 })
   const { data: allowed, error } = await client.rpc('chat_call_access', { p_call_id: body.callId })
@@ -23,7 +23,16 @@ export async function POST(request: Request) {
   const call = (calls as { id: string; transport: 'room' | 'mesh' }[] | null)?.find(row => row.id === body.callId)
   if (!call) return NextResponse.json({ error: 'Call unavailable.' }, { status: 404 })
 
-  if (call.transport === 'room') {
+  let prepareRoom = false
+  if (body.handoffGeneration && call.transport === 'mesh') {
+    const { data: handoff, error: handoffError } = await client.rpc('chat_call_handoff', { p_call_id: body.callId })
+    const state = handoff as { state?: string; generation?: string } | null
+    if (handoffError || state?.state !== 'pending' || state.generation !== body.handoffGeneration) {
+      return NextResponse.json({ error: 'Call handoff unavailable.' }, { status: 409 })
+    }
+    prepareRoom = true
+  }
+  if (call.transport === 'room' || prepareRoom) {
     const url = process.env.LIVEKIT_URL
     const key = process.env.LIVEKIT_API_KEY
     const secret = process.env.LIVEKIT_API_SECRET

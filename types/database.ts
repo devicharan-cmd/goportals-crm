@@ -41,6 +41,13 @@ export interface ChatCall {
   expires_at: string
 }
 
+export interface ChatCallScreenShare {
+  call_id: string
+  profile_id: string
+  session_id: string
+  expires_at: string
+}
+
 export interface ChatCallParticipant {
   call_id: string
   profile_id: string

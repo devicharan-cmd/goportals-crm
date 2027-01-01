@@ -1371,7 +1371,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
     }
     void openAtUnread().catch(() => { if (selectedRef.current === id) void fetchLatest(id) })
     return () => { void supabase.rpc('chat_set_typing', { p_conversation_id: selected, p_typing: false }); lastTyping.current = 0 }
-  }, [selected, supabase, fetchLatest, refreshMessageDetails, signFiles, syncReceipts, markReadThrough])
+  }, [selected, supabase, fetchLatest, refreshMessageDetails, signFiles, syncReceipts, markReadThrough, me.id])
 
   useEffect(() => {
     if (!selected) return

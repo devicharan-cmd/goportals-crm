@@ -48,6 +48,34 @@ function isMissingDashboardRpc(error: { code?: string; message?: string } | null
     || Boolean(error?.message?.includes('staff_dashboard_initial') && error.message.includes('schema cache'))
 }
 
+function isStatementTimeout(error: { code?: string; message?: string } | null) {
+  return error?.code === '57014' || Boolean(error?.message?.includes('statement timeout'))
+}
+
+async function loadDashboardCounts(supabase: Awaited<ReturnType<typeof createClient>>, userId: string, today: string): Promise<DashboardCounts> {
+  const result = await supabase.rpc('staff_dashboard_counts', { p_today: today })
+  if (!result.error && result.data?.[0]) return result.data[0]
+  if (result.error && !isStatementTimeout(result.error)) throw result.error
+
+  // Independent, RLS-respecting counts keep one combined RPC timeout from
+  // taking down the entire dashboard. Never substitute zero for a failed count.
+  const counts = await Promise.all([
+    supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('assignee_id', userId).not('status', 'in', '(completed,cancelled)'),
+    supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('assignee_id', userId).not('status', 'in', '(completed,cancelled)').eq('due_date', today),
+    supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('is_urgent', true).is('assignee_id', null).not('status', 'in', '(completed,cancelled)'),
+    supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('status', 'unassigned'),
+    supabase.from('clients').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    supabase.from('tasks').select('id', { count: 'exact', head: true }).not('status', 'in', '(completed,cancelled)'),
+    supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('status', 'completed'),
+  ])
+  for (const count of counts) if (count.error || count.count === null) throw count.error ?? new Error('Dashboard count unavailable')
+  return {
+    my_open_count: counts[0].count!, due_today_count: counts[1].count!, urgent_waiting_count: counts[2].count!,
+    unassigned_ticket_count: counts[3].count!, pending_client_count: counts[4].count!,
+    working_count: counts[5].count!, done_count: counts[6].count!,
+  }
+}
+
 // The server runs in UTC; staff are in India, so both the greeting and the date
 // below have to be read in IST or they disagree either side of midnight.
 const IST = 'Asia/Kolkata'
@@ -90,7 +118,7 @@ export default async function DashboardPage() {
   const isEmployee = me.role === 'employee'
 
   const dashboardInitialResult = await dashboardInitialPromise
-  if (dashboardInitialResult.error && !isMissingDashboardRpc(dashboardInitialResult.error)) {
+  if (dashboardInitialResult.error && !isMissingDashboardRpc(dashboardInitialResult.error) && !isStatementTimeout(dashboardInitialResult.error)) {
     throw dashboardInitialResult.error
   }
   const dashboardInitial = dashboardInitialResult.error
@@ -137,7 +165,7 @@ export default async function DashboardPage() {
 
   const dashboardCountsPromise = dashboardInitial
     ? null
-    : supabase.rpc('staff_dashboard_counts', { p_today: today })
+    : loadDashboardCounts(supabase, me.id, today)
 
   const teamLeadDataPromise = isTeamLead
     ? (async () => {
@@ -199,9 +227,8 @@ export default async function DashboardPage() {
     for (const result of dashboardData!) {
       if (result.error) throw result.error
     }
-    if (dashboardCountsResult!.error) throw dashboardCountsResult!.error
   }
-  const dashboardCounts = dashboardInitial?.counts ?? dashboardCountsResult?.data?.[0]
+  const dashboardCounts = dashboardInitial?.counts ?? dashboardCountsResult
 
   const rawMyTasks = dashboardInitial?.mine ?? (dashboardData?.[0].data ?? []) as unknown as DashboardTask[]
   const rawDueTodayTasks = dashboardInitial?.due_today ?? (dashboardData?.[1].data ?? []) as unknown as DashboardTask[]

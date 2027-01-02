@@ -20,8 +20,9 @@ export async function POST(request: Request) {
   if (error || !allowed) return NextResponse.json({ error: 'Call unavailable.' }, { status: 403 })
 
   const { data: calls } = await client.rpc('chat_call_snapshot')
-  const call = (calls as { id: string; transport: 'room' | 'mesh' }[] | null)?.find(row => row.id === body.callId)
+  const call = (calls as { id: string; transport: 'room' | 'mesh'; mediaType: string }[] | null)?.find(row => row.id === body.callId)
   if (!call) return NextResponse.json({ error: 'Call unavailable.' }, { status: 404 })
+  if (call.mediaType !== 'voice') return NextResponse.json({ error: 'Video calls use Google Meet.' }, { status: 403 })
 
   let prepareRoom = false
   if (body.handoffGeneration && call.transport === 'mesh') {

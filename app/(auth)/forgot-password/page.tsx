@@ -45,7 +45,7 @@ export default function ForgotPasswordPage() {
         { auth: { flowType: 'implicit', autoRefreshToken: false, persistSession: false } },
       )
       const { error } = await recoveryClient.auth.resetPasswordForEmail(normalizedEmail, {
-        redirectTo: authEmailCallbackUrl('recovery'),
+        redirectTo: authEmailCallbackUrl('recovery', window.location.origin),
       })
       if (error) setError(error.message)
       else setSent(true)

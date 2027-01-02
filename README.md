@@ -97,3 +97,13 @@ supabase/migrations/  Numbered database schema and workflow changes
 ## Deployment
 
 The production app is deployed on Vercel at [agency-crm-gilt-sigma.vercel.app](https://agency-crm-gilt-sigma.vercel.app). Configure the environment variables in the Vercel project, then deploy the app separately from applying any database migrations.
+## GoChat Google Meet setup
+
+Video uses Google Meet. The video menu offers a link for later, an instant meeting and a redirect to Google's Calendar event editor. Voice calling retains its existing transport.
+
+1. Enable the Google Meet REST API in a Google Cloud project and configure an OAuth Web application client and consent screen.
+2. Authorize the organizer for `https://www.googleapis.com/auth/meetings.space.created` with offline access and obtain a refresh token. The organizer must support Restricted spaces and member management under its Google account policies.
+3. Set `GOOGLE_MEET_CLIENT_ID`, `GOOGLE_MEET_CLIENT_SECRET` and `GOOGLE_MEET_REFRESH_TOKEN` in the server environment. Keep these secrets out of source control.
+4. Apply `supabase/migrations/368_gochat_google_meet.sql` manually to the target Supabase project before deploying.
+
+Participants join using the Google identity matching their CRM email. Google controls sign-in and admission. Restricted meetings allow other people to request admission. GoChat's End call and Leave call update GoChat state and remove stored member access. Removing membership does not eject an already connected participant. A separate Meet tab cannot directly report its leave button to GoChat. Google Calendar opens under the browser's selected Google account.

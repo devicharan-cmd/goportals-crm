@@ -1,6 +1,7 @@
 'use client'
 import { TbPinned } from 'react-icons/tb'
 import { TbUserPlus, TbVideo, TbPhone, TbLock } from 'react-icons/tb'
+import { GoChatMeetMenu } from './GoChatMeetMenu'
 import { LuPaperclip } from 'react-icons/lu'
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -2367,7 +2368,7 @@ export function MessagesView({ me }: { me: { id: string; role: string; jobTitle:
         group={active.kind === 'group'}
         title={chatName(active, me.id)}
         subtitle={typingNames.length ? <span className="inline-flex items-center gap-1">{typingNames.join(", ")} typing<span className="gochat-typing-dots" aria-label="Typing"><i/><i/><i/></span></span> : active.kind === 'group' ? groupMemberNames(active, me.id) : 'Contact info'}
-        videoAction={<><button type="button" disabled={!!selection} aria-label="Video call" title="Video call" onClick={() => audioCalls?.current?.start(active, 'video')} className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2"><TbVideo aria-hidden="true" size={24} strokeWidth={1.5}/></button><button type="button" disabled={!!selection} aria-label="Voice call" title="Voice call" onClick={() => audioCalls?.current?.start(active)} className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2"><TbPhone aria-hidden="true" size={24} strokeWidth={1.5}/></button></>}
+        videoAction={<><GoChatMeetMenu conversationId={active.id} members={active.members.filter(member => member.id !== me.id)} disabled={!!selection} onStart={() => audioCalls?.current?.start(active, 'video')}/><button type="button" disabled={!!selection} aria-label="Voice call" title="Voice call" onClick={() => audioCalls?.current?.start(active)} className="gochat-header-action flex items-center justify-center text-[#34443e] focus-visible:outline-2"><TbPhone aria-hidden="true" size={24} strokeWidth={1.5}/></button></>}
         disabled={!!selection || forwardSelection !== null}
         menuOpen={menu} pinned={!!active.pinnedAt} muted={!!active.mutedUntil} canAddMember={!!active.members.find(member => member.id === me.id)?.admin}
         canClearChat={active.kind !== 'group' || !!active.members.find(member => member.id === me.id)?.admin}

@@ -128,7 +128,7 @@ export async function POST(req: NextRequest) {
 
   const { error } = await admin.auth.admin.inviteUserByEmail(email, {
     data: { full_name: fullName },
-    redirectTo: authEmailCallbackUrl('invite'),
+    redirectTo: authEmailCallbackUrl('invite', req.headers.get('origin')),
   })
 
   if (error) {

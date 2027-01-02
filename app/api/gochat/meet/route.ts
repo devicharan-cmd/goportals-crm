@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { addMeetMember, addMeetMembers, createMeetSpace, endMeetSpace, removeMeetMember } from '@/lib/gochat/google-meet'
+import { addMeetMember, addMeetMembers, createMeetSpace, endMeetSpace, removeMeetMember, type MeetOrganizer } from '@/lib/gochat/google-meet'
 import { initialCallTransport } from '@/lib/gochat/call-handoff'
 
 export const runtime = 'nodejs'
 type Snapshot = { id: string; callerId: string; mediaType: string; status: string; participants: { id: string; status: string }[] }
-type Stored = { call_id: string; space_name: string; meeting_uri: string; members: Record<string, string> }
+type Stored = { call_id: string; space_name: string; meeting_uri: string; members: Record<string, string>; organizer: MeetOrganizer }
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
         return json({ error: 'Meeting members unavailable.' }, 403)
       }
       const space = await createMeetSpace()
-      await addMeetMembers(space.name, members)
+      await addMeetMembers(space.name, members, space.organizer)
       return json({ url: space.meetingUri })
     }
     if (body.action === 'start') {
@@ -57,12 +57,12 @@ export async function POST(request: Request) {
       const ids = [...new Set([...body.invitees, auth.user.id])]
       const { data: profiles, error: profileError } = await admin.from('profiles').select('id,email').in('id', ids)
       if (profileError || profiles?.length !== ids.length) throw new Error('Could not resolve invited members.')
-      const members = await addMeetMembers(space.name, profiles ?? [])
+      const members = await addMeetMembers(space.name, profiles ?? [], space.organizer)
       const { error: saveError } = await admin.from('chat_google_meet_spaces').insert({
-        call_id: data, space_name: space.name, meeting_uri: space.meetingUri, members,
+        call_id: data, space_name: space.name, meeting_uri: space.meetingUri, members, organizer: space.organizer,
       })
       if (saveError) {
-        await Promise.allSettled(Object.values(members).map(removeMeetMember))
+        await Promise.allSettled(Object.values(members).map(member => removeMeetMember(member, space.organizer)))
         throw new Error('Could not save meeting. Apply migration 368.')
       }
       return json({ callId: data, url: space.meetingUri })
@@ -80,9 +80,11 @@ export async function POST(request: Request) {
     if (body.action === 'join') {
       if (mine.status !== 'joined') return json({ error: 'Accept the call first.' }, 403)
       if (!space.members[auth.user.id]) {
-        const member = await addMeetMember(space.space_name, auth.user.email!)
-        try { await saveMember(body.callId, auth.user.id, member) }
-        catch (error) { await removeMeetMember(member); throw error }
+        const member = await addMeetMember(space.space_name, auth.user.email!, space.organizer)
+        if (member) {
+          try { await saveMember(body.callId, auth.user.id, member) }
+          catch (error) { await removeMeetMember(member, space.organizer); throw error }
+        }
       }
       return json({ url: space.meeting_uri })
     }
@@ -95,12 +97,14 @@ export async function POST(request: Request) {
       }
       const { data: profile, error } = await admin.from('profiles').select('email').eq('id', body.profileId).single()
       if (error || !profile) throw new Error('Could not resolve recipient.')
-      const member = await addMeetMember(space.space_name, profile.email)
-      try { await saveMember(body.callId, body.profileId, member) }
-      catch (error) { await removeMeetMember(member); throw error }
+      const member = await addMeetMember(space.space_name, profile.email, space.organizer)
+      if (member) {
+        try { await saveMember(body.callId, body.profileId, member) }
+        catch (error) { await removeMeetMember(member, space.organizer); throw error }
+      }
       const result = await client.rpc('chat_google_meet_invite', { p_call_id: body.callId, p_profile_id: body.profileId })
       if (result.error) {
-        await removeMeetMember(member)
+        if (member) await removeMeetMember(member, space.organizer)
         await saveMember(body.callId, body.profileId, null)
         throw new Error(result.error.message)
       }
@@ -108,11 +112,11 @@ export async function POST(request: Request) {
     }
     if (body.action === 'leave' || body.action === 'decline' || body.action === 'end') {
       if (body.action === 'end' && call.callerId !== auth.user.id) return json({ error: 'Only the caller can end the call.' }, 403)
-      if (body.action === 'end') await endMeetSpace(space.space_name)
+      if (body.action === 'end') await endMeetSpace(space.space_name, space.organizer)
       const result = await client.rpc('chat_call_act', { p_call_id: body.callId, p_action: body.action })
       if (result.error) throw new Error(result.error.message)
       const removed = body.action === 'end' ? Object.values(space.members) : [space.members[auth.user.id]].filter(Boolean)
-      const failures = await Promise.allSettled(removed.map(removeMeetMember))
+      const failures = await Promise.allSettled(removed.map(member => removeMeetMember(member, space.organizer)))
       if (body.action === 'end') await admin.from('chat_google_meet_spaces').update({ members: {} }).eq('call_id', body.callId)
       else await saveMember(body.callId, auth.user.id, null)
       if (failures.some(result => result.status === 'rejected')) {

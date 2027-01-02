@@ -34,7 +34,10 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
           </ul>
         </div>
 
-        <p className="relative text-xs text-[#9FCCDE]">© {new Date().getFullYear()} GoPortals</p>
+        <div className="relative flex items-center gap-4 text-xs text-[#9FCCDE]">
+          <p>© {new Date().getFullYear()} GoPortals</p>
+          <a href="/privacy" className="no-underline">Privacy Policy</a>
+        </div>
       </div>
 
       <main className="flex items-center justify-center bg-white px-6 py-12">

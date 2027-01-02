@@ -5,17 +5,19 @@ import { createClient } from '@/lib/supabase/client'
 
 type LogoutStatus = { active: boolean; serverNow: string; nextLogoutAt: string }
 
-const isPublicAuthPage = () => /^\/(login|signup|forgot-password|auth)(\/|$)/.test(window.location.pathname)
+const isInformationPage = () => ['/about', '/privacy'].includes(window.location.pathname.replace(/\/$/, ''))
+const isPublicAuthPage = () => isInformationPage() || /^\/(login|signup|forgot-password|auth)(\/|$)/.test(window.location.pathname)
 
 export function DailyLogoutWatcher() {
   useEffect(() => {
+    if (isInformationPage()) return
     const supabase = createClient()
     let stopped = false
     let timer: number | undefined
     let checking = false
 
     async function checkSession() {
-      if (stopped || checking) return
+      if (stopped || checking || isInformationPage()) return
       checking = true
       try {
         const { data: { session } } = await supabase.auth.getSession()

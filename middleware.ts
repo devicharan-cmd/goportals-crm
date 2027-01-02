@@ -3,6 +3,9 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 // Routes anyone can open.
 const PUBLIC_PREFIXES = ['/login', '/signup', '/forgot-password', '/auth']
+// Public informational pages contain only static content. Keep this an exact
+// allowlist so related CRM routes and APIs still require authentication.
+const PUBLIC_INFORMATION_PATHS = new Set(['/about', '/privacy'])
 // Routes for clients who have not finished signup / are waiting for approval.
 const CLIENT_GATE_PREFIXES = ['/onboarding', '/pending']
 const STAFF_PREFIXES = ['/dashboard', '/tickets', '/tasks', '/urgent', '/clients', '/team', '/reports', '/notifications', '/admin', '/settings', '/profile', '/messages']
@@ -14,6 +17,11 @@ export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname
   const isApi = path === '/api' || path.startsWith('/api/')
   if (isApi) request.headers.delete('x-user-id')
+
+  if (PUBLIC_INFORMATION_PATHS.has(path) && ['GET', 'HEAD'].includes(request.method)) {
+    request.headers.delete('x-user-id')
+    return NextResponse.next({ request })
+  }
 
   // Public auth endpoints, cron endpoints and callbacks authenticate themselves.
   if (path.startsWith('/api/auth/') || path.startsWith('/api/cron/') || path === '/auth' || path.startsWith('/auth/')) {
